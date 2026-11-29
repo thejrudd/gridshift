@@ -13,6 +13,25 @@ const OVERLAY_CLICK_GUARD_MS = 400; // the click that trails a drag is not a bac
 const TOUCH_DRAG_SLOP = 6;
 
 const REST_TRANSFORM = 'translate3d(0, 0px, 0)';
+const modalStack = [];
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'area[href]',
+  'button:not([disabled]):not([tabindex="-1"])',
+  'input:not([disabled]):not([type="hidden"]):not([tabindex="-1"])',
+  'select:not([disabled]):not([tabindex="-1"])',
+  'textarea:not([disabled]):not([tabindex="-1"])',
+  '[tabindex]:not([tabindex="-1"])',
+  '[contenteditable]:not([contenteditable="false"])',
+].join(', ');
+
+function getFocusableElements(container) {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((el) => {
+    if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') return false;
+    return el.getClientRects().length > 0;
+  });
+}
 
 // When the finger moved, not when a busy main thread got to the handler:
 // queued moves delivered in one burst must not read as a flick.
@@ -62,18 +81,70 @@ export default function Modal({
   const [isDragging, setIsDragging] = useState(false);
   const [isDismissing, setIsDismissing] = useState(false);
   const [hasEntered, setHasEntered] = useState(false);
+  const [isEntering, setIsEntering] = useState(true);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
   useEffect(() => {
+    if (mobileSheet) return undefined;
+    const frame = window.requestAnimationFrame(() => setIsEntering(false));
+    return () => window.cancelAnimationFrame(frame);
+  }, [mobileSheet]);
+
+  useEffect(() => {
+    const token = Symbol('modal');
+    modalStack.push(token);
+    const previouslyFocused = document.activeElement;
+    const panel = panelRef.current;
+
+    if (panel && !panel.contains(document.activeElement)) {
+      panel.focus({ preventScroll: true });
+    }
+
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onClose();
+      if (modalStack[modalStack.length - 1] !== token) return;
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key === 'Tab' && !event.defaultPrevented && panelRef.current) {
+        const activePanel = panelRef.current;
+        const focusable = getFocusableElements(activePanel);
+        if (focusable.length === 0) {
+          event.preventDefault();
+          activePanel.focus({ preventScroll: true });
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey) {
+          if (active === first || active === activePanel || !activePanel.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !activePanel.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      const index = modalStack.lastIndexOf(token);
+      if (index !== -1) modalStack.splice(index, 1);
+      if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    };
+  }, []);
 
   const cancelMotion = () => {
     if (frameRef.current != null) window.cancelAnimationFrame(frameRef.current);
@@ -287,6 +358,7 @@ export default function Modal({
       >
         <div
           ref={panelRef}
+          tabIndex={-1}
           className={`modal-panel modal-panel--mobile-sheet w-full overflow-hidden ${containerClassName}`}
           role="dialog"
           aria-modal="true"
@@ -317,15 +389,19 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="modal-overlay modal-overlay--centered fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.5)' }}
+      data-entering={isEntering ? 'true' : 'false'}
       onClick={onClose}
     >
       <div
-        className={`modal-panel w-full rounded-2xl overflow-hidden ${containerClassName}`}
+        ref={panelRef}
+        tabIndex={-1}
+        className={`modal-panel modal-panel--centered w-full rounded-2xl overflow-hidden ${containerClassName}`}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
+        data-entering={isEntering ? 'true' : 'false'}
         style={{ background: 'var(--color-bg-secondary)', ...containerStyle }}
         onClick={(e) => e.stopPropagation()}
       >

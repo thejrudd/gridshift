@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import StatusBadge from './ui/StatusBadge';
 
 const VIEWS = [
@@ -9,14 +10,34 @@ const VIEWS = [
 ];
 
 export default function TradeSubNav({ activeView, onViewChange, onViewIntent, unreadCount = 0 }) {
+  const tabsRef = useRef(null);
+
+  const handleTabKeyDown = (event, currentIndex) => {
+    let nextIndex = null;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = VIEWS.length - 1;
+    if (event.key === 'ArrowRight') nextIndex = Math.min(VIEWS.length - 1, currentIndex + 1);
+    if (event.key === 'ArrowLeft') nextIndex = Math.max(0, currentIndex - 1);
+    if (nextIndex == null || nextIndex === currentIndex) return;
+
+    event.preventDefault();
+    onViewChange(VIEWS[nextIndex].id);
+    window.requestAnimationFrame(() => {
+      tabsRef.current?.querySelectorAll('[role="tab"]')[nextIndex]?.focus();
+    });
+  };
+
   return (
-    <div className="season-tabs" role="tablist" aria-label="Trade views">
-      {VIEWS.map(({ id, label, beta, alpha }) => (
+    <div ref={tabsRef} className="season-tabs" role="tablist" aria-label="Trade views">
+      {VIEWS.map(({ id, label, beta, alpha }, index) => (
         <button
           key={id}
+          type="button"
           role="tab"
           aria-selected={activeView === id}
+          tabIndex={activeView === id ? 0 : -1}
           onClick={() => onViewChange(id)}
+          onKeyDown={(event) => handleTabKeyDown(event, index)}
           onMouseEnter={() => (id === 'intelligence' || id === 'upgrade') && onViewIntent?.(id)}
           onFocus={() => (id === 'intelligence' || id === 'upgrade') && onViewIntent?.(id)}
           onTouchStart={() => (id === 'intelligence' || id === 'upgrade') && onViewIntent?.(id)}

@@ -1,10 +1,24 @@
+import { useEffect } from 'react';
 import { useTheme, getSignatureFg } from '../context/ThemeContext';
 import { TEAM_COLORS, TEAM_NAMES, TEAM_DIVISIONS } from '../data/teamColors';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
+import useSheetHistory from '../hooks/useSheetHistory';
 
 export default function FavoriteTeamPicker({ onClose }) {
   const { favoriteTeam, setFavoriteTeam, darkMode } = useTheme();
   useBodyScrollLock();
+  useSheetHistory(true, onClose);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const handleSelect = (teamKey) => {
     setFavoriteTeam(teamKey === favoriteTeam ? null : teamKey);
@@ -60,12 +74,13 @@ export default function FavoriteTeamPicker({ onClose }) {
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-9 h-9 flex items-center justify-center rounded-full"
+            className="w-11 h-11 flex items-center justify-center rounded-full shrink-0"
             style={{ background: 'var(--color-fill)', color: 'var(--color-label-secondary)' }}
-            aria-label="Close"
+            aria-label="Close favorite team picker"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -109,6 +124,7 @@ export default function FavoriteTeamPicker({ onClose }) {
                       return (
                         <button
                           key={key}
+                          type="button"
                           onClick={() => handleSelect(key)}
                           className="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
                           style={{
@@ -144,7 +160,6 @@ export default function FavoriteTeamPicker({ onClose }) {
                             className="text-sm flex-1"
                             style={{
                               color: isSelected ? fgColor : 'var(--color-label-secondary)',
-                              opacity: isSelected ? 0.9 : 1,
                             }}
                           >
                             {TEAM_NAMES[key]}
@@ -156,6 +171,7 @@ export default function FavoriteTeamPicker({ onClose }) {
                               width="16" height="16" viewBox="0 0 24 24"
                               fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
                               style={{ color: fgColor, flexShrink: 0 }}
+                              aria-hidden="true"
                             >
                               <polyline points="20 6 9 17 4 12" />
                             </svg>
@@ -172,6 +188,7 @@ export default function FavoriteTeamPicker({ onClose }) {
           {/* Clear selection */}
           {favoriteTeam && (
             <button
+              type="button"
               onClick={handleClear}
               className="w-full py-3.5 rounded-2xl text-sm font-semibold transition-opacity active:opacity-60 mb-4"
               style={{

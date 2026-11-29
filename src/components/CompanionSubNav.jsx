@@ -58,6 +58,7 @@ export default function CompanionSubNav({ activeView, onViewChange }) {
         {VIEWS.map(({ id, label, beta, alpha, comingSoon, tabGroup, tourId = id }, index) => (
           <button
             key={id}
+            type="button"
             role="tab"
             aria-selected={activeView === id}
             tabIndex={activeView === id ? 0 : -1}

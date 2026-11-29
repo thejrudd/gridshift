@@ -2159,6 +2159,9 @@ function AppInner() {
 
   return (
     <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+      <a href="#main-content" className="skip-to-content">
+        Skip to main content
+      </a>
 
       {/* ── Desktop Sidebar (lg+) ─────────────────────────────── */}
       <Sidebar
@@ -2396,7 +2399,9 @@ function AppInner() {
         )}
 
         {/* ── Content area ─────────────────────────────────── */}
-        <div
+        <main
+          id="main-content"
+          tabIndex={-1}
           ref={contentAreaRef}
           className={[
             'content-area lg:px-8 pt-4 lg:pt-6',
@@ -2935,7 +2940,7 @@ function AppInner() {
               <SectionLoading label={`Switching to ${seasonSwitching ?? season} league year`} />
             )
           )}
-        </div>
+        </main>
 
         {/* Bottom tab bar — mobile/tablet only, hidden lg+ via CSS */}
         <BottomTabBar

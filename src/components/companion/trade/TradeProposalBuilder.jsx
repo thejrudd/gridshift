@@ -246,7 +246,7 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
       : v === 'favors_you'
         ? 'Favors You'
         : 'Favors Them';
-  const verdictFill = !hasItems || valuesUnavailable ? 'rgba(255,255,255,0.52)' : v === 'fair' ? '#F5B700' : v === 'favors_you' ? '#22c55e' : '#ef4444';
+  const verdictFill = !hasItems || valuesUnavailable ? 'rgba(255,255,255,0.52)' : v === 'fair' ? 'var(--color-signature)' : v === 'favors_you' ? 'var(--color-accent-green)' : 'var(--color-accent-red)';
   const detailText = !hasItems
     ? 'Add players or picks to compare values'
     : incomplete
@@ -301,12 +301,12 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
     <div className="trade-scoreboard" data-tour="trade-proposal-builder" style={{ background: '#0D1117', color: 'white', padding: '8px 20px 12px', flexShrink: 0, position: 'relative' }}>
       <div style={{ minHeight: 24, marginBottom: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         {hasItems ? (
-          <button onClick={onClear} style={{ fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.12em', color: '#F5B700', background: 'none', border: 0, cursor: 'pointer', fontWeight: 700, padding: '4px 0', textTransform: 'uppercase' }}>
+          <button type="button" onClick={onClear} style={{ fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.12em', color: 'var(--color-signature)', background: 'none', border: 0, cursor: 'pointer', fontWeight: 700, padding: '4px 0', textTransform: 'uppercase' }}>
             CLEAR
           </button>
         ) : <span aria-hidden="true" />}
         {hasItems && partnerName && onShareTrade && (
-          <button type="button" onClick={onShareTrade} style={{ minHeight: 36, padding: '6px 11px', border: '1px solid #F5B700', borderRadius: 7, background: '#F5B700', color: '#0D1117', fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.08em', fontWeight: 800, cursor: 'pointer', textTransform: 'uppercase' }}>
+          <button type="button" onClick={onShareTrade} style={{ minHeight: 36, padding: '6px 11px', border: '1px solid var(--color-signature)', borderRadius: 7, background: 'var(--color-signature)', color: 'var(--color-signature-fg)', fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.08em', fontWeight: 800, cursor: 'pointer', textTransform: 'uppercase' }}>
             Send in GridShift
           </button>
         )}
@@ -323,9 +323,9 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
               {detailText}
             </div>
           </div>
-          <svg className="trade-scoreboard__svg" width="220" height="112" viewBox="0 0 220 112" style={{ overflow: 'visible', display: 'block' }}>
+          <svg className="trade-scoreboard__svg" width="220" height="112" viewBox="0 0 220 112" style={{ overflow: 'visible', display: 'block' }} aria-hidden="true">
             <path d="M 26 112 A 84 84 0 0 1 194 112" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="8" strokeLinecap="round"/>
-            <path d="M 26 112 A 84 84 0 0 1 194 112" fill="none" stroke="#F5B700" strokeWidth="8" strokeLinecap="round"
+            <path d="M 26 112 A 84 84 0 0 1 194 112" fill="none" stroke="var(--color-signature)" strokeWidth="8" strokeLinecap="round"
               strokeDasharray={`${amberLen} ${arcLen}`}/>
             {ticks.map((tick, index) => (
               <line
@@ -340,7 +340,7 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
               />
             ))}
             <line x1={cx} y1={cy} x2={needleX.toFixed(2)} y2={needleY.toFixed(2)} stroke="white" strokeWidth="3.8" strokeLinecap="round"/>
-            <circle cx={cx} cy={cy} r="7" fill="#F5B700" stroke="rgba(0,0,0,0.65)" strokeWidth="2.5"/>
+            <circle cx={cx} cy={cy} r="7" fill="var(--color-signature)" stroke="rgba(0,0,0,0.65)" strokeWidth="2.5"/>
           </svg>
         </div>
         <TeamBlock name={partnerName || 'Select Partner'} total={theirTotal} partial={theirPartial} avatar={partnerAvatar} align="right" />
@@ -358,14 +358,14 @@ function TradePlate({ side, items, onRemovePlayer, onRemovePick, onAddPlayer, on
   const df = "var(--font-display, 'Barlow Condensed', sans-serif)";
 
   const dragBg = dragState === 'valid'
-    ? 'rgba(34,197,94,0.08)'
+    ? 'color-mix(in srgb, var(--color-accent-green) 8%, transparent)'
     : dragState === 'invalid'
-      ? 'rgba(239,68,68,0.08)'
+      ? 'color-mix(in srgb, var(--color-accent-red) 8%, transparent)'
       : undefined;
   const dragOutline = dragState === 'valid'
-    ? '2px solid #22c55e'
+    ? '2px solid var(--color-accent-green)'
     : dragState === 'invalid'
-      ? '2px solid #ef4444'
+      ? '2px solid var(--color-accent-red)'
       : undefined;
 
   return (
@@ -413,8 +413,8 @@ function TradePlate({ side, items, onRemovePlayer, onRemovePick, onAddPlayer, on
           className="hidden lg:flex flex-1 min-h-[92px] items-center justify-center text-center rounded-lg"
           style={{
             border: '1px dashed var(--color-separator)',
-            color: dragState === 'valid' ? '#22c55e' : 'var(--color-label-quaternary)',
-            background: dragState === 'valid' ? 'rgba(34,197,94,0.06)' : 'transparent',
+            color: dragState === 'valid' ? 'var(--color-accent-green)' : 'var(--color-label-quaternary)',
+            background: dragState === 'valid' ? 'color-mix(in srgb, var(--color-accent-green) 6%, transparent)' : 'transparent',
             fontFamily: df,
             letterSpacing: '0.08em',
             textTransform: 'uppercase',
@@ -624,7 +624,7 @@ function RosterShelf({
                 disabled={inTrade}
                 className="group"
                 style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 7px', borderRadius: 7, border: inTrade ? '1px dashed var(--color-separator)' : '1px solid var(--color-separator)', background: 'var(--color-bg)', opacity: inTrade ? 0.35 : 1, cursor: inTrade ? 'default' : 'grab', textAlign: 'left', width: '100%' }}>
-                <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, padding: '1px 6px', borderRadius: 3, background: 'rgba(245,183,0,0.12)', color: '#F5B700', flexShrink: 0, letterSpacing: '0.04em' }}>PICK</span>
+                <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, padding: '1px 6px', borderRadius: 3, background: 'color-mix(in srgb, var(--color-signature) 12%, transparent)', color: 'var(--color-signature)', flexShrink: 0, letterSpacing: '0.04em' }}>PICK</span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--type-label)', fontWeight: 600, color: 'var(--color-label)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
                 <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, color: shelfPickValues.get(pick.key) != null ? 'var(--color-label-secondary)' : 'var(--color-label-quaternary)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{fmtTradeValue(shelfPickValues.get(pick.key))}</span>
                 {!inTrade && (
@@ -787,7 +787,7 @@ function MobileRosterShelf({
                 onClick={() => !inTrade && (visibleTab === 'yours' ? onAddPickToYours(pick) : onAddPickToTheirs(pick))}
                 disabled={inTrade}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', borderRadius: 10, border: inTrade ? '1px dashed var(--color-separator)' : '1px solid var(--color-separator)', background: 'var(--color-bg)', opacity: inTrade ? 0.4 : 1, cursor: inTrade ? 'default' : 'pointer', textAlign: 'left', width: '100%', minHeight: 44 }}>
-                <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'rgba(245,183,0,0.12)', color: '#F5B700', flexShrink: 0, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: '0.06em' }}>PICK</span>
+                <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'color-mix(in srgb, var(--color-signature) 12%, transparent)', color: 'var(--color-signature)', flexShrink: 0, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: '0.06em' }}>PICK</span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--type-meta)', fontWeight: 600, color: 'var(--color-label)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
                 <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, color: shelfPickValues.get(pick.key) != null ? 'var(--color-label-secondary)' : 'var(--color-label-quaternary)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{fmtTradeValue(shelfPickValues.get(pick.key))}</span>
                 {!inTrade && (
@@ -933,7 +933,7 @@ export default function TradeProposalBuilder({
               ? getColorCommentary(verdict.verdict, verdict.gap, ownerNameByRosterId.get(partnerRosterId) ?? null)
               : null;
             const SUGGEST_ACTION_META = {
-              add:    { label: 'ADD',    bg: '#22c55e22', color: '#22c55e' },
+              add:    { label: 'ADD',    bg: 'color-mix(in srgb, var(--color-accent-green) 14%, transparent)', color: 'var(--color-accent-green)' },
               remove: { label: 'REMOVE', bg: '#f59e0b22', color: '#f59e0b' },
               swap:   { label: 'SWAP',   bg: 'rgba(90,173,255,0.13)', color: '#5AADFF' },
             };

@@ -31,6 +31,7 @@
   --page-frame-readable: 1200px;
   --page-frame-data: 1600px;
   --page-frame-workbench: 1920px;
+  --ease-standard: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* Light mode — warm off-white, like newsprint */
   --color-bg:              #F2F1EC;
@@ -10283,8 +10284,78 @@ body {
   background: rgba(0, 0, 0, 0.5);
 }
 
+.skip-to-content {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--color-signature);
+  color: var(--color-signature-fg);
+  font-size: var(--type-body);
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  transition: top 160ms var(--ease-standard);
+}
+
+.skip-to-content:focus,
+.skip-to-content:focus-visible {
+  top: calc(12px + env(safe-area-inset-top));
+  outline: 2px solid var(--color-label);
+  outline-offset: 2px;
+}
+
 .modal-panel {
   background: var(--color-bg-secondary);
+}
+
+.modal-panel:focus {
+  outline: none;
+}
+
+.modal-overlay--centered {
+  opacity: 1;
+  transition: opacity 200ms var(--ease-standard);
+}
+
+.modal-panel--centered {
+  opacity: 1;
+  transform: scale(1);
+  transform-origin: center;
+  transition: opacity 200ms var(--ease-standard), transform 200ms var(--ease-standard);
+}
+
+.modal-overlay--centered[data-entering='true'],
+.modal-panel--centered[data-entering='true'] {
+  opacity: 0;
+}
+
+.modal-panel--centered[data-entering='true'] {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skip-to-content {
+    transition: none;
+  }
+
+  .modal-overlay--centered {
+    transition: opacity 120ms var(--ease-standard);
+  }
+
+  .modal-panel--centered {
+    transform: none;
+    transition: opacity 120ms var(--ease-standard);
+  }
+
+  .modal-panel--centered[data-entering='true'] {
+    transform: none;
+  }
 }
 
 .modal-panel.overflow-y-auto,
@@ -23116,7 +23187,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 @container (max-width: 290px) {
   .companion-player-row.companion-matchup-player-row .companion-matchup-player-metrics .companion-player-row__metric-label {
     display: block;
-    font-size: 8px;
+    font-size: 9px;
     letter-spacing: 0.08em;
   }
 }

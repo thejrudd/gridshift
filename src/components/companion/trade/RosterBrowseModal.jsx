@@ -178,8 +178,14 @@ export default function RosterBrowseModal({
               Tap + to add to trade
             </span>
           </div>
-          <button onClick={onClose} className="p-1" style={{ color: 'var(--color-label-secondary)' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close roster browser"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full shrink-0"
+            style={{ color: 'var(--color-label-secondary)' }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
             </svg>
           </button>
@@ -291,14 +297,18 @@ export default function RosterBrowseModal({
                     {isAdded ? (
                       <div className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center"
                         style={{ background: 'rgba(0,168,68,0.15)', color: 'var(--color-accent-green)' }}>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <polyline points="20 6 9 17 4 12"/>
                         </svg>
                       </div>
                     ) : (
-                      <button onClick={() => onAddPick(pick)}
+                      <button
+                        type="button"
+                        aria-label={`Add ${pick.label}`}
+                        onClick={() => onAddPick(pick)}
                         className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-colors active:opacity-60"
-                        style={{ background: 'var(--color-fill)', color: 'var(--color-label-secondary)', fontSize: '20px', lineHeight: 1 }}>
+                        style={{ background: 'var(--color-fill)', color: 'var(--color-label-secondary)', fontSize: '20px', lineHeight: 1 }}
+                      >
                         +
                       </button>
                     )}

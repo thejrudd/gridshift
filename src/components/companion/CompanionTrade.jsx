@@ -2065,8 +2065,8 @@ function TrendRow({ item, leagueType }) {
 }
 
 function TrendValue({ label, value, currentValue }) {
-  const color = value > 0 ? 'var(--color-accent-green, #22c55e)'
-    : value < 0 ? 'var(--color-destructive, #ef4444)'
+  const color = value > 0 ? 'var(--color-accent-green)'
+    : value < 0 ? 'var(--color-accent-red)'
     : 'var(--color-label-quaternary)';
   const previousValue = currentValue != null ? currentValue - value : null;
   const pctChange = previousValue > 0 ? (value / previousValue) * 100 : null;
