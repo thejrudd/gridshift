@@ -81,17 +81,10 @@ export default function Modal({
   const [isDragging, setIsDragging] = useState(false);
   const [isDismissing, setIsDismissing] = useState(false);
   const [hasEntered, setHasEntered] = useState(false);
-  const [isEntering, setIsEntering] = useState(true);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
-
-  useEffect(() => {
-    if (mobileSheet) return undefined;
-    const frame = window.requestAnimationFrame(() => setIsEntering(false));
-    return () => window.cancelAnimationFrame(frame);
-  }, [mobileSheet]);
 
   useEffect(() => {
     const token = Symbol('modal');
@@ -391,7 +384,6 @@ export default function Modal({
     <div
       className="modal-overlay modal-overlay--centered fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.5)' }}
-      data-entering={isEntering ? 'true' : 'false'}
       onClick={onClose}
     >
       <div
@@ -401,7 +393,6 @@ export default function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
-        data-entering={isEntering ? 'true' : 'false'}
         style={{ background: 'var(--color-bg-secondary)', ...containerStyle }}
         onClick={(e) => e.stopPropagation()}
       >

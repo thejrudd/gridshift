@@ -47,6 +47,7 @@ export default function Sidebar({
   onInstall,
   favoriteTeam,
   onMyTeam,
+  onFavoriteTeamClick,
   collapsed,
   onToggleCollapse,
   leagueDisabled = false,
@@ -71,8 +72,8 @@ export default function Sidebar({
         {favoriteTeam && (
           <button
             type="button"
-            onClick={onMyTeam}
-            title={`My Team: ${favoriteTeam.toUpperCase()}`}
+            onClick={onFavoriteTeamClick ?? onMyTeam}
+            title={`Open ${favoriteTeam.toUpperCase()} team dashboard`}
             className="mt-1.5 flex items-center gap-1.5 px-2 py-0.5 rounded-full transition-opacity active:opacity-60"
             style={{ background: 'var(--color-signature)', color: 'var(--color-signature-fg)' }}
           >

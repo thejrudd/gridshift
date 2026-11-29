@@ -3245,7 +3245,7 @@ function MatchupMasthead({
                   alt=""
                   loading="lazy"
                   decoding="async"
-                  onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                  onError={(event) => { event.currentTarget.style.opacity = '0'; }}
                 />
               )}
             </i>
@@ -3390,16 +3390,18 @@ function MatchupOptionTeam({ side, userById }) {
   const avatarHash = side?.roster?.owner_id != null
     ? userById.get(String(side.roster.owner_id))?.avatar ?? null
     : null;
+  const [failedAvatarHash, setFailedAvatarHash] = useState(null);
+  const showAvatar = Boolean(avatarHash) && failedAvatarHash !== avatarHash;
 
   return (
     <span className="companion-matchup-option__team">
-      {avatarHash ? (
+      {showAvatar ? (
         <img
           src={`https://sleepercdn.com/avatars/thumbs/${avatarHash}`}
           alt=""
           aria-hidden="true"
           className="companion-matchup-option__avatar"
-          onError={(event) => { event.currentTarget.style.display = 'none'; }}
+          onError={() => setFailedAvatarHash(avatarHash)}
         />
       ) : (
         <span className="companion-matchup-option__avatar companion-matchup-option__avatar--fallback" aria-hidden="true">

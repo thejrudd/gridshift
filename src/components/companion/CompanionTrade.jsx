@@ -1789,7 +1789,6 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
               leagueType={leagueType}
               isAdjusted={isAdjusted}
               onInfoClick={() => setShowValInfo(true)}
-              onDark
             />}
           />
 

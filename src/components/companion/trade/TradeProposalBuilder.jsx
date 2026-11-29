@@ -246,7 +246,7 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
       : v === 'favors_you'
         ? 'Favors You'
         : 'Favors Them';
-  const verdictFill = !hasItems || valuesUnavailable ? 'rgba(255,255,255,0.52)' : v === 'fair' ? 'var(--color-signature)' : v === 'favors_you' ? 'var(--color-accent-green)' : 'var(--color-accent-red)';
+  const verdictFill = !hasItems || valuesUnavailable ? 'var(--color-label-secondary)' : v === 'fair' ? 'var(--color-accent-orange)' : v === 'favors_you' ? 'var(--color-accent-green)' : 'var(--color-accent-red)';
   const detailText = !hasItems
     ? 'Add players or picks to compare values'
     : incomplete
@@ -271,11 +271,11 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
     <img
       src={`https://sleepercdn.com/avatars/thumbs/${hash}`}
       alt=""
-      style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid rgba(255,255,255,0.18)' }}
-      onError={e => { e.target.style.display = 'none'; }}
+      style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--color-separator)' }}
+      onError={(e) => { e.currentTarget.style.opacity = '0'; }}
     />
   ) : (
-    <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', color: 'rgba(255,255,255,0.62)', fontSize: 'var(--type-label)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+    <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--color-fill)', border: '1px solid var(--color-separator)', color: 'var(--color-label-secondary)', fontSize: 'var(--type-label)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
       {(name || (align === 'right' ? 'P' : 'Y'))[0]?.toUpperCase()}
     </div>
   );
@@ -283,12 +283,12 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
     <div className={`trade-scoreboard__team trade-scoreboard__team--${align}`} style={{ display: 'flex', alignItems: 'center', justifyContent: align === 'right' ? 'flex-end' : 'flex-start', gap: 10, minWidth: 0 }}>
       {align === 'left' && <Avatar hash={avatar} name={name} align={align} />}
       <div className="trade-scoreboard__team-copy" style={{ display: 'flex', flexDirection: 'column', alignItems: align === 'right' ? 'flex-end' : 'flex-start', gap: 2, minWidth: 0, textAlign: align === 'right' ? 'right' : 'left' }}>
-        <span className="trade-scoreboard__team-name" style={{ fontFamily: "'Figtree', sans-serif", fontWeight: 700, fontSize: 'var(--type-body)', lineHeight: 1.1, color: 'rgba(255,255,255,0.78)', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-        <span className="trade-scoreboard__team-total" style={{ fontFamily: df, fontWeight: 800, fontSize: 40, lineHeight: 0.92, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em', color: '#fff' }}>
+        <span className="trade-scoreboard__team-name" style={{ fontFamily: "'Figtree', sans-serif", fontWeight: 700, fontSize: 'var(--type-body)', lineHeight: 1.1, color: 'var(--color-label-secondary)', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+        <span className="trade-scoreboard__team-total" style={{ fontFamily: df, fontWeight: 800, fontSize: 40, lineHeight: 0.92, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em', color: 'var(--color-label)' }}>
           {hasItems ? (Number.isFinite(total) ? fmtTradeValue(total) : partial?.unvaluedCount > 0 ? `${fmtTradeValue(partial.partialTotal)}+` : '—') : '0'}
         </span>
         {hasItems && !Number.isFinite(total) && partial?.unvaluedCount > 0 && (
-          <span className="trade-scoreboard__team-note" style={{ fontFamily: "'Figtree', sans-serif", fontWeight: 600, fontSize: 'var(--type-label)', lineHeight: 1.1, color: 'rgba(255,255,255,0.68)' }}>
+          <span className="trade-scoreboard__team-note" style={{ fontFamily: "'Figtree', sans-serif", fontWeight: 600, fontSize: 'var(--type-label)', lineHeight: 1.1, color: 'var(--color-label-secondary)' }}>
             {formatUnvaluedCount(partial.unvaluedCount)}
           </span>
         )}
@@ -298,10 +298,10 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
   );
 
   return (
-    <div className="trade-scoreboard" data-tour="trade-proposal-builder" style={{ background: '#0D1117', color: 'white', padding: '8px 20px 12px', flexShrink: 0, position: 'relative' }}>
+    <div className="trade-scoreboard" data-tour="trade-proposal-builder" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-label)', borderBottom: '1px solid var(--color-separator)', padding: '8px 20px 12px', flexShrink: 0, position: 'relative' }}>
       <div style={{ minHeight: 24, marginBottom: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         {hasItems ? (
-          <button type="button" onClick={onClear} style={{ fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.12em', color: 'var(--color-signature)', background: 'none', border: 0, cursor: 'pointer', fontWeight: 700, padding: '4px 0', textTransform: 'uppercase' }}>
+          <button type="button" onClick={onClear} style={{ fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.12em', color: 'var(--color-accent)', background: 'none', border: 0, cursor: 'pointer', fontWeight: 700, padding: '4px 0', textTransform: 'uppercase' }}>
             CLEAR
           </button>
         ) : <span aria-hidden="true" />}
@@ -319,12 +319,12 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
             <div className="trade-scoreboard__verdict-title" style={{ fontFamily: "'Figtree', sans-serif", fontWeight: 800, fontSize: 'var(--type-emphasis)', lineHeight: 1.1, color: verdictFill }}>
               {verdictText}
             </div>
-            <div className="trade-scoreboard__verdict-detail" style={{ marginTop: 3, fontFamily: "'Figtree', sans-serif", fontWeight: 600, fontSize: 'var(--type-label)', lineHeight: 1.1, color: 'rgba(255,255,255,0.68)' }}>
+            <div className="trade-scoreboard__verdict-detail" style={{ marginTop: 3, fontFamily: "'Figtree', sans-serif", fontWeight: 600, fontSize: 'var(--type-label)', lineHeight: 1.1, color: 'var(--color-label-secondary)' }}>
               {detailText}
             </div>
           </div>
           <svg className="trade-scoreboard__svg" width="220" height="112" viewBox="0 0 220 112" style={{ overflow: 'visible', display: 'block' }} aria-hidden="true">
-            <path d="M 26 112 A 84 84 0 0 1 194 112" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="8" strokeLinecap="round"/>
+            <path d="M 26 112 A 84 84 0 0 1 194 112" fill="none" stroke="color-mix(in srgb, var(--color-label) 16%, transparent)" strokeWidth="8" strokeLinecap="round"/>
             <path d="M 26 112 A 84 84 0 0 1 194 112" fill="none" stroke="var(--color-signature)" strokeWidth="8" strokeLinecap="round"
               strokeDasharray={`${amberLen} ${arcLen}`}/>
             {ticks.map((tick, index) => (
@@ -334,13 +334,13 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
                 y1={tick.y1.toFixed(2)}
                 x2={tick.x2.toFixed(2)}
                 y2={tick.y2.toFixed(2)}
-                stroke={tick.emphasis ? 'rgba(255,255,255,0.82)' : 'rgba(255,255,255,0.46)'}
+                stroke={tick.emphasis ? 'var(--color-label)' : 'var(--color-label-tertiary)'}
                 strokeWidth={tick.emphasis ? 2.4 : 1.6}
                 strokeLinecap="round"
               />
             ))}
-            <line x1={cx} y1={cy} x2={needleX.toFixed(2)} y2={needleY.toFixed(2)} stroke="white" strokeWidth="3.8" strokeLinecap="round"/>
-            <circle cx={cx} cy={cy} r="7" fill="var(--color-signature)" stroke="rgba(0,0,0,0.65)" strokeWidth="2.5"/>
+            <line x1={cx} y1={cy} x2={needleX.toFixed(2)} y2={needleY.toFixed(2)} stroke="var(--color-label)" strokeWidth="3.8" strokeLinecap="round"/>
+            <circle cx={cx} cy={cy} r="7" fill="var(--color-signature)" stroke="var(--color-bg-secondary)" strokeWidth="2.5"/>
           </svg>
         </div>
         <TeamBlock name={partnerName || 'Select Partner'} total={theirTotal} partial={theirPartial} avatar={partnerAvatar} align="right" />

@@ -1376,7 +1376,9 @@ body {
     margin-right: 0;
   }
 
+  .companion-subnav-row .season-tabs,
   .companion-subnav-row .companion-subnav-tabs-shell .season-tabs {
+    margin-right: 0;
     padding-right: 16px;
   }
 
@@ -10260,6 +10262,26 @@ body {
   color: var(--color-signature);
 }
 
+.tab-item-notification {
+  position: absolute;
+  top: -5px;
+  right: -11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--color-signature);
+  color: var(--color-signature-fg);
+  font-size: var(--type-micro);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 /* ─────────────────────────────────────────────────────────────
    Action Sheet  (mobile menu)
    ───────────────────────────────────────────────────────────── */
@@ -10318,25 +10340,33 @@ body {
   outline: none;
 }
 
+@keyframes modalOverlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPanelScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .modal-overlay--centered {
-  opacity: 1;
-  transition: opacity 200ms var(--ease-standard);
+  animation: modalOverlayFadeIn 200ms var(--ease-standard) both;
 }
 
 .modal-panel--centered {
-  opacity: 1;
-  transform: scale(1);
   transform-origin: center;
-  transition: opacity 200ms var(--ease-standard), transform 200ms var(--ease-standard);
-}
-
-.modal-overlay--centered[data-entering='true'],
-.modal-panel--centered[data-entering='true'] {
-  opacity: 0;
-}
-
-.modal-panel--centered[data-entering='true'] {
-  transform: scale(0.97);
+  animation: modalPanelScaleIn 200ms var(--ease-standard) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -10344,17 +10374,9 @@ body {
     transition: none;
   }
 
-  .modal-overlay--centered {
-    transition: opacity 120ms var(--ease-standard);
-  }
-
+  .modal-overlay--centered,
   .modal-panel--centered {
-    transform: none;
-    transition: opacity 120ms var(--ease-standard);
-  }
-
-  .modal-panel--centered[data-entering='true'] {
-    transform: none;
+    animation: modalOverlayFadeIn 120ms var(--ease-standard) both;
   }
 }
 
