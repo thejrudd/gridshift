@@ -94,13 +94,18 @@ export default function useTradeProposals({ enabled = true } = {}) {
   }, [enabled, establishSession, platform, sessionToken, storageKey]);
 
   const lastInboxSignatureRef = useRef('');
+  const lastRefreshAtRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   const refresh = useCallback(async ({ silent = false } = {}) => {
     if (!enabled) return null;
+    if (silent && inFlightRef.current) return null;
     const token = await ensureSession();
     if (!token) return null;
     const version = requestVersionRef.current + 1;
     requestVersionRef.current = version;
+    inFlightRef.current = true;
+    lastRefreshAtRef.current = Date.now();
     if (!silent) setLoading(true);
     try {
       const response = await getTradeInbox({ token });
@@ -126,7 +131,10 @@ export default function useTradeProposals({ enabled = true } = {}) {
       if (requestVersionRef.current === version) setError(requestError);
       return null;
     } finally {
-      if (!silent && requestVersionRef.current === version) setLoading(false);
+      if (requestVersionRef.current === version) {
+        inFlightRef.current = false;
+        if (!silent) setLoading(false);
+      }
     }
   }, [enabled, ensureSession, storageKey]);
 
@@ -147,23 +155,23 @@ export default function useTradeProposals({ enabled = true } = {}) {
   useEffect(() => {
     if (!enabled || platform !== 'sleeper' || !sessionToken) return undefined;
     let cancelled = false;
+    const RESUME_COOLDOWN_MS = 5_000;
     const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
-    const run = (silent) => {
-      if (!cancelled && isVisible()) void refresh({ silent });
+    const run = (silent, { respectCooldown = false } = {}) => {
+      if (cancelled || !isVisible()) return;
+      if (respectCooldown && Date.now() - lastRefreshAtRef.current < RESUME_COOLDOWN_MS) return;
+      void refresh({ silent });
     };
     run(false);
     const interval = window.setInterval(() => run(true), POLL_INTERVAL_MS);
-    const onFocus = () => run(true);
-    const onVisibilityChange = () => {
-      if (isVisible()) run(true);
-    };
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    const onResume = () => run(true, { respectCooldown: true });
+    window.addEventListener('focus', onResume);
+    document.addEventListener('visibilitychange', onResume);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onResume);
+      document.removeEventListener('visibilitychange', onResume);
     };
   }, [enabled, platform, refresh, sessionToken]);
 
