@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getCompanionPositionColor, getPositionTextColor } from '../../../utils/companionAssetVisuals.js';
-import { fmtTradeValue } from '../../../utils/tradeValueScale.js';
+import { fmtTradeValue, getTradeCurrentContextLabels } from '../../../utils/tradeValueScale.js';
 
 function getFormatLabel(format) {
   if (format === 'dynasty') return 'Dynasty';
@@ -10,12 +10,12 @@ function getFormatLabel(format) {
 }
 
 /**
- * Build a plain-English 1–2 sentence explanation of why a player carries their
- * current 0–100 Trade value, grounded in the exact numbers shown on the card.
+ * Build concise, scannable bullet items explaining a player's trade value
+ * without prose paragraphs.
  */
-export function buildTradeValuePlainSummary(item) {
-  if (!item || item.type !== 'player') return '';
-  const parts = [];
+export function buildTradeValueBullets(item) {
+  if (!item || item.type !== 'player') return [];
+  const bullets = [];
   const hasAvg = Number.isFinite(Number(item.avgPPG));
   const hasPrior = Number.isFinite(Number(item.priorAvgPPG));
   const hasUtility = Number.isFinite(Number(item.utilityScore));
@@ -24,47 +24,53 @@ export function buildTradeValuePlainSummary(item) {
   const isEarlySeason = !Number.isFinite(gp) || gp < 6;
 
   if (hasAvg) {
-    const gamesText = Number.isFinite(gp) && gp > 0 ? ` across ${gp} ${gp === 1 ? 'game' : 'games'}` : '';
-    const byeText = item.byeWeek != null ? ` (Bye Wk ${item.byeWeek})` : '';
-    parts.push(`Averaging ${Number(item.avgPPG).toFixed(1)} PPG${gamesText}${byeText}.`);
+    const rankText = item.rankInfo ? ` · #${item.rankInfo.rank} ${item.rankInfo.posLabel}` : '';
+    const gamesText = Number.isFinite(gp) && gp > 0 ? ` (${gp}g)` : '';
+    bullets.push({
+      tone: 'neutral',
+      text: `${Number(item.avgPPG).toFixed(1)} PPG${gamesText}${rankText}`,
+    });
   } else if (hasPrior) {
-    const yr = item.priorSeasonShort ? `'${item.priorSeasonShort}` : 'Last season';
-    parts.push(`Anchored on ${yr} pace (${Number(item.priorAvgPPG).toFixed(1)} PPG) with limited current-season games.`);
+    const yr = item.priorSeasonShort ? `'${item.priorSeasonShort}` : 'Prior';
+    bullets.push({
+      tone: 'neutral',
+      text: `${yr} baseline: ${Number(item.priorAvgPPG).toFixed(1)} PPG`,
+    });
   }
 
   if (hasAvg && hasPrior) {
     const diff = Number(item.avgPPG) - Number(item.priorAvgPPG);
-    const yr = item.priorSeasonShort ? `'${item.priorSeasonShort}` : 'last year';
-    if (isEarlySeason) {
-      if (diff >= 2.5) {
-        parts.push(`Up from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG); early-season value still blends in last year's baseline until ~6 games are played.`);
-      } else if (diff <= -2.5) {
-        parts.push(`Down from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG); early-season value still leans partly on last year's track record.`);
-      } else {
-        parts.push(`Tracking right in line with ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG).`);
-      }
-    } else if (diff >= 2.5) {
-      parts.push(`Up +${diff.toFixed(1)} PPG from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG) on a full current-season sample.`);
-    } else if (diff <= -2.5) {
-      parts.push(`Down ${diff.toFixed(1)} PPG from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG) this season.`);
-    }
+    const yr = item.priorSeasonShort ? `'${item.priorSeasonShort}` : 'prior';
+    const sign = diff >= 0 ? '+' : '';
+    const suffix = isEarlySeason ? ' · early-season blend' : '';
+    bullets.push({
+      tone: diff >= 2 ? 'up' : diff <= -2 ? 'down' : 'neutral',
+      text: `${sign}${diff.toFixed(1)} PPG vs. ${yr} (${Number(item.priorAvgPPG).toFixed(1)} avg)${suffix}`,
+    });
+  }
+
+  const contextLabels = getTradeCurrentContextLabels(item.currentContext);
+  for (const label of contextLabels.slice(0, 2)) {
+    const clean = label.replace(/^BDL\s+/i, '');
+    bullets.push({
+      tone: /injury|out|doubtful|ir|inactive/i.test(clean) ? 'down' : 'neutral',
+      text: clean,
+    });
   }
 
   if (hasUtility && hasMarket) {
     const gap = Number(item.marketScore) - Number(item.utilityScore);
-    const ageNote = item.age != null ? ` at age ${item.age}` : '';
+    const ageText = item.age != null ? ` (Age ${item.age})` : '';
     if (gap >= 12) {
-      parts.push(`Stronger market demand${ageNote} lifts this value above current scoring alone.`);
+      bullets.push({ tone: 'up', text: `Market demand lift${ageText}` });
     } else if (gap <= -12) {
-      parts.push(`Lower market demand${ageNote} pulls this value down relative to current scoring.`);
+      bullets.push({ tone: 'down', text: `Market demand discount${ageText}` });
     }
   } else if (hasUtility && !hasMarket) {
-    parts.push('Scored purely from your league\'s PPG, roster slots, and positional drop-off.');
-  } else if (!hasUtility && hasMarket) {
-    parts.push('Estimated from market rankings while local season data is unavailable.');
+    bullets.push({ tone: 'neutral', text: 'League-scored only (no KTC listing)' });
   }
 
-  return parts.join(' ');
+  return bullets.slice(0, 4);
 }
 
 export default function TradeValueHoverCard({
@@ -86,8 +92,8 @@ export default function TradeValueHoverCard({
     const place = () => {
       const rect = anchorEl.getBoundingClientRect();
       const cardEl = cardRef.current;
-      const cardW = cardEl?.offsetWidth || 320;
-      const cardH = cardEl?.offsetHeight || 220;
+      const cardW = cardEl?.offsetWidth || 328;
+      const cardH = cardEl?.offsetHeight || 240;
       const pad = 12;
       const maxLeft = Math.max(pad, window.innerWidth - cardW - pad);
       const centeredLeft = rect.left + rect.width / 2 - cardW / 2;
@@ -133,14 +139,23 @@ export default function TradeValueHoverCard({
   const formatLabel = getFormatLabel(item.format);
   const posColor = getCompanionPositionColor(item.position);
   const posText = posColor ? getPositionTextColor(posColor) : 'var(--color-label)';
-  const summary = buildTradeValuePlainSummary(item);
+  const bullets = buildTradeValueBullets(item);
   const priorLabel = item.priorSeasonShort ? `'${item.priorSeasonShort} Pace` : 'Prior Pace';
   const weeklyRows = Array.isArray(item.weeklyPoints) ? item.weeklyPoints : [];
-  const weeklyMax = weeklyRows.length
-    ? Math.max(...weeklyRows.map((row) => Math.max(0, Number(row.pts) || 0)), Number(item.avgPPG) || 0, 1)
+  const weeklyValues = weeklyRows.map((row) => Math.max(0, Number(row.pts) || 0));
+  const weeklyMax = weeklyValues.length
+    ? Math.max(...weeklyValues, Number(item.avgPPG) || 0, 1)
     : 1;
+  const weeklyMin = weeklyValues.length ? Math.min(...weeklyValues) : null;
+  const weeklyPeak = weeklyValues.length ? Math.max(...weeklyValues) : null;
   const avgLineY = Number.isFinite(Number(item.avgPPG))
     ? 44 - (Math.max(0, Number(item.avgPPG)) / weeklyMax) * 38
+    : null;
+  const rangeSpan = weeklyPeak != null && weeklyMin != null && weeklyPeak > weeklyMin
+    ? weeklyPeak - weeklyMin
+    : null;
+  const avgMarkerPct = rangeSpan && Number.isFinite(Number(item.avgPPG))
+    ? Math.max(0, Math.min(100, ((Number(item.avgPPG) - weeklyMin) / rangeSpan) * 100))
     : null;
 
   return createPortal(
@@ -182,15 +197,22 @@ export default function TradeValueHoverCard({
         </div>
       </div>
 
-      {summary && (
-        <p className="trade-value-hover-card__summary">{summary}</p>
+      {bullets.length > 0 && (
+        <ul className="trade-value-hover-card__bullets">
+          {bullets.map((bullet) => (
+            <li key={bullet.text} className={`trade-value-hover-card__bullet is-${bullet.tone}`}>
+              <span className="trade-value-hover-card__dot" aria-hidden="true" />
+              <span>{bullet.text}</span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {weeklyRows.length > 0 && (
         <div className="trade-value-hover-card__chart-block">
           <div className="trade-value-hover-card__chart-label">
             <span>Points by week</span>
-            {item.avgPPG != null && <span>Dashed: {Number(item.avgPPG).toFixed(1)} avg</span>}
+            {item.avgPPG != null && <span>Avg: {Number(item.avgPPG).toFixed(1)}</span>}
           </div>
           <svg className="trade-value-hover-card__weeks" viewBox="0 0 296 56" width="100%" aria-hidden="true">
             {weeklyRows.map((row, index) => {
@@ -225,6 +247,18 @@ export default function TradeValueHoverCard({
               />
             )}
           </svg>
+          {rangeSpan != null && avgMarkerPct != null && (
+            <div className="trade-value-hover-card__range">
+              <span>Low {weeklyMin.toFixed(1)}</span>
+              <div className="trade-value-hover-card__range-track" aria-hidden="true">
+                <span
+                  className="trade-value-hover-card__range-avg"
+                  style={{ left: `${avgMarkerPct}%`, background: posColor ?? 'var(--color-accent)' }}
+                />
+              </div>
+              <span>High {weeklyPeak.toFixed(1)}</span>
+            </div>
+          )}
         </div>
       )}
 

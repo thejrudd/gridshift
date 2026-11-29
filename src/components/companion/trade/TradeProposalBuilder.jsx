@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/static-components */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../../../context/ThemeContext';
-import { fmtTradeValue, formatUnvaluedCount, getTradeCurrentContextLabels } from '../../../utils/tradeValueScale';
+import { fmtTradeValue, formatUnvaluedCount } from '../../../utils/tradeValueScale';
 import { getPicksForRoster, valueDraftPick } from '../../../utils/tradeEngine';
 import { getDraftPickLabel } from '../../../utils/draftPickDisplay';
 import CompanionAssetRow from '../CompanionAssetRow.jsx';
@@ -18,25 +18,12 @@ function getTradeAssetMetaSegments(item) {
     return [];
   }
 
-  // Position already lives in the colored badge beside the headshot, so omit
-  // redundant position text from team and rank segments to keep rows compact.
-  const rankSegment = item.rankInfo
-    ? (item.totalPts != null
-      ? `#${item.rankInfo.rank} (${item.totalPts.toFixed(1)} pts)`
-      : `#${item.rankInfo.rank}`)
-    : (item.totalPts != null ? `${item.totalPts.toFixed(1)} pts` : null);
-
-  const priorSegment = item.priorAvgPPG != null
-    ? `${item.priorSeasonShort ? `'${item.priorSeasonShort}` : 'Prev'} ${item.priorAvgPPG.toFixed(1)} avg`
-    : null;
-
+  // Keep the player card focused on team, rank, and seasonal points;
+  // age, bye week, prior pace, projections, and charts live in the hover card.
   const segments = [
     item.team || null,
-    item.age != null ? `Age ${item.age}` : null,
-    item.byeWeek != null ? `Bye Wk ${item.byeWeek}` : null,
-    rankSegment,
-    priorSegment,
-    ...getTradeCurrentContextLabels(item.currentContext),
+    item.rankInfo ? `#${item.rankInfo.rank}` : null,
+    item.totalPts != null ? `${item.totalPts.toFixed(1)} pts` : null,
   ];
   return segments.filter(Boolean);
 }

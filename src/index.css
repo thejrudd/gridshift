@@ -20436,7 +20436,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   padding: 10px 10px 10px 12px;
   overflow: hidden;
   border: 1px solid var(--color-separator);
-  border-left: 3px solid var(--trade-selection-accent, var(--color-accent));
   border-radius: 12px;
   color: var(--trade-selection-fg, var(--color-label));
   text-align: left;
@@ -24243,11 +24242,40 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   font-variant-numeric: tabular-nums;
 }
 
-.trade-value-hover-card__summary {
+.trade-value-hover-card__bullets {
   margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.trade-value-hover-card__bullet {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   color: var(--color-label-secondary);
-  font-size: var(--type-meta);
-  line-height: 1.4;
+  font-size: var(--type-label);
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.trade-value-hover-card__bullet.is-up {
+  color: var(--color-accent-green);
+}
+
+.trade-value-hover-card__bullet.is-down {
+  color: var(--color-accent-red);
+}
+
+.trade-value-hover-card__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.7;
+  flex-shrink: 0;
 }
 
 .trade-value-hover-card__chart-block {
@@ -24283,6 +24311,37 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   stroke: var(--color-label-secondary);
   stroke-dasharray: 3 3;
   stroke-width: 1;
+}
+
+.trade-value-hover-card__range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--color-label-tertiary);
+  font-size: var(--type-micro);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.trade-value-hover-card__range-track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-fill);
+}
+
+.trade-value-hover-card__range-avg {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px var(--color-bg-secondary);
 }
 
 .trade-value-hover-card__stats {
