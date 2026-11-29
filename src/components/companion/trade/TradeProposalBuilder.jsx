@@ -6,6 +6,7 @@ import { getPicksForRoster, valueDraftPick } from '../../../utils/tradeEngine';
 import { getDraftPickLabel } from '../../../utils/draftPickDisplay';
 import CompanionAssetRow from '../CompanionAssetRow.jsx';
 import { CompanionSelectorButton, CompanionSelectorRail } from '../CompanionSelectorControls.jsx';
+import TradeValueHoverCard from './TradeValueHoverCard.jsx';
 import {
   POSITION_COLORS,
 } from './tradeUiHelpers';
@@ -17,10 +18,12 @@ function getTradeAssetMetaSegments(item) {
     return [];
   }
 
+  // Position already lives in the colored badge beside the headshot, so omit
+  // redundant position text from team and rank segments to keep rows compact.
   const rankSegment = item.rankInfo
     ? (item.totalPts != null
-      ? `#${item.rankInfo.rank} ${item.rankInfo.posLabel} (${item.totalPts.toFixed(1)} pts)`
-      : `#${item.rankInfo.rank} ${item.rankInfo.posLabel}`)
+      ? `#${item.rankInfo.rank} (${item.totalPts.toFixed(1)} pts)`
+      : `#${item.rankInfo.rank}`)
     : (item.totalPts != null ? `${item.totalPts.toFixed(1)} pts` : null);
 
   const priorSegment = item.priorAvgPPG != null
@@ -28,7 +31,7 @@ function getTradeAssetMetaSegments(item) {
     : null;
 
   const segments = [
-    [item.position, item.team].filter(Boolean).join(' · '),
+    item.team || null,
     item.age != null ? `Age ${item.age}` : null,
     item.byeWeek != null ? `Bye Wk ${item.byeWeek}` : null,
     rankSegment,
@@ -40,35 +43,78 @@ function getTradeAssetMetaSegments(item) {
 
 
 function TradeSideAssetRow({ item, darkMode, onOpenPlayer, onRemove }) {
+  const rowWrapRef = useRef(null);
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const [touchOpen, setTouchOpen] = useState(false);
   const isInteractive = item.type === 'player' && !!onOpenPlayer;
   const metaSegments = getTradeAssetMetaSegments(item);
   const value = item.adjVal ?? item.val;
   const valueIsEstimated = item.dynastyFallback || item.idpFallback || item.estimated;
   const hasNoValue = !Number.isFinite(Number(value)) || value == null;
   const valueKicker = item.type === 'player' && item.avgPPG != null ? `${item.avgPPG.toFixed(1)} avg` : 'Value';
+  const showCard = item.type === 'player' && !hasNoValue && (hoverOpen || touchOpen);
 
   return (
-    <CompanionAssetRow
-      asset={item}
-      darkMode={darkMode}
-      selected
-      showSelectionMark
-      teamThemeOptions={TRADE_LOGO_SIDE_THEME_OPTIONS}
-      interactive={isInteractive}
-      dataTestId={`trade-side-asset-${item.type}-${item.id}`}
-      metaPrefix=""
-      metaSegments={metaSegments}
-      valueKicker={valueKicker}
-      valueLabel={hasNoValue ? 'No value' : `${valueIsEstimated ? '~' : ''}${fmtTradeValue(value)}`}
-      valueTitle={hasNoValue
-        ? `No value yet. This ${item.type === 'pick' ? 'pick' : 'player'} is left out of the side total.`
-        : item.idpFallback ? 'Estimated from available league production or normalized market context' : item.estimated ? 'Estimated from this year\'s rookie class because no market value is listed' : undefined}
-      onClick={isInteractive ? onOpenPlayer : null}
-      onRemove={onRemove}
-      removeLabel={`Remove ${item.label}`}
-      loading="eager"
-      ariaLabel={isInteractive ? `Open player stats for ${item.label}` : undefined}
-    />
+    <div
+      ref={rowWrapRef}
+      className="relative"
+      onMouseEnter={() => { if (item.type === 'player' && !hasNoValue) setHoverOpen(true); }}
+      onMouseLeave={() => setHoverOpen(false)}
+      onFocus={() => { if (item.type === 'player' && !hasNoValue) setHoverOpen(true); }}
+      onBlur={(event) => {
+        if (!rowWrapRef.current?.contains(event.relatedTarget)) {
+          setHoverOpen(false);
+          setTouchOpen(false);
+        }
+      }}
+    >
+      <CompanionAssetRow
+        asset={item}
+        darkMode={darkMode}
+        selected
+        showSelectionMark
+        teamThemeOptions={TRADE_LOGO_SIDE_THEME_OPTIONS}
+        interactive={isInteractive}
+        dataTestId={`trade-side-asset-${item.type}-${item.id}`}
+        title={item.type === 'player' && !hasNoValue ? '' : undefined}
+        metaPrefix=""
+        metaSegments={metaSegments}
+        valueKicker={valueKicker}
+        valueLabel={hasNoValue ? 'No value' : `${valueIsEstimated ? '~' : ''}${fmtTradeValue(value)}`}
+        valueTitle={hasNoValue
+          ? `No value yet. This ${item.type === 'pick' ? 'pick' : 'player'} is left out of the side total.`
+          : undefined}
+        trailing={item.type === 'player' && !hasNoValue ? (
+          <button
+            type="button"
+            className="trade-selection-row__info-trigger"
+            aria-label={`Explain ${item.label} trade value`}
+            aria-expanded={touchOpen}
+            onClick={(event) => {
+              event.stopPropagation();
+              setTouchOpen((prev) => !prev);
+            }}
+          >
+            i
+          </button>
+        ) : null}
+        onClick={isInteractive ? onOpenPlayer : null}
+        onRemove={onRemove}
+        removeLabel={`Remove ${item.label}`}
+        loading="eager"
+        ariaLabel={isInteractive ? `Open player stats for ${item.label}` : undefined}
+      />
+      <TradeValueHoverCard
+        item={item}
+        anchorEl={rowWrapRef.current}
+        open={showCard}
+        interactive={touchOpen}
+        onClose={() => {
+          setTouchOpen(false);
+          setHoverOpen(false);
+        }}
+      />
+    </div>
   );
 }
 

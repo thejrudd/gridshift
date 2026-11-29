@@ -20,6 +20,7 @@ import { mapFantasyAdpToSleeperPlayers } from '../../utils/fantasyAdp';
 import { getFantasyRankingsDataMode } from '../../utils/seasonAvailability';
 import { mapFantasyProjectionsToSleeperPlayers } from '../../utils/fantasyProjections.js';
 import { normalizeProviderTeam } from '../../utils/providerPlayerIdentity.js';
+import { calcPoints } from '../../utils/scoringEngine';
 import { buildTradeCurrentContextMap } from '../../utils/tradeValueScale.js';
 import {
   buildRosterPicks,
@@ -1269,16 +1270,30 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
       const rawBye = (teamKey ? byeWeekByTeam.get(teamKey) : null) ?? Number(playerObj?.bye_week ?? playerObj?.metadata?.bye_week);
       const byeWeek = Number.isInteger(rawBye) && rawBye >= 1 && rawBye <= 18 ? rawBye : null;
       const rankInfo = fallbackTradeValueDetail?.rankInfo ?? null;
+      const rawWeeks = valuationWeeklyStats?.[it.id] ?? [];
+      const weeklyPoints = rawWeeks
+        .filter((row) => Number.isFinite(Number(row?.week)))
+        .sort((left, right) => Number(left.week) - Number(right.week))
+        .map((row) => ({
+          week: Number(row.week),
+          pts: Math.round(calcPoints(row, scoringSettings, playerObj?.position ?? it.position) * 10) / 10,
+        }));
 
       return {
         ...it,
         adjVal,
+        utilityScore: fallbackTradeValueDetail?.utilityScore ?? null,
+        marketScore: fallbackTradeValueDetail?.marketScore ?? null,
+        gp: fallbackTradeValueDetail?.gp ?? weeklyPoints.length,
         avgPPG,
         totalPts,
         priorAvgPPG,
         priorSeasonShort: previousSeasonKey ? String(previousSeasonKey).slice(-2) : null,
         age,
         byeWeek,
+        format,
+        leagueSize: rosters?.length ?? null,
+        weeklyPoints,
         rankInfo,
         ktcEntry,
         dynastyFallback: fallbackTradeValueDetail?.dynastyFallback ?? it.dynastyFallback ?? false,
