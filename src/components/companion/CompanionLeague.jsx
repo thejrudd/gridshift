@@ -998,8 +998,8 @@ function LeaguePicksView() {
 
         {/* Year group headers */}
         <div
-          className="flex sticky top-0 z-10"
-          style={{ background: 'var(--color-bg-secondary)', borderBottom: '1px solid var(--color-separator)' }}
+          className="flex sticky -top-4 lg:-top-6 z-10"
+          style={{ background: 'var(--color-bg-secondary)', borderBottom: '1px solid var(--color-separator)', boxShadow: '0 -2px 0 var(--color-bg)' }}
         >
           <div style={{ width: LEFT_COL, flexShrink: 0 }} />
           {years.map(year => {

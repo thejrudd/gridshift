@@ -46,7 +46,9 @@ export default function MatchupReplayBar({
     const node = barRef.current;
     if (!node) return undefined;
     const host = node.closest('.matchup-live') ?? node.parentElement;
-    const publish = () => host?.style.setProperty('--matchup-replay-h', `${Math.ceil(node.getBoundingClientRect().height)}px`);
+    // Floor (not ceil) so stacked sticky headers below never open a subpixel
+    // seam underneath the replay bar's bottom border on Retina displays.
+    const publish = () => host?.style.setProperty('--matchup-replay-h', `${Math.floor(node.getBoundingClientRect().height)}px`);
     publish();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(publish);

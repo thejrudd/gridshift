@@ -14553,6 +14553,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   z-index: 3;
   border-bottom: 1px solid var(--color-separator);
   background: var(--color-bg);
+  box-shadow: 0 -2px 0 var(--color-bg);
 }
 
 @media (min-width: 1024px) {
@@ -14582,9 +14583,10 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 
 .statistics-standings-group-row {
   position: sticky;
-  top: 28px;
+  top: 26px;
   z-index: 2;
   background: var(--color-bg);
+  box-shadow: 0 -2px 0 var(--color-bg);
 }
 
 @media (min-width: 1024px) {
@@ -22076,7 +22078,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   padding: 8px 2px;
   border-bottom: 1px solid var(--color-separator);
   background: var(--color-bg);
-  box-shadow: var(--matchup-gutter-fill);
+  box-shadow: 0 -2px 0 var(--color-bg), var(--matchup-gutter-fill);
 }
 
 @media (min-width: 640px) {
@@ -22381,7 +22383,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 /* Sticky label rows (like Schedule's kickoff groups) */
 .matchup-live-label {
   position: sticky;
-  top: calc(var(--matchup-replay-h, 0px) + var(--matchup-sticky-offset));
+  top: calc(var(--matchup-replay-h, 0px) + var(--matchup-sticky-offset) - 1px);
   z-index: 4;
   display: flex;
   flex-wrap: wrap;
@@ -22390,10 +22392,11 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   min-height: 40px;
   padding: 16px 2px 8px;
   background: var(--color-bg);
+  box-shadow: 0 -2px 0 var(--color-bg);
 }
 
 .matchup-live-section[data-panel="lineup"] > .matchup-live-label {
-  box-shadow: var(--matchup-gutter-fill);
+  box-shadow: 0 -2px 0 var(--color-bg), var(--matchup-gutter-fill);
 }
 
 .matchup-live-section[data-panel="lineup"] > .matchup-live-label {
@@ -22541,7 +22544,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 
 .matchup-live-tabs {
   position: sticky;
-  top: calc(var(--matchup-replay-h, 0px) + var(--matchup-sticky-offset));
+  top: calc(var(--matchup-replay-h, 0px) + var(--matchup-sticky-offset) - 1px);
   z-index: 5;
   display: flex;
   align-items: flex-end;
@@ -22549,7 +22552,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   margin: 12px 0.5rem 0;
   border-bottom: 1px solid var(--color-separator);
   background: var(--color-bg);
-  box-shadow: var(--matchup-gutter-fill);
+  box-shadow: 0 -2px 0 var(--color-bg), var(--matchup-gutter-fill);
 }
 
 @media (min-width: 640px) {
@@ -22558,7 +22561,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 
 .matchup-live-section[data-panel="lineup"] > .matchup-live-label,
 .matchup-live-panel .matchup-live-label {
-  top: calc(var(--matchup-replay-h, 0px) + var(--matchup-sticky-offset) + var(--matchup-live-tabs-h));
+  top: calc(var(--matchup-replay-h, 0px) + var(--matchup-sticky-offset) + var(--matchup-live-tabs-h) - 2px);
 }
 
 /* The tabs themselves are the shared underline tabs (.season-tab), left
@@ -30210,6 +30213,7 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   padding: 8px 12px;
   background: var(--color-bg);
   border-bottom: 1px solid var(--color-separator);
+  box-shadow: 0 -2px 0 var(--color-bg);
 }
 
 @media (min-width: 1024px) {
@@ -31690,6 +31694,7 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   top: -16px;
   z-index: 2;
   background: var(--color-bg);
+  box-shadow: 0 -2px 0 var(--color-bg);
 }
 @media (min-width: 1024px) {
   .league-standings-table.is-combined thead th { top: -24px; }
