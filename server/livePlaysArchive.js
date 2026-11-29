@@ -104,11 +104,21 @@ export function createLivePlaysArchive({
     if (bytes <= maxBytes) return 0;
     const target = Math.floor(maxBytes * EVICTION_TARGET_RATIO);
     let evicted = 0;
-    for (const row of selectLeastRecent.all(protectedKey)) {
-      if (bytes <= target) break;
-      deleteRow.run(row.key);
-      bytes -= Number(row.size);
-      evicted += 1;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      ({ bytes } = totals());
+      if (bytes > maxBytes) {
+        for (const row of selectLeastRecent.all(protectedKey)) {
+          if (bytes <= target) break;
+          deleteRow.run(row.key);
+          bytes -= Number(row.size);
+          evicted += 1;
+        }
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
+      throw error;
     }
     return evicted;
   }

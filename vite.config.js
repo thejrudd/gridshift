@@ -194,6 +194,11 @@ export default defineConfig(({ command }) => ({
         changeOrigin: true,
         secure: false,
       },
+      '/api/v1': {
+        target: apiProxyTarget,
+        changeOrigin: true,
+        secure: false,
+      },
       '/trade/share': {
         target: apiProxyTarget,
         changeOrigin: true,

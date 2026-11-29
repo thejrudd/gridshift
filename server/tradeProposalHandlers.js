@@ -651,7 +651,6 @@ export function createTradeProposalRouter({
   router.get('/inbox', (req, res) => {
     try {
       const { currentStore, session } = requireSession(req);
-      currentStore.pruneExpired(Number(now()));
       const inbox = currentStore.listInbox({ sleeperUserId: session.sleeperUserId, leagueId: session.leagueId, season: session.season, currentTime: Number(now()) });
       return noStore(res).json({ ok: true, ...inbox, leagueId: session.leagueId, season: session.season });
     } catch (error) {
