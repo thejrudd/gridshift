@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFantasyLeague } from './SleeperContext.jsx';
 import useDraftSync from '../hooks/useDraftSync.js';
 import { getPredictionsSyncState, putPredictionsSyncState } from '../api/predictionsSyncApi.js';
@@ -712,11 +712,39 @@ export const PredictionProvider = ({ children }) => {
       || deviceRole !== 'authoritative'
     ) return undefined;
 
-    void seedAuthoritativePredictionSync();
-    const retryId = window.setInterval(() => {
+    let retryId = null;
+    const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    const stopRetry = () => {
+      if (retryId != null) {
+        window.clearInterval(retryId);
+        retryId = null;
+      }
+    };
+    const tick = () => {
+      if (authorityStateKnownRef.current && !authorityInitialPublishRef.current) {
+        stopRetry();
+        return;
+      }
+      if (!isVisible()) return;
       void seedAuthoritativePredictionSync();
-    }, 2_000);
-    return () => window.clearInterval(retryId);
+    };
+    const startRetry = () => {
+      if (retryId != null || (authorityStateKnownRef.current && !authorityInitialPublishRef.current)) return;
+      retryId = window.setInterval(tick, 2_000);
+    };
+    const onVisibilityChange = () => {
+      if (!isVisible()) return;
+      tick();
+      startRetry();
+    };
+
+    tick();
+    startRetry();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      stopRetry();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [
     deviceRole,
     deviceToken,
@@ -1171,12 +1199,14 @@ export const PredictionProvider = ({ children }) => {
     return true;
   };
 
+  const predictionSeasonOptions = useMemo(() => getCreatablePredictionSeasons(), []);
+
   return (
     <PredictionContext.Provider
       value={{
         predictions,
         predictionSeason,
-        predictionSeasonOptions: getCreatablePredictionSeasons(),
+        predictionSeasonOptions,
         setPredictionSeason,
         setPredictionSyncScheduleFingerprint,
         playoffPicks,

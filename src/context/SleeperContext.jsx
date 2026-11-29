@@ -1574,7 +1574,7 @@ export function FantasyProvider({ children }) {
   ]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
+    if (!import.meta.env.DEV || typeof window === 'undefined') return undefined;
 
     window.__GRIDSHIFT_ESPN_HELPER_VERSION__ = ESPN_SCORE_HELPER_VERSION;
 

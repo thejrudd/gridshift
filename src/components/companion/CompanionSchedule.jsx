@@ -496,7 +496,7 @@ function SeasonSchedule({
               key={row.week}
               type={interactive ? 'button' : undefined}
               role="row"
-              onClick={interactive ? () => onOpenWeek(row.week) : undefined}
+              onClick={interactive ? () => onOpenWeek(row.week, selectedSummary?.rosterId ?? null) : undefined}
               className={`companion-schedule-row${row.isCurrent ? ' companion-schedule-row--current' : ''}${interactive ? ' companion-schedule-row--interactive' : ''}`}
             >
               <span role="cell" className="companion-schedule-week">
@@ -630,7 +630,7 @@ function LeagueSchedule({
                 <Row
                   key={group.key}
                   type={interactive ? 'button' : undefined}
-                  onClick={interactive ? () => onOpenWeek(entry.week) : undefined}
+                  onClick={interactive ? () => onOpenWeek(entry.week, left?.rosterId ?? right?.rosterId ?? null) : undefined}
                   className={`companion-schedule-pair${group.includesUser ? ' companion-schedule-pair--mine' : ''}${interactive ? ' companion-schedule-row--interactive' : ''}`}
                 >
                   <PairSide

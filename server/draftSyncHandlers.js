@@ -143,6 +143,8 @@ export function createDraftSyncRouter({
   let store = injectedStore ?? null;
   let storeError = null;
   const pairingAttempts = new Map();
+  const PAIRING_RATE_MAX_BUCKETS = 2_000;
+  let lastPairingPruneAt = 0;
 
   // This parser is mounted before the app-wide parser in server/index.js so
   // Draft Sync can enforce its own configured request limit and 413 response.
@@ -178,13 +180,34 @@ export function createDraftSyncRouter({
     return { device, token, currentStore };
   }
 
+  function prunePairingAttempts(currentTime) {
+    for (const [entryKey, timestamps] of pairingAttempts) {
+      if (!timestamps.length || currentTime - timestamps[timestamps.length - 1] >= PAIRING_RATE_WINDOW_MS) {
+        pairingAttempts.delete(entryKey);
+      }
+    }
+    while (pairingAttempts.size >= PAIRING_RATE_MAX_BUCKETS) {
+      const oldestKey = pairingAttempts.keys().next().value;
+      if (oldestKey === undefined) break;
+      pairingAttempts.delete(oldestKey);
+    }
+    lastPairingPruneAt = currentTime;
+  }
+
   function enforcePairingRateLimit(req) {
-    const forwarded = String(req.headers?.['x-forwarded-for'] ?? '').split(',')[0].trim();
-    const key = String(req.ip ?? forwarded ?? 'unknown');
+    const key = String(req.ip || req.socket?.remoteAddress || 'unknown').trim() || 'unknown';
     const currentTime = Number(now());
+    if (currentTime - lastPairingPruneAt >= PAIRING_RATE_WINDOW_MS || pairingAttempts.size >= PAIRING_RATE_MAX_BUCKETS) {
+      prunePairingAttempts(currentTime);
+    }
     const attempts = (pairingAttempts.get(key) ?? []).filter((timestamp) => currentTime - timestamp < PAIRING_RATE_WINDOW_MS);
-    if (attempts.length >= PAIRING_RATE_LIMIT) throw requestError('Too many pairing attempts. Try again shortly.', 429);
+    if (attempts.length >= PAIRING_RATE_LIMIT) {
+      pairingAttempts.delete(key);
+      pairingAttempts.set(key, attempts);
+      throw requestError('Too many pairing attempts. Try again shortly.', 429);
+    }
     attempts.push(currentTime);
+    pairingAttempts.delete(key);
     pairingAttempts.set(key, attempts);
   }
 

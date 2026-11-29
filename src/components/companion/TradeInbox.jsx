@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { getSleeperLeagueUrl, hasTradeProposalAssets } from '../../utils/tradeProposal';
+import Spinner from '../ui/Spinner';
 import TradeShareCard from './trade/TradeShareCard';
 import './trade/tradeInbox.css';
 
@@ -95,7 +96,12 @@ export default function TradeInbox({ inbox, userId, onAccept, onCounter, onDecli
         <span className="trade-inbox__count">{inbox?.unreadCount ?? 0} unread notifications</span>
       </div>
       {error && <div className="trade-inbox__error" role="alert">{error.message ?? String(error)}</div>}
-      {loading && proposals.length === 0 ? <div className="trade-inbox__empty">Loading your trade proposals…</div> : null}
+      {loading && proposals.length === 0 ? (
+        <div className="trade-inbox__empty flex items-center justify-center gap-2.5" role="status" aria-live="polite">
+          <Spinner size="sm" />
+          <span>Loading your trade proposals…</span>
+        </div>
+      ) : null}
       {!loading && proposals.length === 0 && !error ? <div className="trade-inbox__empty">No active trade proposals in this league.</div> : null}
       <div className="trade-inbox__list">
         {proposals.map((proposal) => {

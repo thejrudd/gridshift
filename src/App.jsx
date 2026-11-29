@@ -58,6 +58,7 @@ import {
   getDraftTourContext,
   getSleeperDraftStatus,
   isDraftLeagueSelectionReady,
+  isSleeperDraftLive,
   isSleeperDraftMock,
   isSleeperDraftPollable,
   resolveLeagueDraftId,
@@ -638,6 +639,9 @@ function AppInner() {
   const { needRefresh, applyUpdate } = useServiceWorkerUpdate();
   const {
     pending: whatsNewPending,
+    tourEntries: whatsNewPendingTour,
+    tier: whatsNewTier,
+    baselineVersion: whatsNewBaseline,
     markSeen: markWhatsNewSeen,
     isFirstRun,
   } = useWhatsNew({ enabled: hasLeague });
@@ -645,14 +649,22 @@ function AppInner() {
     phase: onboardingPhase, begin: beginOnboarding, startManual: startManualOnboarding, complete: completeOnboarding,
     finishPreview: finishPreviewOnboarding,
   } = useOnboardingTour({ isFirstRun, hasLeague });
-  const whatsNewEntries = useMemo(() => whatsNewPending
+  const filterWhatsNewByCapability = useCallback((list) => list
     .map((entry) => ({
       ...entry,
       features: entry.features.filter((feature) => (
         feature.requiresCapability !== 'draftSync' || draftSyncEnabled
       )),
     }))
-    .filter((entry) => entry.features.length > 0), [draftSyncEnabled, whatsNewPending]);
+    .filter((entry) => entry.features.length > 0), [draftSyncEnabled]);
+  const whatsNewEntries = useMemo(
+    () => filterWhatsNewByCapability(whatsNewPending),
+    [filterWhatsNewByCapability, whatsNewPending],
+  );
+  const whatsNewTourEntries = useMemo(
+    () => filterWhatsNewByCapability(whatsNewPendingTour),
+    [filterWhatsNewByCapability, whatsNewPendingTour],
+  );
   const [teamPickerOpen, setTeamPickerOpen] = useState(false);
   const [draftSyncOpen, setDraftSyncOpen] = useState(false);
   const [leagueSwitcherOpen, setLeagueSwitcherOpen] = useState(false);
@@ -1189,10 +1201,10 @@ function AppInner() {
   const navigateToActiveDraft = useCallback(() => {
     applyRoute({
       activeTab: 'draft',
-      draftView: 'results',
+      draftView: isSleeperDraftLive(activeDraftNoticeDraft) ? 'war-room' : 'results',
       sleeperDraftId: activeDraftNoticeDraftId,
     });
-  }, [activeDraftNoticeDraftId, applyRoute]);
+  }, [activeDraftNoticeDraft, activeDraftNoticeDraftId, applyRoute]);
 
   useEffect(() => {
     if (!hasLeague || !selectedLeagueId || !league) {
@@ -1905,7 +1917,7 @@ function AppInner() {
     nflTeams: predictionTeams.length ? predictionTeams : (scheduleData?.teams ?? []),
     nflSchedule: predictionSchedule,
     fantasyLeague: hasLeague
-      ? { rosters, leagueUsers, getUserDisplayName, myRosterId: myRoster()?.roster_id ?? null }
+      ? { league, rosters, leagueUsers, getUserDisplayName, myRosterId: myRoster()?.roster_id ?? null }
       : null,
     // The league's own active week, so "last week" means the most recently
     // completed one rather than a calendar guess.
@@ -1969,15 +1981,12 @@ function AppInner() {
     if (!scheduleReady) {
       errors.push(`The ${predictionSeason} schedule is not available yet.`);
     }
-    if (!sleeperUser?.user_id) errors.push('Connect Sleeper before creating a share card.');
     const guidance = recordCompletion.errors[0]
       || (!playoffs.isComplete ? 'Complete all 13 playoff outcomes in Playoffs before creating a share card.' : '')
-      || (!sleeperUser?.user_id ? 'Connect Sleeper to add your manager name and a portable link.' : '')
       || (!scheduleReady ? `The ${predictionSeason} schedule is not available yet.` : '');
     const missingShareCardRequirements = [
       !recordCompletion.isComplete && (recordCompletion.errors[0] || 'Complete all 32 team records in Records.'),
       !playoffs.isComplete && 'Complete all 13 playoff outcomes in Playoffs.',
-      !sleeperUser?.user_id && 'Connect Sleeper.',
       !scheduleReady && `Wait for the ${predictionSeason} schedule to be available.`,
     ].filter(Boolean);
     const mode = advancedCompletion.isComplete ? 'advanced' : 'record';
@@ -1995,7 +2004,7 @@ function AppInner() {
         snapshotMode: mode,
       },
     };
-  }, [playoffPicks, predictionSchedule, predictionSeason, predictionTeams, predictions, sleeperUser]);
+  }, [playoffPicks, predictionSchedule, predictionSeason, predictionTeams, predictions]);
   const predictionFlowCapabilities = sharedPredictionEnvelope
     ? { regularSeasonReady: true, playoffReady: true }
     : predictionShareState.capabilities;
@@ -2159,6 +2168,9 @@ function AppInner() {
 
   return (
     <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+      <a href="#main-content" className="skip-to-content">
+        Skip to main content
+      </a>
 
       {/* ── Desktop Sidebar (lg+) ─────────────────────────────── */}
       <Sidebar
@@ -2191,6 +2203,7 @@ function AppInner() {
         onInstall={handleInstall}
         favoriteTeam={favoriteTeam}
         onMyTeam={handleMyTeam}
+        onFavoriteTeamClick={favoriteTeam ? () => navigateToStatisticsTeam({ id: favoriteTeam }) : undefined}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapsed}
         leagueDisabled={leagueDisabledForPlatform}
@@ -2257,22 +2270,26 @@ function AppInner() {
                 {mobileProgressMetric.status === 'invalid' && ' · Invalid'}
               </span>
             </div>
-            <SeasonSubNav
-              activeView={seasonView}
-              onViewChange={handlePredictionSeasonView}
-              playoffsEnabled={predictionFlowCapabilities.regularSeasonReady}
-            />
-            {predictionNavigationNotice && <p className="predictions-navigation-notice" role="status" aria-live="polite">{predictionNavigationNotice}</p>}
-            {!hasLeague && (
-              <div className="hidden lg:flex items-center absolute bottom-0 right-8 pb-[9px]">
-                <LeagueContextHeader
-                  league={null}
-                  season={season}
-                  onSwitchLeague={() => setLeagueSwitcherOpen(true)}
-                  className="flex items-center gap-2"
+            <div className="companion-subnav-row">
+              <div className="min-w-0 flex-1">
+                <SeasonSubNav
+                  activeView={seasonView}
+                  onViewChange={handlePredictionSeasonView}
+                  playoffsEnabled={predictionFlowCapabilities.regularSeasonReady}
                 />
               </div>
-            )}
+              {!hasLeague && (
+                <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
+                  <LeagueContextHeader
+                    league={null}
+                    season={season}
+                    onSwitchLeague={() => setLeagueSwitcherOpen(true)}
+                    className="flex items-center gap-2"
+                  />
+                </div>
+              )}
+            </div>
+            {predictionNavigationNotice && <p className="predictions-navigation-notice" role="status" aria-live="polite">{predictionNavigationNotice}</p>}
           </div>
         )}
 
@@ -2301,92 +2318,112 @@ function AppInner() {
 
         {activeTab === 'league' && hasLeague && (
           <div className="season-subnav league-subnav">
-            <LeagueSubNav activeView={leagueView} onViewChange={navigateLeagueView} />
-            <div className="hidden lg:flex items-center absolute bottom-0 right-8 pb-[9px]">
-              <LeagueContextHeader
-                league={league}
-                season={season}
-                changeSeason={changeSeason}
-                seasonSwitching={seasonSwitching}
-                seasonOptions={linkedLeagueSeasonOptions}
-                onSwitchLeague={() => setLeagueSwitcherOpen(true)}
-                className="flex items-center gap-2"
-              />
+            <div className="companion-subnav-row">
+              <div className="min-w-0 flex-1">
+                <LeagueSubNav activeView={leagueView} onViewChange={navigateLeagueView} />
+              </div>
+              <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
+                <LeagueContextHeader
+                  league={league}
+                  season={season}
+                  changeSeason={changeSeason}
+                  seasonSwitching={seasonSwitching}
+                  seasonOptions={linkedLeagueSeasonOptions}
+                  onSwitchLeague={() => setLeagueSwitcherOpen(true)}
+                  className="flex items-center gap-2"
+                />
+              </div>
             </div>
           </div>
         )}
 
         {activeTab === 'trade' && hasLeague && !tradeNavDisabled && (
           <div className="season-subnav league-subnav">
-            <TradeSubNav activeView={tradeView} onViewChange={navigateTradeView} onViewIntent={prewarmTradeView} unreadCount={tradeProposalActions.unreadCount} />
-            {/* Desktop: bottom-right of subnav bar, aligned with tab text */}
-            <div className="hidden lg:flex items-center absolute bottom-0 right-8 pb-[9px]">
-              <LeagueContextHeader
-                league={league}
-                season={season}
-                changeSeason={changeSeason}
-                seasonSwitching={seasonSwitching}
-                seasonOptions={linkedLeagueSeasonOptions}
-                onSwitchLeague={() => setLeagueSwitcherOpen(true)}
-                className="flex items-center gap-2"
-              />
+            <div className="companion-subnav-row">
+              <div className="min-w-0 flex-1">
+                <TradeSubNav activeView={tradeView} onViewChange={navigateTradeView} onViewIntent={prewarmTradeView} unreadCount={tradeProposalActions.unreadCount} />
+              </div>
+              {/* Desktop: shares the row with the tabs, aligned with tab text */}
+              <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
+                <LeagueContextHeader
+                  league={league}
+                  season={season}
+                  changeSeason={changeSeason}
+                  seasonSwitching={seasonSwitching}
+                  seasonOptions={linkedLeagueSeasonOptions}
+                  onSwitchLeague={() => setLeagueSwitcherOpen(true)}
+                  className="flex items-center gap-2"
+                />
+              </div>
             </div>
           </div>
         )}
 
         {activeTab === 'scout' && (
           <div className="season-subnav">
-            <ScoutSubNav activeView={scoutView} onViewChange={navigateScoutView} />
-            {!hasLeague && (
-              <div className="hidden lg:flex items-center absolute bottom-0 right-8 pb-[9px]">
-                <LeagueContextHeader
-                  league={null}
-                  season={season}
-                  onSwitchLeague={() => setLeagueSwitcherOpen(true)}
-                  className="flex items-center gap-2"
-                />
+            <div className="companion-subnav-row">
+              <div className="min-w-0 flex-1">
+                <ScoutSubNav activeView={scoutView} onViewChange={navigateScoutView} />
               </div>
-            )}
+              {!hasLeague && (
+                <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
+                  <LeagueContextHeader
+                    league={null}
+                    season={season}
+                    onSwitchLeague={() => setLeagueSwitcherOpen(true)}
+                    className="flex items-center gap-2"
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {activeTab === 'draft' && hasLeague && draftView && (
           <div className="season-subnav league-subnav">
-            <DraftSubNav
-              activeView={draftView}
-              onViewChange={navigateDraftView}
-              resultsLabel={draftResultsPresentation.label}
-            />
-            <div className="hidden lg:flex items-center absolute bottom-0 right-8 pb-[9px]">
-              <LeagueContextHeader
-                league={league}
-                season={season}
-                changeSeason={changeSeason}
-                seasonSwitching={seasonSwitching}
-                seasonOptions={linkedLeagueSeasonOptions}
-                onSwitchLeague={() => setLeagueSwitcherOpen(true)}
-                className="flex items-center gap-2"
-              />
+            <div className="companion-subnav-row">
+              <div className="min-w-0 flex-1">
+                <DraftSubNav
+                  activeView={draftView}
+                  onViewChange={navigateDraftView}
+                  resultsLabel={draftResultsPresentation.label}
+                />
+              </div>
+              <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
+                <LeagueContextHeader
+                  league={league}
+                  season={season}
+                  changeSeason={changeSeason}
+                  seasonSwitching={seasonSwitching}
+                  seasonOptions={linkedLeagueSeasonOptions}
+                  onSwitchLeague={() => setLeagueSwitcherOpen(true)}
+                  className="flex items-center gap-2"
+                />
+              </div>
             </div>
           </div>
         )}
 
         {activeTab === 'statistics' && (
           <div className="season-subnav">
-            <StatisticsSubNav
-              activeView={['schedule', 'scores', 'standings'].includes(statisticsView) ? statisticsView : 'stats'}
-              onViewChange={navigateStatisticsSubView}
-            />
-            {!hasLeague && (
-              <div className="hidden lg:flex items-center absolute bottom-0 right-8 pb-[9px]">
-                <LeagueContextHeader
-                  league={null}
-                  season={season}
-                  onSwitchLeague={() => setLeagueSwitcherOpen(true)}
-                  className="flex items-center gap-2"
+            <div className="companion-subnav-row">
+              <div className="min-w-0 flex-1">
+                <StatisticsSubNav
+                  activeView={['schedule', 'scores', 'standings'].includes(statisticsView) ? statisticsView : 'stats'}
+                  onViewChange={navigateStatisticsSubView}
                 />
               </div>
-            )}
+              {!hasLeague && (
+                <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
+                  <LeagueContextHeader
+                    league={null}
+                    season={season}
+                    onSwitchLeague={() => setLeagueSwitcherOpen(true)}
+                    className="flex items-center gap-2"
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -2396,7 +2433,9 @@ function AppInner() {
         )}
 
         {/* ── Content area ─────────────────────────────────── */}
-        <div
+        <main
+          id="main-content"
+          tabIndex={-1}
           ref={contentAreaRef}
           className={[
             'content-area lg:px-8 pt-4 lg:pt-6',
@@ -2440,7 +2479,7 @@ function AppInner() {
                                 playoffPicks: sharedPredictionEnvelope.snapshot.playoffPicks,
                               });
                               setSharedPredictionEnvelope(null);
-                              window.history.replaceState(window.history.state, '', window.location.pathname);
+                              window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
                             }}
                           >
                             Save as my predictions
@@ -2449,7 +2488,7 @@ function AppInner() {
                         {!sharedPredictionEnvelope.historical && <button type="button" className="inline-flex min-h-11 items-center justify-center px-3 py-2 text-xs font-bold sm:min-h-0" style={{ color: 'var(--color-accent)' }} onClick={() => setExportPreviewOpen(true)}>Open share card</button>}
                         <button type="button" className={`${sharedPredictionEnvelope.historical ? 'col-span-2' : ''} inline-flex min-h-11 items-center justify-center px-3 py-2 text-xs font-bold sm:min-h-0`} style={{ color: 'var(--color-accent)' }} onClick={() => {
                           setSharedPredictionEnvelope(null);
-                          window.history.replaceState(window.history.state, '', window.location.pathname);
+                          window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
                         }}>Dismiss</button>
                       </div>
                     </div>
@@ -2624,7 +2663,7 @@ function AppInner() {
             </Suspense>
           )}
 
-          {activeTab === 'trade' && !tradeNavDisabled && tradeSeasonUnavailable && (
+          {activeTab === 'trade' && !tradeNavDisabled && tradeSeasonUnavailable && tradeView !== 'history' && (
             <SeasonHintBanner
               capability="current-only"
               feature="Trade"
@@ -2650,7 +2689,7 @@ function AppInner() {
             </Suspense>
           )}
 
-          {activeTab === 'trade' && hasLeague && !tradeNavDisabled && !tradeSeasonUnavailable && !tradeShareToken && (
+          {activeTab === 'trade' && hasLeague && !tradeNavDisabled && (!tradeSeasonUnavailable || tradeView === 'history') && !tradeShareToken && (
             <Suspense fallback={<SectionLoading label="Loading Trade" />}>
               {tradeView === 'inbox' ? (
                 <TradeInbox
@@ -2817,10 +2856,11 @@ function AppInner() {
                       companionView: 'schedule',
                       scheduleRosterId: rosterId,
                     }, { replace: true })}
-                    onOpenWeek={(week) => applyRoute({
+                    onOpenWeek={(week, rosterId = null) => applyRoute({
                       activeTab: 'fantasy',
                       companionView: 'matchups',
                       matchupWeek: week,
+                      matchupRosterId: rosterId != null ? String(rosterId) : null,
                     })}
                   />
                 </Suspense>
@@ -2935,13 +2975,14 @@ function AppInner() {
               <SectionLoading label={`Switching to ${seasonSwitching ?? season} league year`} />
             )
           )}
-        </div>
+        </main>
 
         {/* Bottom tab bar — mobile/tablet only, hidden lg+ via CSS */}
         <BottomTabBar
           activeTab={activeTab}
           onTabChange={navigateToTab}
           tradeDisabled={tradeNavDisabled}
+          tradeUnreadCount={tradeProposalActions.unreadCount}
           leagueDisabled={leagueDisabledForPlatform}
           hiddenTabs={leagueDependentHiddenTabs}
         />
@@ -3055,6 +3096,9 @@ function AppInner() {
         <Suspense fallback={null}>
           <WhatsNewModal
             entries={whatsNewEntries}
+            tier={whatsNewTier}
+            baselineVersion={whatsNewBaseline}
+            hasTour={whatsNewTourEntries.length > 0}
             onStartTour={() => {
               setTourDemoMode(null);
               setTourActive(true);
@@ -3063,10 +3107,10 @@ function AppInner() {
           />
         </Suspense>
       )}
-      {hasLeague && !needRefresh && onboardingPhase === ONBOARDING_PHASE.idle && tourActive && whatsNewEntries.length > 0 && (
+      {hasLeague && !needRefresh && onboardingPhase === ONBOARDING_PHASE.idle && tourActive && whatsNewTourEntries.length > 0 && (
         <Suspense fallback={null}>
           <TourOverlay
-            entries={whatsNewEntries}
+            entries={whatsNewTourEntries}
             navigate={applyRoute}
             currentRoute={appRoute}
             context={{ draftPhase: draftResultsPresentation.phase, ...draftTourContext }}

@@ -2612,7 +2612,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
                   {/* Score */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 16 }}>
                     <div style={{ textAlign: 'center', flex: 1 }}>
-                      <div style={{ fontSize: 36, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
+                      <div style={{ fontSize: 'clamp(26px, 8vw, 36px)', fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
                         {gameBoxScore.leftScore ?? '—'}
                       </div>
                       <div style={{ fontSize: 'var(--type-label)', fontWeight: 700, color: 'var(--color-label-secondary)', marginTop: 4 }}>{gameBoxScore.leftTeam}</div>
@@ -2621,7 +2621,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
                       {gameBoxScore.separator}
                     </div>
                     <div style={{ textAlign: 'center', flex: 1 }}>
-                      <div style={{ fontSize: 36, fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
+                      <div style={{ fontSize: 'clamp(26px, 8vw, 36px)', fontWeight: 900, color: 'var(--color-label)', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
                         {gameBoxScore.rightScore ?? '—'}
                       </div>
                       <div style={{ fontSize: 'var(--type-label)', fontWeight: 700, color: 'var(--color-label-secondary)', marginTop: 4 }}>{gameBoxScore.rightTeam}</div>

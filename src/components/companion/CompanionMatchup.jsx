@@ -42,6 +42,11 @@ import { getPlayerRowTeamTheme } from '../../utils/playerRowTheme';
 import { getPlayerAvailabilityStatus } from '../../utils/playerAvailabilityStatus.js';
 import { getSleeperAvatarUrl, POSITION_COLORS } from '../../utils/companionAssetVisuals.js';
 import { getReserveSlotCount, splitMatchupReserve } from '../../utils/fantasyReserve.js';
+import {
+  computeMatchupWeekMedian,
+  evaluateScoreAgainstMedian,
+  hasLeagueMedianMatch,
+} from '../../utils/leagueMedian.js';
 import { debugCompanionLog, debugCompanionMeasure, debugCompanionTimeAsync } from '../../utils/companionPerfDebug';
 import { CompanionSelectorButton } from './CompanionSelectorControls.jsx';
 import CompanionPlayerRow, { CompanionPlayerMetric, CompanionPlayerStatus } from './CompanionPlayerRow.jsx';
@@ -591,6 +596,11 @@ function CompanionMatchupView({
   // rows hidden until they belong to the week selected by the route.
   const routeWeekMatchesLoaded = selectedRouteWeek == null || Number(week) === Number(selectedRouteWeek);
   const visibleMatchups = isLeagueSnapshotReady && routeWeekMatchesLoaded ? matchups : null;
+  const leagueMedianEnabled = hasLeagueMedianMatch(league);
+  const weekMedian = useMemo(
+    () => (leagueMedianEnabled ? computeMatchupWeekMedian(visibleMatchups) : null),
+    [leagueMedianEnabled, visibleMatchups],
+  );
 
   useEffect(() => {
     setSelectedRosterIdState(selectedRosterId);
@@ -2594,7 +2604,7 @@ function CompanionMatchupView({
     );
   }
 
-  const renderNonStarterSection = (label, myPlayers, opponentPlayers, minSlots = 0, slotPos) => {
+  const renderNonStarterSection = (label, myPlayers, opponentPlayers, minSlots = 0, slotPos, emptyLabel = null) => {
     const slotCount = Math.max(minSlots, myPlayers.length, opponentPlayers.length);
     if (slotCount === 0) return null;
 
@@ -2622,6 +2632,7 @@ function CompanionMatchupView({
                 opp={opp}
                 slotPos={slotPos}
                 bench
+                emptyLabel={emptyLabel}
                 sharedPlayerNameFontSize={sharedPlayerNameFontSize}
                 statLineFor={cardStatLineFor}
                 gameStatusFor={cardGameStatusFor}
@@ -2667,7 +2678,7 @@ function CompanionMatchupView({
           </StarterReveal>
 
           {renderNonStarterSection('Bench', enrichedMyBench, enrichedOppBench)}
-          {useRosterReserve && renderNonStarterSection('IR', enrichedMyReserve, enrichedOppReserve, getReserveSlotCount(league), 'IR')}
+          {useRosterReserve && renderNonStarterSection('IR', enrichedMyReserve, enrichedOppReserve, getReserveSlotCount(league), 'IR', 'Empty IR slot')}
     </>
   );
   const replayingMasthead = Boolean(liveLayerActive && effectiveReplayAt != null && liveFrame);
@@ -2822,6 +2833,13 @@ function CompanionMatchupView({
           myPointSources={mastheadPointSources?.mine ?? null}
           opponentPointSources={mastheadPointSources?.opponent ?? null}
         />
+        {leagueMedianEnabled && (
+          <LeagueMedianBar
+            median={weekMedian?.median ?? null}
+            myScore={liveMasthead ? liveFrame.mine : Number(displayedMineScore)}
+            opponentScore={liveMasthead ? liveFrame.opp : Number(displayedOppScore)}
+          />
+        )}
       </div>
 
       {liveLayerActive ? (
@@ -3073,7 +3091,7 @@ function ByeWeekMatchup({ teamName, week, points, onOpenBreakdown }) {
             </span>
             <span
               className="mt-1 block tabular-nums"
-              style={{ color: 'var(--color-signature)', fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif", fontSize: 34, fontWeight: 800, lineHeight: 0.95 }}
+              style={{ color: 'var(--color-signature)', fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif", fontSize: 'clamp(26px, 8vw, 34px)', fontWeight: 800, lineHeight: 0.95 }}
             >
               {numericPoints.toFixed(2)}
             </span>
@@ -3245,7 +3263,7 @@ function MatchupMasthead({
                   alt=""
                   loading="lazy"
                   decoding="async"
-                  onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                  onError={(event) => { event.currentTarget.style.opacity = '0'; }}
                 />
               )}
             </i>
@@ -3390,16 +3408,18 @@ function MatchupOptionTeam({ side, userById }) {
   const avatarHash = side?.roster?.owner_id != null
     ? userById.get(String(side.roster.owner_id))?.avatar ?? null
     : null;
+  const [failedAvatarHash, setFailedAvatarHash] = useState(null);
+  const showAvatar = Boolean(avatarHash) && failedAvatarHash !== avatarHash;
 
   return (
     <span className="companion-matchup-option__team">
-      {avatarHash ? (
+      {showAvatar ? (
         <img
           src={`https://sleepercdn.com/avatars/thumbs/${avatarHash}`}
           alt=""
           aria-hidden="true"
           className="companion-matchup-option__avatar"
-          onError={(event) => { event.currentTarget.style.display = 'none'; }}
+          onError={() => setFailedAvatarHash(avatarHash)}
         />
       ) : (
         <span className="companion-matchup-option__avatar companion-matchup-option__avatar--fallback" aria-hidden="true">
@@ -3563,7 +3583,7 @@ function MatchupProgressBar({ player, align }) {
   );
 }
 
-function HeadToHeadRow({ mine, opp, bench, slotPos, tourAnchor = false, mineLineupUnavailable = false, oppLineupUnavailable = false, onSelectMine, onSelectOpp, onComparePlayers, onOpenInjuries, sharedPlayerNameFontSize, showProgress = false, statLineFor = null, gameStatusFor = null }) {
+function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAnchor = false, mineLineupUnavailable = false, oppLineupUnavailable = false, onSelectMine, onSelectOpp, onComparePlayers, onOpenInjuries, sharedPlayerNameFontSize, showProgress = false, statLineFor = null, gameStatusFor = null }) {
   const { darkMode } = useTheme();
   const isCompactPhone = useMediaQuery(COMPACT_PHONE_QUERY);
   const slotLabel = slotPos ? (SLOT_LABELS[slotPos] ?? slotPos) : (mine?.position ?? opp?.position ?? '?');
@@ -3583,6 +3603,7 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, tourAnchor = false, mineLine
           <MatchupPlayerRow
             player={mine}
             lineupUnavailable={mineLineupUnavailable}
+            emptyLabel={emptyLabel}
             statLine={statLineFor?.(mine) ?? null}
             gameStatus={gameStatusFor?.(mine) ?? null}
             darkMode={darkMode}
@@ -3603,7 +3624,7 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, tourAnchor = false, mineLine
             style={{
               color: posColor,
               fontFamily: '"Barlow Condensed", sans-serif',
-              fontSize: isCompactPhone ? '9px' : '11px',
+              fontSize: 'var(--type-micro)',
               // Phones draw a small chip over the seam; .is-compact sizes it
               // and its ::before keeps a 44px hit area.
               minWidth: isCompactPhone ? 0 : 44,
@@ -3624,6 +3645,7 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, tourAnchor = false, mineLine
         <MatchupPlayerRow
           player={opp}
           lineupUnavailable={oppLineupUnavailable}
+          emptyLabel={emptyLabel}
             statLine={statLineFor?.(opp) ?? null}
             gameStatus={gameStatusFor?.(opp) ?? null}
           darkMode={darkMode}
@@ -3700,7 +3722,7 @@ const MatchupRowLiveClock = memo(function MatchupRowLiveClock({ game, fallbackLa
   );
 });
 
-function MatchupPlayerRow({ player, lineupUnavailable = false, darkMode, compact = false, align = 'left', onSelect, onOpenInjuries = null, nameFontSize = 13, statLine = null, gameStatus = null }) {
+function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null, darkMode, compact = false, align = 'left', onSelect, onOpenInjuries = null, nameFontSize = 13, statLine = null, gameStatus = null }) {
   const isRight = align === 'right';
   if (lineupUnavailable) {
     return (
@@ -3723,13 +3745,19 @@ function MatchupPlayerRow({ player, lineupUnavailable = false, darkMode, compact
   if (!player || player.name === 'Empty') {
     return (
       <div
-        className="min-w-0"
+        className={emptyLabel ? `flex min-w-0 items-center px-3${isRight ? ' justify-end text-right' : ''}` : 'min-w-0'}
         style={{
           minHeight: compact ? 52 : MATCHUP_CARD_MIN_HEIGHT,
           border: '1px solid var(--color-separator)',
           background: 'var(--color-fill)',
         }}
-      />
+      >
+        {emptyLabel && (
+          <span className="gs-text-micro truncate" style={{ color: 'var(--color-label-tertiary)' }}>
+            {emptyLabel}
+          </span>
+        )}
+      </div>
     );
   }
 
@@ -4010,6 +4038,51 @@ function MatchupSkeleton({ controls }) {
 function MatchupStatsLoadingBanner() {
   const statsProgress = useSleeperStatsProgress();
   return <StatsProgressBanner progress={statsProgress} className="mx-2 sm:mx-4 mb-4" />;
+}
+
+function LeagueMedianBar({ median, myScore, opponentScore }) {
+  const renderSideStatus = (score, align) => {
+    if (median == null || !Number.isFinite(score)) return <span className="gs-text-micro" style={{ color: 'var(--color-label-tertiary)' }}>—</span>;
+    const outcome = evaluateScoreAgainstMedian(score, median);
+    const delta = score - median;
+    const formattedDelta = `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}`;
+    const color = outcome === 'W'
+      ? 'var(--color-system-green)'
+      : outcome === 'L'
+        ? 'var(--color-system-red)'
+        : 'var(--color-label-secondary)';
+    return (
+      <span
+        className={`gs-text-micro font-semibold tabular-nums${align === 'right' ? ' text-right' : ''}`}
+        style={{ color }}
+      >
+        {outcome} {formattedDelta}
+      </span>
+    );
+  };
+
+  return (
+    <div
+      className="mx-2 sm:mx-4 mt-2 px-3 py-1.5 flex items-center justify-between gap-2"
+      style={{
+        background: 'var(--color-fill)',
+        border: '1px solid var(--color-separator)',
+      }}
+      role="status"
+      aria-label={median != null ? `League median ${median.toFixed(2)} points` : 'League median pending'}
+    >
+      <div className="min-w-0 flex-1">{renderSideStatus(myScore, 'left')}</div>
+      <div className="shrink-0 text-center">
+        <span className="gs-text-micro uppercase tracking-wider" style={{ color: 'var(--color-label-secondary)' }}>
+          League Median
+        </span>
+        <span className="gs-text-micro font-bold tabular-nums ml-1.5" style={{ color: 'var(--color-label)' }}>
+          {median != null ? median.toFixed(2) : 'Pending'}
+        </span>
+      </div>
+      <div className="min-w-0 flex-1 text-right">{renderSideStatus(opponentScore, 'right')}</div>
+    </div>
+  );
 }
 
 function EmptyState({ title, description = null }) {

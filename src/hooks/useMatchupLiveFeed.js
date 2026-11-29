@@ -80,7 +80,7 @@ import {
 } from '../utils/livePace.js';
 import { buildSharedDemoScoringEvents, limitPlayByPlayGames } from '../utils/liveDemoPlays.js';
 import { getBigPlayThreshold } from '../utils/liveFeedFilters.js';
-import { buildSlateAxis } from '../utils/matchupSlateAxis.js';
+import { buildSlateAxis, getBrowserTimeZone } from '../utils/matchupSlateAxis.js';
 import { resolveFantasyLiveAvailability, getLiveConfigurationMessage } from '../utils/fantasyLiveAvailability.js';
 import { LIVE_SANDBOX_ENABLED, subscribeToRewind, useLiveSandbox } from '../dev/liveSandbox';
 import { traceLiveMilestone, traceLiveWork } from '../utils/liveLoadTrace.js';
@@ -1386,7 +1386,7 @@ export default function useMatchupLiveFeed({
 
   // The week's kickoff-window axis: the chart, the replay bar and the feed all
   // place events on it.
-  const axis = useMemo(() => buildSlateAxis(liveGames), [liveGames]);
+  const axis = useMemo(() => buildSlateAxis(liveGames, { timeZone: getBrowserTimeZone() }), [liveGames]);
 
   const positionsById = useMemo(() => {
     const map = new Map();

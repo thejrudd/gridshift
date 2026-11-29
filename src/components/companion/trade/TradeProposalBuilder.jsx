@@ -1,11 +1,12 @@
 /* eslint-disable react-hooks/static-components */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../../../context/ThemeContext';
-import { fmtTradeValue, formatUnvaluedCount, getTradeCurrentContextLabels } from '../../../utils/tradeValueScale';
+import { fmtTradeValue, formatUnvaluedCount } from '../../../utils/tradeValueScale';
 import { getPicksForRoster, valueDraftPick } from '../../../utils/tradeEngine';
 import { getDraftPickLabel } from '../../../utils/draftPickDisplay';
 import CompanionAssetRow from '../CompanionAssetRow.jsx';
 import { CompanionSelectorButton, CompanionSelectorRail } from '../CompanionSelectorControls.jsx';
+import TradeValueHoverCard from './TradeValueHoverCard.jsx';
 import {
   POSITION_COLORS,
 } from './tradeUiHelpers';
@@ -17,47 +18,90 @@ function getTradeAssetMetaSegments(item) {
     return [];
   }
 
-  // Average and estimate state stay in the fixed value block, so the identity
-  // line only carries team and rank context and cannot grow into a third line.
+  // Keep the player card focused on team, rank, and seasonal points;
+  // age, bye week, prior pace, projections, and charts live in the hover card.
   const segments = [
-    [item.position, item.team].filter(Boolean).join(' · '),
-    item.rankInfo ? `#${item.rankInfo.rank} ${item.rankInfo.posLabel}` : null,
-    ...getTradeCurrentContextLabels(item.currentContext),
+    item.team || null,
+    item.rankInfo ? `#${item.rankInfo.rank}` : null,
+    item.totalPts != null ? `${item.totalPts.toFixed(1)} pts` : null,
   ];
   return segments.filter(Boolean);
 }
 
 
 function TradeSideAssetRow({ item, darkMode, onOpenPlayer, onRemove }) {
+  const rowWrapRef = useRef(null);
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const [touchOpen, setTouchOpen] = useState(false);
   const isInteractive = item.type === 'player' && !!onOpenPlayer;
   const metaSegments = getTradeAssetMetaSegments(item);
   const value = item.adjVal ?? item.val;
   const valueIsEstimated = item.dynastyFallback || item.idpFallback || item.estimated;
   const hasNoValue = !Number.isFinite(Number(value)) || value == null;
   const valueKicker = item.type === 'player' && item.avgPPG != null ? `${item.avgPPG.toFixed(1)} avg` : 'Value';
+  const showCard = item.type === 'player' && !hasNoValue && (hoverOpen || touchOpen);
 
   return (
-    <CompanionAssetRow
-      asset={item}
-      darkMode={darkMode}
-      selected
-      showSelectionMark
-      teamThemeOptions={TRADE_LOGO_SIDE_THEME_OPTIONS}
-      interactive={isInteractive}
-      dataTestId={`trade-side-asset-${item.type}-${item.id}`}
-      metaPrefix=""
-      metaSegments={metaSegments}
-      valueKicker={valueKicker}
-      valueLabel={hasNoValue ? 'No value' : `${valueIsEstimated ? '~' : ''}${fmtTradeValue(value)}`}
-      valueTitle={hasNoValue
-        ? `No value yet. This ${item.type === 'pick' ? 'pick' : 'player'} is left out of the side total.`
-        : item.idpFallback ? 'Estimated from available league production or normalized market context' : item.estimated ? 'Estimated from this year\'s rookie class because no market value is listed' : undefined}
-      onClick={isInteractive ? onOpenPlayer : null}
-      onRemove={onRemove}
-      removeLabel={`Remove ${item.label}`}
-      loading="eager"
-      ariaLabel={isInteractive ? `Open player stats for ${item.label}` : undefined}
-    />
+    <div
+      ref={rowWrapRef}
+      className="relative"
+      onMouseEnter={() => { if (item.type === 'player' && !hasNoValue) setHoverOpen(true); }}
+      onMouseLeave={() => setHoverOpen(false)}
+      onFocus={() => { if (item.type === 'player' && !hasNoValue) setHoverOpen(true); }}
+      onBlur={(event) => {
+        if (!rowWrapRef.current?.contains(event.relatedTarget)) {
+          setHoverOpen(false);
+          setTouchOpen(false);
+        }
+      }}
+    >
+      <CompanionAssetRow
+        asset={item}
+        darkMode={darkMode}
+        selected
+        showSelectionMark
+        teamThemeOptions={TRADE_LOGO_SIDE_THEME_OPTIONS}
+        interactive={isInteractive}
+        dataTestId={`trade-side-asset-${item.type}-${item.id}`}
+        title={item.type === 'player' && !hasNoValue ? '' : undefined}
+        metaPrefix=""
+        metaSegments={metaSegments}
+        valueKicker={valueKicker}
+        valueLabel={hasNoValue ? 'No value' : `${valueIsEstimated ? '~' : ''}${fmtTradeValue(value)}`}
+        valueTitle={hasNoValue
+          ? `No value yet. This ${item.type === 'pick' ? 'pick' : 'player'} is left out of the side total.`
+          : undefined}
+        trailing={item.type === 'player' && !hasNoValue ? (
+          <button
+            type="button"
+            className="trade-selection-row__info-trigger"
+            aria-label={`Explain ${item.label} trade value`}
+            aria-expanded={touchOpen}
+            onClick={(event) => {
+              event.stopPropagation();
+              setTouchOpen((prev) => !prev);
+            }}
+          >
+            i
+          </button>
+        ) : null}
+        onClick={isInteractive ? onOpenPlayer : null}
+        onRemove={onRemove}
+        removeLabel={`Remove ${item.label}`}
+        loading="eager"
+        ariaLabel={isInteractive ? `Open player stats for ${item.label}` : undefined}
+      />
+      <TradeValueHoverCard
+        item={item}
+        anchorEl={rowWrapRef.current}
+        open={showCard}
+        interactive={touchOpen}
+        onClose={() => {
+          setTouchOpen(false);
+          setHoverOpen(false);
+        }}
+      />
+    </div>
   );
 }
 
@@ -220,7 +264,21 @@ function getColorCommentary(verdict, gap, partnerName) {
 }
 
 // ── BroadcastScoreboard ────────────────────────────────────────────────────────
+function arcPoint(cx, cy, r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { x: cx + r * Math.sin(rad), y: cy - r * Math.cos(rad) };
+}
+
+function describeArc(cx, cy, r, startDeg, endDeg) {
+  const s = arcPoint(cx, cy, r, startDeg);
+  const e = arcPoint(cx, cy, r, endDeg);
+  const sweep = endDeg >= startDeg ? 1 : 0;
+  const large = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+  return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} ${sweep} ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
+}
+
 function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial, yourName, yourAvatar, partnerName, partnerAvatar, verdict, hasItems, onClear, onShareTrade, attribution }) {
+  const gradId = useId();
   const { verdict: v, pct, gap } = verdict;
   const valuesUnavailable = hasItems && v === 'unavailable';
   const unvaluedTotal = (yourPartial?.unvaluedCount ?? 0) + (theirPartial?.unvaluedCount ?? 0);
@@ -228,13 +286,34 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
   const safePct = Number.isFinite(pct) ? pct : 0;
   const safeGap = Number.isFinite(gap) ? gap : 0;
   const sign = v === 'favors_you' ? 1 : v === 'favors_them' ? -1 : 0;
-  const angleDeg = hasItems && !valuesUnavailable ? sign * Math.min((safePct / 100) * 72, 72) : 0;
-  const angleRad = (angleDeg * Math.PI) / 180;
-  const cx = 110; const cy = 112;
-  const needleX = cx + 66 * Math.sin(angleRad);
-  const needleY = cy - 66 * Math.cos(angleRad);
-  const arcLen = 260;
-  const amberLen = Math.max(0, Math.min(((90 + angleDeg) / 180) * arcLen, arcLen));
+
+  let angleDeg = 0;
+  if (hasItems && !valuesUnavailable) {
+    if (v === 'fair') {
+      if (Number.isFinite(yourTotal) && Number.isFinite(theirTotal) && yourTotal + theirTotal > 0) {
+        angleDeg = Math.max(-6, Math.min(6, ((theirTotal - yourTotal) / (yourTotal + theirTotal)) * 120));
+      }
+    } else {
+      angleDeg = sign * Math.max(11, Math.min((safePct / 100) * 44, 42));
+    }
+  }
+
+  const cx = 158;
+  const cy = 192;
+  const r = 176;
+  const baseY = 58;
+  const apexPt = arcPoint(cx, cy, r, 0);
+  const ballPt = arcPoint(cx, cy, r, angleDeg);
+  const hasTrail = hasItems && !valuesUnavailable && Math.abs(angleDeg) >= 0.4;
+
+  const activeColor = !hasItems || valuesUnavailable
+    ? 'var(--color-label-tertiary)'
+    : v === 'fair'
+      ? 'var(--color-signature)'
+      : v === 'favors_you'
+        ? 'var(--color-accent-green)'
+        : 'var(--color-accent-red)';
+
   const verdictText = !hasItems
     ? 'Build Trade'
     : incomplete
@@ -246,111 +325,263 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
       : v === 'favors_you'
         ? 'Favors You'
         : 'Favors Them';
-  const verdictFill = !hasItems || valuesUnavailable ? 'rgba(255,255,255,0.52)' : v === 'fair' ? '#F5B700' : v === 'favors_you' ? '#22c55e' : '#ef4444';
+
+  const verdictColor = !hasItems || valuesUnavailable
+    ? 'var(--color-label-secondary)'
+    : v === 'fair'
+      ? 'var(--color-label)'
+      : v === 'favors_you'
+        ? 'var(--color-accent-green)'
+        : 'var(--color-accent-red)';
+
   const detailText = !hasItems
-    ? 'Add players or picks to compare values'
+    ? 'Add players or picks to compare'
     : incomplete
       ? `${unvaluedTotal} without a value · totals count the rest`
     : valuesUnavailable
-      ? 'Add players with available values to compare'
+      ? 'Add players with available values'
     : v === 'fair'
-      ? 'Trade values are balanced'
+      ? (safeGap > 0 ? `${fmtTradeValue(safeGap)} pt gap · Balanced` : 'Balanced')
       : `${fmtTradeValue(safeGap)} gap · ${safePct}% ${v === 'favors_you' ? 'your way' : 'their way'}`;
-  const df = "var(--font-display, 'Barlow Condensed', sans-serif)";
-  const ticks = [-64, 0, 64].map((deg) => {
-    const rad = (deg * Math.PI) / 180;
-    return {
-      x1: cx + 76 * Math.sin(rad),
-      y1: cy - 76 * Math.cos(rad),
-      x2: cx + 83 * Math.sin(rad),
-      y2: cy - 83 * Math.cos(rad),
-      emphasis: deg === 0,
-    };
+
+  const yourTotalTone = !hasItems || valuesUnavailable || v === 'fair'
+    ? 'default'
+    : v === 'favors_them'
+      ? 'red'
+      : 'muted';
+  const theirTotalTone = !hasItems || valuesUnavailable || v === 'fair'
+    ? 'default'
+    : v === 'favors_you'
+      ? 'green'
+      : 'muted';
+
+  const arcTicks = [-32, -18, -8, 0, 8, 18, 32].map((deg) => {
+    const isZero = deg === 0;
+    const p1 = arcPoint(cx, cy, isZero ? r - 8 : r - 4.5, deg);
+    const p2 = arcPoint(cx, cy, isZero ? r + 8 : r + 4.5, deg);
+    return { deg, isZero, p1, p2 };
   });
+  const endNodes = [-46, 46].map((deg) => ({ deg, ...arcPoint(cx, cy, r, deg) }));
+  const horizonTicks = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+
   const Avatar = ({ hash, name, align = 'left' }) => hash ? (
     <img
       src={`https://sleepercdn.com/avatars/thumbs/${hash}`}
       alt=""
-      style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid rgba(255,255,255,0.18)' }}
-      onError={e => { e.target.style.display = 'none'; }}
+      className="trade-scoreboard__avatar"
+      onError={(e) => { e.currentTarget.style.opacity = '0'; }}
     />
   ) : (
-    <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', color: 'rgba(255,255,255,0.62)', fontSize: 'var(--type-label)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+    <div className="trade-scoreboard__avatar trade-scoreboard__avatar--fallback">
       {(name || (align === 'right' ? 'P' : 'Y'))[0]?.toUpperCase()}
     </div>
   );
-  const TeamBlock = ({ name, total, partial, avatar, align = 'left' }) => (
-    <div className={`trade-scoreboard__team trade-scoreboard__team--${align}`} style={{ display: 'flex', alignItems: 'center', justifyContent: align === 'right' ? 'flex-end' : 'flex-start', gap: 10, minWidth: 0 }}>
-      {align === 'left' && <Avatar hash={avatar} name={name} align={align} />}
-      <div className="trade-scoreboard__team-copy" style={{ display: 'flex', flexDirection: 'column', alignItems: align === 'right' ? 'flex-end' : 'flex-start', gap: 2, minWidth: 0, textAlign: align === 'right' ? 'right' : 'left' }}>
-        <span className="trade-scoreboard__team-name" style={{ fontFamily: "'Figtree', sans-serif", fontWeight: 700, fontSize: 'var(--type-body)', lineHeight: 1.1, color: 'rgba(255,255,255,0.78)', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-        <span className="trade-scoreboard__team-total" style={{ fontFamily: df, fontWeight: 800, fontSize: 40, lineHeight: 0.92, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em', color: '#fff' }}>
-          {hasItems ? (Number.isFinite(total) ? fmtTradeValue(total) : partial?.unvaluedCount > 0 ? `${fmtTradeValue(partial.partialTotal)}+` : '—') : '0'}
-        </span>
-        {hasItems && !Number.isFinite(total) && partial?.unvaluedCount > 0 && (
-          <span className="trade-scoreboard__team-note" style={{ fontFamily: "'Figtree', sans-serif", fontWeight: 600, fontSize: 'var(--type-label)', lineHeight: 1.1, color: 'rgba(255,255,255,0.68)' }}>
-            {formatUnvaluedCount(partial.unvaluedCount)}
-          </span>
+
+  const TeamBlock = ({ name, total, partial, avatar, tone = 'default', align = 'left' }) => {
+    const scoreClass = tone === 'green'
+      ? 'trade-scoreboard__team-total trade-scoreboard__team-total--green'
+      : tone === 'red'
+        ? 'trade-scoreboard__team-total trade-scoreboard__team-total--red'
+        : tone === 'muted'
+          ? 'trade-scoreboard__team-total trade-scoreboard__team-total--muted'
+          : 'trade-scoreboard__team-total';
+    const scoreDisplay = hasItems
+      ? (Number.isFinite(total) ? fmtTradeValue(total) : partial?.unvaluedCount > 0 ? `${fmtTradeValue(partial.partialTotal)}+` : '—')
+      : '0';
+
+    return (
+      <div className={`trade-scoreboard__team trade-scoreboard__team--${align}`}>
+        {align === 'left' && <Avatar hash={avatar} name={name} align={align} />}
+        {align === 'right' && (
+          <div className="trade-scoreboard__score-wrap trade-scoreboard__score-wrap--right">
+            <span className={scoreClass}>{scoreDisplay}</span>
+            {hasItems && !Number.isFinite(total) && partial?.unvaluedCount > 0 && (
+              <span className="trade-scoreboard__team-note">{formatUnvaluedCount(partial.unvaluedCount)}</span>
+            )}
+          </div>
         )}
+        <div className={`trade-scoreboard__team-copy trade-scoreboard__team-copy--${align}`}>
+          <span className="trade-scoreboard__team-name" title={name}>{name}</span>
+        </div>
+        {align === 'left' && (
+          <div className="trade-scoreboard__score-wrap trade-scoreboard__score-wrap--left">
+            <span className={scoreClass}>{scoreDisplay}</span>
+            {hasItems && !Number.isFinite(total) && partial?.unvaluedCount > 0 && (
+              <span className="trade-scoreboard__team-note">{formatUnvaluedCount(partial.unvaluedCount)}</span>
+            )}
+          </div>
+        )}
+        {align === 'right' && <Avatar hash={avatar} name={name} align={align} />}
       </div>
-      {align === 'right' && <Avatar hash={avatar} name={name} align={align} />}
-    </div>
-  );
+    );
+  };
+
+  const showRail = Boolean(attribution || hasItems);
 
   return (
-    <div className="trade-scoreboard" data-tour="trade-proposal-builder" style={{ background: '#0D1117', color: 'white', padding: '8px 20px 12px', flexShrink: 0, position: 'relative' }}>
-      <div style={{ minHeight: 24, marginBottom: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        {hasItems ? (
-          <button onClick={onClear} style={{ fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.12em', color: '#F5B700', background: 'none', border: 0, cursor: 'pointer', fontWeight: 700, padding: '4px 0', textTransform: 'uppercase' }}>
-            CLEAR
-          </button>
-        ) : <span aria-hidden="true" />}
-        {hasItems && partnerName && onShareTrade && (
-          <button type="button" onClick={onShareTrade} style={{ minHeight: 36, padding: '6px 11px', border: '1px solid #F5B700', borderRadius: 7, background: '#F5B700', color: '#0D1117', fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.08em', fontWeight: 800, cursor: 'pointer', textTransform: 'uppercase' }}>
-            Send in GridShift
-          </button>
-        )}
-        {attribution && <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>{attribution}</div>}
-      </div>
-      <div className="trade-scoreboard__grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)', gap: 24, alignItems: 'center' }}>
-        <TeamBlock name={yourName || 'You'} total={yourTotal} partial={yourPartial} avatar={yourAvatar} />
-        <div className="trade-scoreboard__meter" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0 }}>
-          <div className="trade-scoreboard__verdict" style={{ textAlign: 'center', marginBottom: -8, minHeight: 34 }}>
-            <div className="trade-scoreboard__verdict-title" style={{ fontFamily: "'Figtree', sans-serif", fontWeight: 800, fontSize: 'var(--type-emphasis)', lineHeight: 1.1, color: verdictFill }}>
+    <div className="trade-scoreboard" data-tour="trade-proposal-builder">
+      <div className="trade-scoreboard__grid">
+        <TeamBlock name={yourName || 'You'} total={yourTotal} partial={yourPartial} avatar={yourAvatar} tone={yourTotalTone} align="left" />
+
+        <div className="trade-scoreboard__meter">
+          <svg
+            className="trade-scoreboard__svg"
+            width="316"
+            height="72"
+            viewBox="0 0 316 72"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient
+                id={gradId}
+                gradientUnits="userSpaceOnUse"
+                x1={apexPt.x.toFixed(2)}
+                y1={apexPt.y.toFixed(2)}
+                x2={ballPt.x.toFixed(2)}
+                y2={ballPt.y.toFixed(2)}
+              >
+                <stop offset="0%" stopColor={activeColor} stopOpacity="0.18" />
+                <stop offset="100%" stopColor={activeColor} stopOpacity="1" />
+              </linearGradient>
+            </defs>
+
+            {/* 50-yard midfield horizon baseline */}
+            <line
+              x1="28"
+              y1={baseY}
+              x2="288"
+              y2={baseY}
+              className="trade-scoreboard__horizon-line"
+            />
+            {horizonTicks.map((i) => {
+              const x = cx + i * 24;
+              const isMid = i === 0;
+              return (
+                <line
+                  key={i}
+                  x1={x}
+                  y1={isMid ? baseY - 6 : baseY - 3.5}
+                  x2={x}
+                  y2={isMid ? baseY + 3 : baseY}
+                  className={isMid ? 'trade-scoreboard__horizon-mid' : 'trade-scoreboard__horizon-tick'}
+                />
+              );
+            })}
+            <text x={cx} y={baseY + 12} textAnchor="middle" className="trade-scoreboard__horizon-label">
+              50
+            </text>
+
+            {/* Dashed pass-flight trajectory arc */}
+            <path
+              d={describeArc(cx, cy, r, -46, 46)}
+              fill="none"
+              className="trade-scoreboard__arc-track"
+            />
+            {endNodes.map((node) => (
+              <circle
+                key={node.deg}
+                cx={node.x.toFixed(2)}
+                cy={node.y.toFixed(2)}
+                r="3"
+                className="trade-scoreboard__arc-node"
+              />
+            ))}
+
+            {/* Midfield Fair Zone band */}
+            <path
+              d={describeArc(cx, cy, r, -8, 8)}
+              fill="none"
+              className="trade-scoreboard__fair-zone"
+            />
+
+            {/* Yardage hash ticks along arc */}
+            {arcTicks.map((tick) => (
+              <line
+                key={tick.deg}
+                x1={tick.p1.x.toFixed(2)}
+                y1={tick.p1.y.toFixed(2)}
+                x2={tick.p2.x.toFixed(2)}
+                y2={tick.p2.y.toFixed(2)}
+                className={tick.isZero ? 'trade-scoreboard__arc-zero' : 'trade-scoreboard__arc-tick'}
+              />
+            ))}
+
+            {/* Gradient flight trail from apex to football */}
+            {hasTrail && (
+              <path
+                d={describeArc(cx, cy, r, 0, angleDeg)}
+                fill="none"
+                stroke={`url(#${gradId})`}
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+            )}
+
+            {/* Rotated geometric football marker */}
+            <g
+              className="trade-scoreboard__football"
+              style={{ transform: `translate(${ballPt.x.toFixed(2)}px, ${ballPt.y.toFixed(2)}px) rotate(${angleDeg.toFixed(1)}deg)` }}
+            >
+              <path d="M -13 0 Q 0 -9.5 13 0 Q 0 9.5 -13 0 Z" fill="var(--color-bg)" />
+              <path d="M -10.5 0 Q 0 -7 10.5 0 Q 0 7 -10.5 0 Z" fill={activeColor} />
+              <line x1="-3.6" y1="0" x2="3.6" y2="0" stroke="var(--color-bg)" strokeWidth="1.35" strokeLinecap="round" />
+              <line x1="-2.2" y1="-1.7" x2="-2.2" y2="1.7" stroke="var(--color-bg)" strokeWidth="1.2" strokeLinecap="round" />
+              <line x1="0" y1="-1.7" x2="0" y2="1.7" stroke="var(--color-bg)" strokeWidth="1.2" strokeLinecap="round" />
+              <line x1="2.2" y1="-1.7" x2="2.2" y2="1.7" stroke="var(--color-bg)" strokeWidth="1.2" strokeLinecap="round" />
+            </g>
+          </svg>
+
+          <div className="trade-scoreboard__verdict">
+            <div className="trade-scoreboard__verdict-title" style={{ color: verdictColor }}>
               {verdictText}
             </div>
-            <div className="trade-scoreboard__verdict-detail" style={{ marginTop: 3, fontFamily: "'Figtree', sans-serif", fontWeight: 600, fontSize: 'var(--type-label)', lineHeight: 1.1, color: 'rgba(255,255,255,0.68)' }}>
+            <div className="trade-scoreboard__verdict-detail">
               {detailText}
             </div>
           </div>
-          <svg className="trade-scoreboard__svg" width="220" height="112" viewBox="0 0 220 112" style={{ overflow: 'visible', display: 'block' }}>
-            <path d="M 26 112 A 84 84 0 0 1 194 112" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="8" strokeLinecap="round"/>
-            <path d="M 26 112 A 84 84 0 0 1 194 112" fill="none" stroke="#F5B700" strokeWidth="8" strokeLinecap="round"
-              strokeDasharray={`${amberLen} ${arcLen}`}/>
-            {ticks.map((tick, index) => (
-              <line
-                key={index}
-                x1={tick.x1.toFixed(2)}
-                y1={tick.y1.toFixed(2)}
-                x2={tick.x2.toFixed(2)}
-                y2={tick.y2.toFixed(2)}
-                stroke={tick.emphasis ? 'rgba(255,255,255,0.82)' : 'rgba(255,255,255,0.46)'}
-                strokeWidth={tick.emphasis ? 2.4 : 1.6}
-                strokeLinecap="round"
-              />
-            ))}
-            <line x1={cx} y1={cy} x2={needleX.toFixed(2)} y2={needleY.toFixed(2)} stroke="white" strokeWidth="3.8" strokeLinecap="round"/>
-            <circle cx={cx} cy={cy} r="7" fill="#F5B700" stroke="rgba(0,0,0,0.65)" strokeWidth="2.5"/>
-          </svg>
         </div>
-        <TeamBlock name={partnerName || 'Select Partner'} total={theirTotal} partial={theirPartial} avatar={partnerAvatar} align="right" />
+
+        <TeamBlock name={partnerName || 'Select Partner'} total={theirTotal} partial={theirPartial} avatar={partnerAvatar} tone={theirTotalTone} align="right" />
       </div>
+      {hasItems && !valuesUnavailable && (v === 'favors_you' || v === 'favors_them') && (
+        <div
+          style={{
+            padding: '0 22px 10px',
+            textAlign: 'center',
+            fontSize: 'var(--type-label)',
+            color: 'var(--color-label-tertiary)',
+            lineHeight: 1.35,
+          }}
+        >
+          Scores reflect objective value — an uneven deal can still make sense if it's a net improvement for both teams.
+        </div>
+      )}
+
+      {showRail && (
+        <div className="trade-scoreboard__rail">
+          <div className="trade-scoreboard__attribution">
+            {attribution || null}
+          </div>
+          {hasItems && (
+            <div className="trade-scoreboard__actions">
+              <button type="button" onClick={onClear} className="trade-scoreboard__clear gs-focusable">
+                Clear
+              </button>
+              {partnerName && onShareTrade && (
+                <button type="button" onClick={onShareTrade} className="trade-scoreboard__send gs-focusable">
+                  Send in GridShift
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
 // ── TradePlate ─────────────────────────────────────────────────────────────────
-function TradePlate({ side, items, onRemovePlayer, onRemovePick, onAddPlayer, onAddPick, onOpenPlayer, shelfDragRef, onDropFromShelf }) {
+function TradePlate({ side, items, rosterSpotBonus = 0, rosterSpotCount = 0, leagueSize = null, onRemovePlayer, onRemovePick, onAddPlayer, onAddPick, onOpenPlayer, shelfDragRef, onDropFromShelf }) {
   const { darkMode } = useTheme();
   // null | 'valid' | 'invalid'
   const [dragState, setDragState] = useState(null);
@@ -358,14 +589,14 @@ function TradePlate({ side, items, onRemovePlayer, onRemovePick, onAddPlayer, on
   const df = "var(--font-display, 'Barlow Condensed', sans-serif)";
 
   const dragBg = dragState === 'valid'
-    ? 'rgba(34,197,94,0.08)'
+    ? 'color-mix(in srgb, var(--color-accent-green) 8%, transparent)'
     : dragState === 'invalid'
-      ? 'rgba(239,68,68,0.08)'
+      ? 'color-mix(in srgb, var(--color-accent-red) 8%, transparent)'
       : undefined;
   const dragOutline = dragState === 'valid'
-    ? '2px solid #22c55e'
+    ? '2px solid var(--color-accent-green)'
     : dragState === 'invalid'
-      ? '2px solid #ef4444'
+      ? '2px solid var(--color-accent-red)'
       : undefined;
 
   return (
@@ -408,13 +639,45 @@ function TradePlate({ side, items, onRemovePlayer, onRemovePick, onAddPlayer, on
       {items.map((item) => (
         <TradeSideAssetRow key={item.id} item={item} darkMode={darkMode} onOpenPlayer={onOpenPlayer} onRemove={() => item.type === 'player' ? onRemovePlayer(item.id) : onRemovePick(item.id)} />
       ))}
+      {rosterSpotBonus > 0 && rosterSpotCount > 0 && (
+        <div
+          data-testid={`trade-open-roster-spot-${side}`}
+          className="flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5"
+          style={{
+            border: '1px dashed var(--color-separator)',
+            background: 'var(--color-fill)',
+            color: 'var(--color-label-secondary)',
+          }}
+        >
+          <div className="min-w-0">
+            <div style={{ fontSize: 'var(--type-meta)', fontWeight: 700, color: 'var(--color-label)', lineHeight: 1.2 }}>
+              {rosterSpotCount === 1 ? 'Open Roster Spot' : `${rosterSpotCount} Open Roster Spots`}
+            </div>
+            <div style={{ fontSize: 'var(--type-label)', fontWeight: 600, color: 'var(--color-label-tertiary)', marginTop: 2 }}>
+              {leagueSize ? `${leagueSize}-team waiver wire adjustment` : 'League waiver wire adjustment'}
+            </div>
+          </div>
+          <span
+            style={{
+              fontFamily: df,
+              fontSize: 'var(--type-heading-sm)',
+              fontWeight: 800,
+              color: 'var(--color-label)',
+              fontVariantNumeric: 'tabular-nums',
+              flexShrink: 0,
+            }}
+          >
+            +{rosterSpotBonus}
+          </span>
+        </div>
+      )}
       {items.length === 0 && (
         <div
           className="hidden lg:flex flex-1 min-h-[92px] items-center justify-center text-center rounded-lg"
           style={{
             border: '1px dashed var(--color-separator)',
-            color: dragState === 'valid' ? '#22c55e' : 'var(--color-label-quaternary)',
-            background: dragState === 'valid' ? 'rgba(34,197,94,0.06)' : 'transparent',
+            color: dragState === 'valid' ? 'var(--color-accent-green)' : 'var(--color-label-quaternary)',
+            background: dragState === 'valid' ? 'color-mix(in srgb, var(--color-accent-green) 6%, transparent)' : 'transparent',
             fontFamily: df,
             letterSpacing: '0.08em',
             textTransform: 'uppercase',
@@ -624,7 +887,7 @@ function RosterShelf({
                 disabled={inTrade}
                 className="group"
                 style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 7px', borderRadius: 7, border: inTrade ? '1px dashed var(--color-separator)' : '1px solid var(--color-separator)', background: 'var(--color-bg)', opacity: inTrade ? 0.35 : 1, cursor: inTrade ? 'default' : 'grab', textAlign: 'left', width: '100%' }}>
-                <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, padding: '1px 6px', borderRadius: 3, background: 'rgba(245,183,0,0.12)', color: '#F5B700', flexShrink: 0, letterSpacing: '0.04em' }}>PICK</span>
+                <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, padding: '1px 6px', borderRadius: 3, background: 'color-mix(in srgb, var(--color-signature) 12%, transparent)', color: 'var(--color-signature)', flexShrink: 0, letterSpacing: '0.04em' }}>PICK</span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--type-label)', fontWeight: 600, color: 'var(--color-label)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
                 <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, color: shelfPickValues.get(pick.key) != null ? 'var(--color-label-secondary)' : 'var(--color-label-quaternary)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{fmtTradeValue(shelfPickValues.get(pick.key))}</span>
                 {!inTrade && (
@@ -787,7 +1050,7 @@ function MobileRosterShelf({
                 onClick={() => !inTrade && (visibleTab === 'yours' ? onAddPickToYours(pick) : onAddPickToTheirs(pick))}
                 disabled={inTrade}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', borderRadius: 10, border: inTrade ? '1px dashed var(--color-separator)' : '1px solid var(--color-separator)', background: 'var(--color-bg)', opacity: inTrade ? 0.4 : 1, cursor: inTrade ? 'default' : 'pointer', textAlign: 'left', width: '100%', minHeight: 44 }}>
-                <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'rgba(245,183,0,0.12)', color: '#F5B700', flexShrink: 0, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: '0.06em' }}>PICK</span>
+                <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'color-mix(in srgb, var(--color-signature) 12%, transparent)', color: 'var(--color-signature)', flexShrink: 0, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: '0.06em' }}>PICK</span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--type-meta)', fontWeight: 600, color: 'var(--color-label)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
                 <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, color: shelfPickValues.get(pick.key) != null ? 'var(--color-label-secondary)' : 'var(--color-label-quaternary)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{fmtTradeValue(shelfPickValues.get(pick.key))}</span>
                 {!inTrade && (
@@ -933,7 +1196,7 @@ export default function TradeProposalBuilder({
               ? getColorCommentary(verdict.verdict, verdict.gap, ownerNameByRosterId.get(partnerRosterId) ?? null)
               : null;
             const SUGGEST_ACTION_META = {
-              add:    { label: 'ADD',    bg: '#22c55e22', color: '#22c55e' },
+              add:    { label: 'ADD',    bg: 'color-mix(in srgb, var(--color-accent-green) 14%, transparent)', color: 'var(--color-accent-green)' },
               remove: { label: 'REMOVE', bg: '#f59e0b22', color: '#f59e0b' },
               swap:   { label: 'SWAP',   bg: 'rgba(90,173,255,0.13)', color: '#5AADFF' },
             };
@@ -1020,6 +1283,9 @@ export default function TradeProposalBuilder({
                             side="yours"
                             items={yourSide.items}
                             total={yourSide.total}
+                            rosterSpotBonus={yourSide.rosterSpotBonus}
+                            rosterSpotCount={yourSide.rosterSpotCount}
+                            leagueSize={yourSide.leagueSize}
                             onRemovePlayer={id => removePlayer('yours', id)}
                             onRemovePick={key => removePick('yours', key)}
                             onAddPlayer={() => setPickerOpen({ side: 'yours', type: 'player' })}
@@ -1031,6 +1297,9 @@ export default function TradeProposalBuilder({
                             side="theirs"
                             items={theirSide.items}
                             total={theirSide.total}
+                            rosterSpotBonus={theirSide.rosterSpotBonus}
+                            rosterSpotCount={theirSide.rosterSpotCount}
+                            leagueSize={theirSide.leagueSize}
                             onRemovePlayer={id => removePlayer('theirs', id)}
                             onRemovePick={key => removePick('theirs', key)}
                             onAddPlayer={partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'player' }) : null}
@@ -1074,6 +1343,9 @@ export default function TradeProposalBuilder({
                         side="yours"
                         items={yourSide.items}
                         total={yourSide.total}
+                        rosterSpotBonus={yourSide.rosterSpotBonus}
+                        rosterSpotCount={yourSide.rosterSpotCount}
+                        leagueSize={yourSide.leagueSize}
                         onRemovePlayer={id => removePlayer('yours', id)}
                         onRemovePick={key => removePick('yours', key)}
                         onAddPlayer={() => setPickerOpen({ side: 'yours', type: 'player' })}
@@ -1085,6 +1357,9 @@ export default function TradeProposalBuilder({
                         side="theirs"
                         items={theirSide.items}
                         total={theirSide.total}
+                        rosterSpotBonus={theirSide.rosterSpotBonus}
+                        rosterSpotCount={theirSide.rosterSpotCount}
+                        leagueSize={theirSide.leagueSize}
                         onRemovePlayer={id => removePlayer('theirs', id)}
                         onRemovePick={key => removePick('theirs', key)}
                         onAddPlayer={partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'player' }) : null}

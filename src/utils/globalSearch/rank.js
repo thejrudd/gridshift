@@ -17,6 +17,7 @@ import {
   KIND_GAME,
   KIND_NFL_TEAM,
   KIND_PLAYER,
+  KIND_PROSPECT,
 } from './entities/record.js';
 
 // Slot agreement bonuses. Team plus jersey is the strongest signal in the whole
@@ -42,6 +43,7 @@ const SOFT_TERM_SCALE = 0.5;
 // places they could go.
 const GROUP_ORDER = [
   KIND_PLAYER,
+  KIND_PROSPECT,
   KIND_FANTASY_TEAM,
   KIND_NFL_TEAM,
   KIND_GAME,
@@ -51,6 +53,7 @@ const GROUP_ORDER = [
 
 export const GROUP_LABELS = {
   [KIND_PLAYER]: 'Players',
+  [KIND_PROSPECT]: 'Scout prospects',
   [KIND_FANTASY_TEAM]: 'My league',
   [KIND_NFL_TEAM]: 'NFL teams',
   [KIND_GAME]: 'Games & weeks',
@@ -68,7 +71,7 @@ function hasTeamSlot(slots) {
 // jersey to constrain, so the entity slot filters do not apply to them. They
 // earn their place on text and intent evidence alone, which the evidence gate in
 // rankResults already enforces.
-const SLOT_FILTERED_KINDS = new Set([KIND_PLAYER, KIND_NFL_TEAM, KIND_GAME, KIND_FANTASY_TEAM]);
+const SLOT_FILTERED_KINDS = new Set([KIND_PLAYER, KIND_PROSPECT, KIND_NFL_TEAM, KIND_GAME, KIND_FANTASY_TEAM]);
 
 /**
  * Does a record satisfy every slot the query constrained?

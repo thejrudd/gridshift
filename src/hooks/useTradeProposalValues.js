@@ -2,15 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSleeperLeague, useSleeperStats } from '../context/SleeperContext';
 import { applyKtcMultipliers, computeKtcMultipliers, fetchKtcPlayers } from '../utils/ktcApi';
 import { buildTradeAnalyticsSnapshot } from '../utils/tradeAnalytics';
-import { detectLeagueType } from '../utils/tradeEngine';
+import { detectLeagueFormat, detectLeagueType } from '../utils/tradeEngine';
 
 function getPreviousSeasonKey(season) {
   const seasonYear = Number(season);
   return Number.isInteger(seasonYear) && seasonYear > 0 ? String(seasonYear - 1) : null;
-}
-
-function getKtcFormat(league) {
-  return league?.settings?.type === 2 ? 'dynasty' : 'redraft';
 }
 
 export default function useTradeProposalValues() {
@@ -19,10 +15,10 @@ export default function useTradeProposalValues() {
   const [ktcPlayers, setKtcPlayers] = useState(null);
   const [dynastyKtcPlayers, setDynastyKtcPlayers] = useState(null);
 
-  const format = getKtcFormat(league);
+  const format = detectLeagueFormat(league);
   const leagueType = detectLeagueType(league);
   const previousSeasonKey = getPreviousSeasonKey(season);
-  const needsPriorSeasonData = format === 'dynasty';
+  const needsPriorSeasonData = format === 'dynasty' || format === 'keeper';
   const priorSeasonStats = previousSeasonKey
     ? statsBySeason?.[previousSeasonKey]?.seasonStats ?? null
     : null;

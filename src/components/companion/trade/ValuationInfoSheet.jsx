@@ -124,21 +124,26 @@ export default function ValuationInfoSheet({ format, leagueType, scoringSettings
               GridShift player value · 0–100
             </h3>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--color-label)' }}>
-              GridShift values players by what losing them would cost you in this league: points per game over what
-              the waiver wire offers at their position, with full credit for outscoring the last starter. About 15 is
-              waiver-wire level, 50 is your league's median starter, and 100 is a league-leading player. A 0 means no
-              realistic path to playing time. Trade-side totals can exceed 100.
+              GridShift values players by how hard they are to replace in your league: points per game above what the
+              waiver wire offers at their position, with full credit for outscoring the last starter. About 12 is
+              waiver-wire level, solid weekly starters sit around 50–75, and elite difference-makers reach 95–100.
+              On uneven trades (like 2-for-1), an explicit Open Roster Spot adjustment scaled to your league's waiver
+              wire accounts for the extra spot without changing individual player values. Offense and defense compete
+              on the same scale with no artificial position caps.
             </p>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--color-label-secondary)' }}>
-              Production carries most of the score, with share of team snaps as expected role and a mild discount
-              for current injury status. When local evidence exists, KTC adds a 25% market signal; if local evidence
-              is missing, KTC can provide an estimate. The local model still works without KTC. Last season is each
-              player's starting point, and this season's games move it; dynasty leans on last season more. BDL
-              projections can add optional evidence.
+              Production drives the score, with snap share distinguishing workhorse vs. committee roles for RBs, WRs,
+              and TEs, rewarding every-down defenders over rotational situational players on IDP, and never
+              double-counting full-time positions like QB, K, and D/ST. A mild discount applies for current injuries.
+              When local evidence exists, KTC ranks players within their own position against your league's positional
+              ceiling and adds a {format === 'dynasty' ? '50% dynasty market' : format === 'keeper' ? '35% keeper market (redraft + dynasty blend)' : '25% market'} signal;
+              if local evidence is missing, KTC can provide an estimate. The local model still works without KTC. Last
+              season is each player's starting point, and this season's games move it; keeper and dynasty lean on last
+              season more. BDL projections can add optional evidence.
             </p>
             <div className="rounded-xl px-3 py-2.5 flex gap-4"
               style={{ background: 'var(--color-fill)' }}>
-              <InfoPill label="Format" value={format === 'dynasty' ? 'Dynasty' : 'Redraft'} />
+              <InfoPill label="Format" value={format === 'dynasty' ? 'Dynasty' : format === 'keeper' ? 'Keeper' : 'Redraft'} />
               <InfoPill label="League type" value={leagueType === 'sf' ? 'Superflex' : '1QB'} />
             </div>
           </section>
@@ -468,14 +473,14 @@ export default function ValuationInfoSheet({ format, leagueType, scoringSettings
               Production and expected role
             </h3>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--color-label-secondary)' }}>
-              Every position uses one curve: points per game over that position's waiver line, with half credit up to
-              the last starter and full credit beyond it. Your bench size, position limits, and who is already rostered
-              set how deep the waiver wire is. Expected role is the
-              share of team snaps in recent games, or opportunity volume when snaps are not reported. Each player starts
-              from last season's scoring, and this season's games move it by an amount measured from past seasons for
-              each position. Rookies start from the waiver line. A player with no useful
-              evidence stays unavailable rather than being assigned a misleading zero; zero is reserved for a player
-              with no realistic path to playing time.
+              Every position uses one curve: points per game over that position's waiver line, with full credit above
+              the last starter and bench credit scaled by how many starters your lineup demands at that position. Your
+              bench size, position limits, and who is already rostered set how deep the waiver wire is. Snap share
+              separates workhorses from committees at RB, WR, and TE, and rewards every-down defenders over rotational
+              situational players on IDP without inflating low-scoring starters. Each player starts from last season's
+              scoring, and this season's games move it by an amount measured from past seasons for each position.
+              Rookies start from the waiver line. A player with no useful evidence stays unavailable rather than being
+              assigned a misleading zero; zero is reserved for a player with no realistic path to playing time.
             </p>
           </section>
 
@@ -487,8 +492,8 @@ export default function ValuationInfoSheet({ format, leagueType, scoringSettings
             </h3>
             {format === 'dynasty' ? (
               <p className="text-sm leading-relaxed" style={{ color: 'var(--color-label-secondary)' }}>
-                Dynasty pick baselines are converted to the same 0–100 range as player values using their market percentile.
-                A future-year discount still applies because later picks are farther from use.
+                Dynasty pick baselines are converted to the same 0–100 range as player values in proportion to their
+                market value. A future-year discount still applies because later picks are farther from use.
               </p>
             ) : (
               <>

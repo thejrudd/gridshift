@@ -5,8 +5,23 @@ const RELEASES_URL = 'https://github.com/thejrudd/nfl-predictor/releases';
 // Shown once after updating across one or more feature versions.
 // "Show me" starts the interactive tour; Dismiss (button, backdrop, or
 // Escape) permanently skips it for these versions.
-export default function WhatsNewModal({ entries, onStartTour, onDismiss }) {
+export default function WhatsNewModal({
+  entries,
+  tier = 'full',
+  baselineVersion = null,
+  hasTour = true,
+  onStartTour,
+  onDismiss,
+}) {
   const latest = entries[entries.length - 1];
+  const isDigestOnly = tier === 'digest' || !hasTour;
+  const isLatestOnly = tier === 'latest' && hasTour;
+  const kickerText = baselineVersion && entries.length > 1
+    ? `Since v${baselineVersion} → v${__APP_VERSION__}`
+    : `Updated to v${__APP_VERSION__}`;
+  const headingText = isDigestOnly
+    ? 'Welcome Back — Here’s What’s New'
+    : `What’s New${latest?.title ? `: ${latest.title}` : ''}`;
 
   return (
     <Modal
@@ -20,13 +35,13 @@ export default function WhatsNewModal({ entries, onStartTour, onDismiss }) {
           className="text-xs font-bold uppercase tracking-widest"
           style={{ color: 'var(--color-label-secondary)' }}
         >
-          Updated to v{__APP_VERSION__}
+          {kickerText}
         </div>
         <h2
           className="mt-1 text-2xl font-bold"
           style={{ fontFamily: "var(--font-display, 'Barlow Condensed', sans-serif)", color: 'var(--color-label)' }}
         >
-          What&rsquo;s New{latest?.title ? `: ${latest.title}` : ''}
+          {headingText}
         </h2>
       </div>
 
@@ -68,26 +83,41 @@ export default function WhatsNewModal({ entries, onStartTour, onDismiss }) {
         className="flex gap-3 px-6 py-4"
         style={{ borderTop: '1px solid var(--color-separator)' }}
       >
-        <button
-          onClick={onDismiss}
-          className="flex-1 rounded-xl px-4 py-2.5 text-base font-semibold"
-          style={{
-            background: 'var(--color-fill)',
-            color: 'var(--color-label)',
-          }}
-        >
-          Dismiss
-        </button>
-        <button
-          onClick={onStartTour}
-          className="flex-1 rounded-xl px-4 py-2.5 text-base font-semibold"
-          style={{
-            background: 'var(--color-signature)',
-            color: 'var(--color-signature-fg)',
-          }}
-        >
-          Show me
-        </button>
+        {isDigestOnly ? (
+          <button
+            onClick={onDismiss}
+            className="flex-1 rounded-xl px-4 py-2.5 text-base font-semibold"
+            style={{
+              background: 'var(--color-signature)',
+              color: 'var(--color-signature-fg)',
+            }}
+          >
+            Got it
+          </button>
+        ) : (
+          <>
+            <button
+              onClick={onDismiss}
+              className="flex-1 rounded-xl px-4 py-2.5 text-base font-semibold"
+              style={{
+                background: 'var(--color-fill)',
+                color: 'var(--color-label)',
+              }}
+            >
+              Dismiss
+            </button>
+            <button
+              onClick={onStartTour}
+              className="flex-1 rounded-xl px-4 py-2.5 text-base font-semibold"
+              style={{
+                background: 'var(--color-signature)',
+                color: 'var(--color-signature-fg)',
+              }}
+            >
+              {isLatestOnly && latest?.version ? `Tour v${latest.version}` : 'Show me'}
+            </button>
+          </>
+        )}
       </div>
       <div className="px-6 pb-5 text-center">
         <a

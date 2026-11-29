@@ -54,3 +54,66 @@ export function collectWhatsNew(entries, lastSeen, current) {
     .sort((a, b) => compareVersions(a.version, b.version));
   return collapseSupersededFeatures(crossedEntries);
 }
+
+const DEFAULT_MAX_TOUR_STEPS = 6;
+
+/**
+ * Cap the total number of interactive tour steps across a set of release
+ * entries while preserving at least one step per included feature until the
+ * budget is reached.
+ */
+export function capTourEntriesSteps(entries, maxSteps = DEFAULT_MAX_TOUR_STEPS) {
+  if (!Array.isArray(entries) || !entries.length) return [];
+  const budget = Math.max(1, Math.floor(Number(maxSteps) || DEFAULT_MAX_TOUR_STEPS));
+  let remaining = budget;
+  const result = [];
+
+  for (const entry of entries) {
+    if (remaining <= 0) break;
+    const features = [];
+    for (const feature of entry.features ?? []) {
+      if (remaining <= 0) break;
+      const steps = Array.isArray(feature.steps) ? feature.steps.slice(0, remaining) : [];
+      if (!steps.length) continue;
+      features.push({ ...feature, steps });
+      remaining -= steps.length;
+    }
+    if (features.length) result.push({ ...entry, features });
+  }
+  return result;
+}
+
+/**
+ * Dynamically scale the What's New experience based on upgrade distance:
+ * - 1 crossed feature version (same major): full interactive tour ('full')
+ * - 2–3 crossed feature versions (same major): digest of all crossed versions,
+ *   interactive tour scoped to the latest release and capped at maxTourSteps ('latest')
+ * - 4+ crossed feature versions or major-version jump: welcome-back digest only,
+ *   no forced multi-version tour ('digest')
+ */
+export function buildWhatsNewPlan(entries, lastSeen, current, { maxTourSteps = DEFAULT_MAX_TOUR_STEPS } = {}) {
+  const modalEntries = collectWhatsNew(entries, lastSeen, current);
+  if (!modalEntries.length) {
+    return { tier: 'none', modalEntries: [], tourEntries: [] };
+  }
+  const fromVer = parseVersion(lastSeen);
+  const toVer = parseVersion(current);
+  const majorJump = Boolean(fromVer && toVer && toVer.major > fromVer.major);
+
+  if (majorJump || modalEntries.length >= 4) {
+    return { tier: 'digest', modalEntries, tourEntries: [] };
+  }
+  if (modalEntries.length >= 2) {
+    const latestOnly = [modalEntries[modalEntries.length - 1]];
+    return {
+      tier: 'latest',
+      modalEntries,
+      tourEntries: capTourEntriesSteps(latestOnly, maxTourSteps),
+    };
+  }
+  return {
+    tier: 'full',
+    modalEntries,
+    tourEntries: modalEntries,
+  };
+}

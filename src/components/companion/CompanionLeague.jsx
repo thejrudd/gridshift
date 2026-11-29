@@ -634,8 +634,9 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
               key={`${pos}-heading`}
               className={`companion-roster-position-bar mx-2 sm:mx-4${groupIndex > 0 ? ' is-following' : ''}`}
               style={{
-                background: POSITION_COLORS[pos] ?? 'var(--color-label-tertiary)',
+                background: POSITION_COLORS[pos] ?? 'var(--color-fill-secondary)',
                 color: POSITION_COLORS[pos] ? pickReadableForeground([POSITION_COLORS[pos]]) : 'var(--color-label)',
+                border: POSITION_COLORS[pos] ? undefined : '1px solid var(--color-separator)',
               }}
             >
               <h2 className="gs-text-meta">{pos}</h2>
@@ -661,10 +662,10 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
               />
             )),
             ...(pos === 'IR' ? [
-              ...Array.from({ length: reserveIds.size - (grouped.IR?.length ?? 0) }, (_, index) => (
+              ...Array.from({ length: Math.max(0, reserveIds.size - (grouped.IR?.length ?? 0)) }, (_, index) => (
                 <div key={`unavailable-ir-${index}`} className="mx-2 sm:mx-4 px-4 py-3 gs-text-meta" style={{ color: 'var(--color-label-secondary)' }}>Player record unavailable</div>
               )),
-              ...Array.from({ length: reserveSlotCount - reserveIds.size }, (_, index) => (
+              ...Array.from({ length: Math.max(0, reserveSlotCount - reserveIds.size) }, (_, index) => (
                 <div key={`empty-ir-${index}`} className="mx-2 sm:mx-4 px-4 py-3 gs-text-meta" style={{ color: 'var(--color-label-secondary)' }}>Empty IR slot</div>
               )),
             ] : []),
@@ -672,7 +673,7 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
         })}
       </LoadingSwap>
 
-      {players && rosterPlayers.length === 0 && !statsLoading && (
+      {players && rosterPlayers.length === 0 && reserveSlotCount === 0 && !statsLoading && (
         <EmptyState message={emptyRosterMessage} />
       )}
 
@@ -997,8 +998,8 @@ function LeaguePicksView() {
 
         {/* Year group headers */}
         <div
-          className="flex sticky top-0 z-10"
-          style={{ background: 'var(--color-bg-secondary)', borderBottom: '1px solid var(--color-separator)' }}
+          className="flex sticky -top-4 lg:-top-6 z-10"
+          style={{ background: 'var(--color-bg-secondary)', borderBottom: '1px solid var(--color-separator)', boxShadow: '0 -2px 0 var(--color-bg)' }}
         >
           <div style={{ width: LEFT_COL, flexShrink: 0 }} />
           {years.map(year => {

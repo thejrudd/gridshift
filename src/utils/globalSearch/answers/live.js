@@ -9,10 +9,16 @@
 // here: its live points come from the fantasy platform rather than GridShift's
 // own live server, so it keeps to the Live replay and Matchups destinations.
 
-import { KIND_GAME, KIND_PLAYER } from '../entities/record.js';
+import { KIND_FANTASY_TEAM, KIND_GAME, KIND_PLAYER } from '../entities/record.js';
 import { canonicalTeam } from '../../nflPlays/fieldSpots.js';
 import { routeForGameResult } from '../resolveRoute.js';
 import { buildGameStatHighlights } from '../../balldontlieNflScoreboard.js';
+import { calcPoints } from '../../scoringEngine.js';
+import {
+  computeMatchupWeekMedian,
+  getMatchupRowEffectivePoints,
+  hasLeagueMedianMatch,
+} from '../../leagueMedian.js';
 
 const STATUS_ORDER = { live: 0, halftime: 0, delayed: 1, scheduled: 2, final: 3, postponed: 4 };
 const IN_PROGRESS = new Set(['live', 'halftime']);
@@ -214,5 +220,191 @@ export function buildLiveAnswer(request, games = [], { index = null, week = null
       : null,
     games: rows,
     collapseAfter: 6,
+  };
+}
+
+function resolveRosterDisplayName(rosterId, fantasyLeague) {
+  const rosters = fantasyLeague?.rosters ?? [];
+  const roster = rosters.find((r) => String(r.roster_id) === String(rosterId));
+  const users = fantasyLeague?.leagueUsers ?? [];
+  const owner = roster ? users.find((u) => String(u.user_id) === String(roster.owner_id)) : null;
+  const teamName = owner?.metadata?.team_name?.trim();
+  if (teamName) return teamName;
+  if (typeof fantasyLeague?.getUserDisplayName === 'function' && roster?.owner_id) {
+    const display = fantasyLeague.getUserDisplayName(roster.owner_id);
+    if (display) return display;
+  }
+  return owner?.display_name || `Team ${rosterId}`;
+}
+
+function pickCurrentMatchupSlice(data) {
+  const explicit = data?.currentMatchups;
+  if (Array.isArray(explicit) && explicit.length) {
+    return {
+      week: Number.isFinite(Number(data?.currentWeek)) ? Number(data.currentWeek) : null,
+      matchups: explicit,
+      league: data?.fantasyLeague?.league ?? data?.league ?? null,
+    };
+  }
+  const snapshots = data?.leagueHistory?.snapshots ?? [];
+  if (!snapshots.length) return null;
+  const latestSnapshot = [...snapshots].sort((a, b) => Number(b.season ?? 0) - Number(a.season ?? 0))[0];
+  const byWeek = latestSnapshot?.matchupsByWeek;
+  if (!byWeek || typeof byWeek !== 'object') return null;
+
+  const preferredWeek = Number(data?.currentWeek);
+  if (Number.isFinite(preferredWeek) && Array.isArray(byWeek[preferredWeek]) && byWeek[preferredWeek].length) {
+    return {
+      week: preferredWeek,
+      matchups: byWeek[preferredWeek],
+      league: data?.fantasyLeague?.league ?? latestSnapshot.league ?? null,
+    };
+  }
+  const availableWeeks = Object.keys(byWeek)
+    .map(Number)
+    .filter((w) => Number.isFinite(w) && Array.isArray(byWeek[w]) && byWeek[w].length)
+    .sort((a, b) => b - a);
+  if (!availableWeeks.length) return null;
+  return {
+    week: availableWeeks[0],
+    matchups: byWeek[availableWeeks[0]],
+    league: data?.fantasyLeague?.league ?? latestSnapshot.league ?? null,
+  };
+}
+
+/**
+ * Connected-league live/current-week fantasy matchup card from already-loaded
+ * league data (zero extra network requests).
+ */
+export function resolveLiveMatchupAnswer(slots, groups = [], data = {}) {
+  if (!slots || slots.compare) return null;
+  const isMatchupIntent = Boolean(slots.intents?.includes('matchup'));
+  const isSelfLive = Boolean(slots.intents?.includes('live')) && (slots.scope === 'self' || slots.scope === 'fantasy');
+  if (!isMatchupIntent && !isSelfLive) return null;
+  if (slots.teams?.length) return null;
+
+  const fantasyLeague = data?.fantasyLeague;
+  if (!fantasyLeague) return null;
+
+  const slice = pickCurrentMatchupSlice(data);
+  if (!slice?.matchups?.length) return null;
+
+  const topFantasyTeam = groups.find((g) => g.kind === KIND_FANTASY_TEAM)?.results?.[0]?.record ?? null;
+  const targetRosterId = (slots.nameTerms?.length && topFantasyTeam?.meta?.rosterId != null)
+    ? topFantasyTeam.meta.rosterId
+    : fantasyLeague.myRosterId;
+  if (targetRosterId == null) return null;
+
+  const myRow = slice.matchups.find((row) => String(row.roster_id) === String(targetRosterId));
+  if (!myRow || myRow.matchup_id == null) return null;
+  const oppRow = slice.matchups.find(
+    (row) => String(row.matchup_id) === String(myRow.matchup_id) && String(row.roster_id) !== String(myRow.roster_id),
+  );
+  if (!oppRow) return null;
+
+  const myName = resolveRosterDisplayName(myRow.roster_id, fantasyLeague);
+  const oppName = resolveRosterDisplayName(oppRow.roster_id, fantasyLeague);
+  const myPts = getMatchupRowEffectivePoints(myRow);
+  const oppPts = getMatchupRowEffectivePoints(oppRow);
+
+  const values = [
+    { key: 'mine', label: myName, display: myPts != null ? myPts.toFixed(2) : '—' },
+    { key: 'opp', label: oppName, display: oppPts != null ? oppPts.toFixed(2) : '—' },
+  ];
+
+  if (myPts != null && oppPts != null) {
+    const diff = myPts - oppPts;
+    const status = diff > 0
+      ? `${myName} +${diff.toFixed(2)}`
+      : diff < 0
+        ? `${oppName} +${Math.abs(diff).toFixed(2)}`
+        : 'Tied';
+    values.push({ key: 'margin', label: 'Margin', display: status });
+  }
+
+  if (hasLeagueMedianMatch(slice.league)) {
+    const weekMed = computeMatchupWeekMedian(slice.matchups);
+    if (weekMed?.median != null) {
+      values.push({ key: 'median', label: 'League Median', display: weekMed.median.toFixed(2) });
+    }
+  }
+
+  return {
+    kind: 'stat',
+    title: `${myName} vs ${oppName}`,
+    subtitle: slice.week ? `Week ${slice.week} fantasy matchup` : 'Current fantasy matchup',
+    values,
+    route: {
+      activeTab: 'fantasy',
+      companionView: 'matchup',
+      ...(slice.week ? { companionMatchupWeek: slice.week } : {}),
+    },
+    routeLabel: 'Open Matchups',
+  };
+}
+
+function formatLivePlayerStatSummary(row) {
+  if (!row || typeof row !== 'object') return null;
+  const parts = [];
+  if (row.pass_yd) {
+    parts.push(`${row.pass_yd} pass yds${row.pass_td ? `, ${row.pass_td} TD` : ''}${row.pass_int ? `, ${row.pass_int} INT` : ''}`);
+  }
+  if (row.rush_yd || row.rush_td) {
+    parts.push(`${row.rush_yd ?? 0} rush yds${row.rush_td ? `, ${row.rush_td} TD` : ''}`);
+  }
+  if (row.rec || row.rec_yd || row.rec_td) {
+    parts.push(`${row.rec ?? 0} rec, ${row.rec_yd ?? 0} yds${row.rec_td ? `, ${row.rec_td} TD` : ''}`);
+  }
+  if (row.idp_tkl || row.idp_tkl_solo || row.idp_sack || row.idp_int) {
+    const tkl = row.idp_tkl ?? ((row.idp_tkl_solo ?? 0) + (row.idp_tkl_ast ?? 0));
+    const defParts = [];
+    if (tkl) defParts.push(`${tkl} tkl`);
+    if (row.idp_sack) defParts.push(`${row.idp_sack} sck`);
+    if (row.idp_int) defParts.push(`${row.idp_int} INT`);
+    if (defParts.length) parts.push(defParts.join(', '));
+  }
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/**
+ * Current-week / latest live player stat line from already-cached weeklyStats
+ * (zero extra network requests).
+ */
+export function resolveLivePlayerStatAnswer(slots, topPlayer, data = {}) {
+  if (!slots?.intents?.includes('live') || slots.stats?.length) return null;
+  const sleeperId = topPlayer?.meta?.sleeperId;
+  if (!sleeperId) return null;
+
+  const weeklyRows = data?.weeklyStats?.[String(sleeperId)];
+  if (!Array.isArray(weeklyRows) || !weeklyRows.length) return null;
+
+  const targetWeek = Number(data?.currentWeek);
+  const matched = Number.isFinite(targetWeek)
+    ? weeklyRows.find((r) => Number(r?.week) === targetWeek)
+    : null;
+  const row = matched ?? [...weeklyRows].sort((a, b) => Number(b?.week ?? 0) - Number(a?.week ?? 0))[0];
+  if (!row) return null;
+
+  const pts = data?.scoring
+    ? calcPoints(row, data.scoring, topPlayer.meta?.position)
+    : (row.pts_ppr ?? row.pts_half_ppr ?? row.pts_std ?? null);
+  const line = formatLivePlayerStatSummary(row);
+  if (pts == null && !line) return null;
+
+  const values = [];
+  if (Number.isFinite(Number(pts))) {
+    values.push({ key: 'fpts', label: 'Fantasy Pts', display: Number(pts).toFixed(2) });
+  }
+  if (line) {
+    values.push({ key: 'line', label: 'Stat Line', display: line });
+  }
+
+  return {
+    kind: 'stat',
+    title: topPlayer.label,
+    subtitle: row.week ? `Week ${row.week} stat line` : 'Latest stat line',
+    values,
+    route: topPlayer.route ?? null,
+    routeLabel: 'Open Player',
   };
 }

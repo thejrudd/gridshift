@@ -5,17 +5,43 @@
 import { findKtcDraftPickBaseline, getKtcValue } from './ktcApi.js';
 import { getDraftPickDisplayInfo } from './draftPickDisplay.js';
 import { resolveTradePlayerValueDetail, summarizeTradeValues } from './tradeValue.js';
-import { normalizeKtcMarketValue, normalizeKtcMarketValues } from './tradeValueScale.js';
+import { normalizeKtcMarketValue, normalizeKtcMarketValues, resolveTradeSlotGroups } from './tradeValueScale.js';
 
 // ── Redraft pick valuation ────────────────────────────────────────────────────
 
 /**
+ * Detect league format ('redraft' | 'keeper' | 'dynasty') from Sleeper
+ * settings.type (0 = redraft, 1 = keeper, 2 = dynasty) or explicit string
+ * format (for GridShift Fantasy leagues).
+ */
+export function detectLeagueFormat(league) {
+  const explicit = String(league?.format ?? league?.settings?.format ?? '').trim().toLowerCase();
+  if (explicit === 'dynasty' || explicit === 'keeper' || explicit === 'redraft') return explicit;
+  const type = Number(league?.settings?.type);
+  if (type === 2) return 'dynasty';
+  if (type === 1) return 'keeper';
+  return 'redraft';
+}
+
+/**
  * Detect 1QB vs superflex league type from roster_positions.
  * Shared by Trade and Draft Results so both value picks/players the same way.
+ * Recognizes standard SUPER_FLEX/OP as well as custom QB flex slots (e.g.
+ * `QB/WR` or `{ eligible: ['QB', 'RB', 'WR'] }`) and 2QB lineups.
  */
 export function detectLeagueType(league) {
-  const hasSF = (league?.roster_positions ?? []).includes('SUPER_FLEX');
-  return hasSF ? 'sf' : '1qb';
+  const slots = Array.isArray(league?.roster_positions) ? league.roster_positions : [];
+  let dedicatedQbSlots = 0;
+  for (const rawSlot of slots) {
+    const groups = resolveTradeSlotGroups(rawSlot);
+    if (!groups?.length) continue;
+    if (groups.length === 1 && groups[0] === 'QB') {
+      dedicatedQbSlots += 1;
+    } else if (groups.length > 1 && groups.includes('QB')) {
+      return 'sf';
+    }
+  }
+  return dedicatedQbSlots >= 2 ? 'sf' : '1qb';
 }
 
 function median(values) {
@@ -376,6 +402,27 @@ export function valueSide(playerIds, pickItems, sleeperPlayers, ktcPlayers, leag
  * Evaluate a trade's fairness.
  * @returns {{ verdict: 'fair'|'favors_you'|'favors_them', gap: number, pct: number }}
  */
+/**
+ * Compute the open-roster-spot adjustment for uneven multi-player trades
+ * (e.g., 2-for-1 or 3-for-1). Draft picks are excluded because they do not
+ * occupy an active in-season roster spot. When both sides include at least one
+ * player and counts differ, the side giving fewer players receives
+ * `extraSpots * spotValue` to reflect the open roster spot / waiver add.
+ */
+export function computeRosterSpotAdjustment(yourPlayerCount, theirPlayerCount, spotValue = 12) {
+  const yours = Math.max(0, Math.floor(Number(yourPlayerCount) || 0));
+  const theirs = Math.max(0, Math.floor(Number(theirPlayerCount) || 0));
+  const unit = Math.max(0, Math.round(Number(spotValue) || 0));
+  if (yours === 0 || theirs === 0 || yours === theirs || unit === 0) {
+    return { yourBonus: 0, theirBonus: 0, yourExtraSpots: 0, theirExtraSpots: 0, spotValue: unit };
+  }
+  const diff = Math.abs(yours - theirs);
+  if (yours < theirs) {
+    return { yourBonus: diff * unit, theirBonus: 0, yourExtraSpots: diff, theirExtraSpots: 0, spotValue: unit };
+  }
+  return { yourBonus: 0, theirBonus: diff * unit, yourExtraSpots: 0, theirExtraSpots: diff, spotValue: unit };
+}
+
 export function evaluateTrade(yourTotal, theirTotal) {
   if (!Number.isFinite(yourTotal) || !Number.isFinite(theirTotal)) {
     return { verdict: 'unavailable', gap: null, pct: null };
@@ -580,7 +627,7 @@ export function suggestPackage({ gap, deficitSide, deficitCandidates, deficitIte
 export function buildCandidatePool(
   rosterId, rosters, excludeIds, excludePickKeys,
   sleeperPlayers, ktcPlayers, leagueType, rosterPicks, slots, pickValueMap, currentSeason,
-  { dynastyKtcPlayers, seasonStats, scoringSettings, rankMap, idpValueMap, playerTradeValueDetailsMap, league = null, drafts = [] } = {},
+  { dynastyKtcPlayers, seasonStats, scoringSettings, rankMap, idpValueMap, playerTradeValueDetailsMap, league = null, drafts = [], format = 'redraft' } = {},
 ) {
   const candidates = [];
   const roster = rosters.find(r => String(r.roster_id) === String(rosterId));
@@ -599,6 +646,7 @@ export function buildCandidatePool(
       adjustedKtcPlayers: ktcPlayers,
       adjustedDynastyKtcPlayers: dynastyKtcPlayers,
       leagueType,
+      format,
       seasonStats,
       scoringSettings,
       rankMap,

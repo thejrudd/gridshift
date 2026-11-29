@@ -191,9 +191,25 @@ function requireAllowedLeague(input = {}) {
   return leagueKey;
 }
 
+const RATE_LIMIT_MAX_BUCKETS = 2_000;
+let lastRateLimitPruneAt = 0;
+
+function pruneRateLimitBuckets(now) {
+  for (const [key, timestamps] of RATE_LIMIT_BUCKETS) {
+    if (!timestamps.length || now - timestamps[timestamps.length - 1] >= RATE_LIMIT_WINDOW_MS) {
+      RATE_LIMIT_BUCKETS.delete(key);
+    }
+  }
+  while (RATE_LIMIT_BUCKETS.size >= RATE_LIMIT_MAX_BUCKETS) {
+    const oldestKey = RATE_LIMIT_BUCKETS.keys().next().value;
+    if (oldestKey === undefined) break;
+    RATE_LIMIT_BUCKETS.delete(oldestKey);
+  }
+  lastRateLimitPruneAt = now;
+}
+
 function getClientRateLimitKey(req, session) {
-  const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
-  const ip = forwarded || req.socket?.remoteAddress || 'unknown';
+  const ip = String(req.ip || req.socket?.remoteAddress || 'unknown').trim() || 'unknown';
   return `${session.leagueKey}|${ip}`;
 }
 
@@ -202,14 +218,20 @@ function requireRateLimit(req, session) {
   if (!Number.isFinite(maxRequests) || maxRequests <= 0) return;
 
   const now = Date.now();
+  if (now - lastRateLimitPruneAt >= RATE_LIMIT_WINDOW_MS || RATE_LIMIT_BUCKETS.size >= RATE_LIMIT_MAX_BUCKETS) {
+    pruneRateLimitBuckets(now);
+  }
   const key = getClientRateLimitKey(req, session);
   const bucket = (RATE_LIMIT_BUCKETS.get(key) ?? []).filter((timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS);
   if (bucket.length >= maxRequests) {
+    RATE_LIMIT_BUCKETS.delete(key);
+    RATE_LIMIT_BUCKETS.set(key, bucket);
     const error = new Error('GridShift Live is receiving too many requests. Try again in a few seconds.');
     error.statusCode = 429;
     throw error;
   }
   bucket.push(now);
+  RATE_LIMIT_BUCKETS.delete(key);
   RATE_LIMIT_BUCKETS.set(key, bucket);
 }
 

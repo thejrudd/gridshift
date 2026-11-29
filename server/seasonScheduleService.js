@@ -129,6 +129,10 @@ export function createSeasonScheduleService({
     });
   }
 
+  function getSchedule() {
+    return { season: schedule.season, weeks: schedule.weeks };
+  }
+
   function start() {
     void refresh();
     const timer = setInterval(refresh, REFRESH_MS);
@@ -136,5 +140,5 @@ export function createSeasonScheduleService({
     return () => clearInterval(timer);
   }
 
-  return { start, refresh, send, applyKickoffs };
+  return { start, refresh, send, applyKickoffs, getSchedule };
 }

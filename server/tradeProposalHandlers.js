@@ -13,8 +13,12 @@ import { createSleeperTradeApi } from './sleeperTradeApi.js';
 import { createTradeProposalStore } from './tradeProposalStore.js';
 
 const SCHEMA_VERSION = 1;
-const TRADE_VALUE_SCALE_ID = 'fantasy-baseline-0-100-v3';
-const LEGACY_TRADE_VALUE_SCALE_IDS = new Set(['league-utility-0-100-v1', 'fantasy-viability-0-100-v2']);
+const TRADE_VALUE_SCALE_ID = 'fantasy-baseline-0-100-v4';
+const LEGACY_TRADE_VALUE_SCALE_IDS = new Set([
+  'league-utility-0-100-v1',
+  'fantasy-viability-0-100-v2',
+  'fantasy-baseline-0-100-v3',
+]);
 const MAX_ID_LENGTH = 160;
 const MAX_LABEL_LENGTH = 180;
 const MAX_ASSETS_PER_SIDE = 50;
@@ -651,7 +655,6 @@ export function createTradeProposalRouter({
   router.get('/inbox', (req, res) => {
     try {
       const { currentStore, session } = requireSession(req);
-      currentStore.pruneExpired(Number(now()));
       const inbox = currentStore.listInbox({ sleeperUserId: session.sleeperUserId, leagueId: session.leagueId, season: session.season, currentTime: Number(now()) });
       return noStore(res).json({ ok: true, ...inbox, leagueId: session.leagueId, season: session.season });
     } catch (error) {

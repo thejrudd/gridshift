@@ -333,13 +333,15 @@ export default function GlobalSearchPalette({
           <p className="global-search__notice" role="status">Live scores aren’t available right now.</p>
         ) : null}
 
-        <div
-          className="global-search__results"
-          id="global-search-results"
-          role="listbox"
-          aria-label="Search results"
-          ref={listRef}
-        >
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {hasQuery && !failed && !showGuide
+            ? (flatResults.length === 0
+              ? `No matches for ${query.trim()}`
+              : `${flatResults.length} ${flatResults.length === 1 ? 'result' : 'results'}`)
+            : ''}
+        </div>
+
+        <div className="global-search__results" ref={listRef}>
           {recentQueries.length ? (
             <div className="global-search__recent-queries">
               <div className="global-search__group-label global-search__recent-queries-label">
@@ -390,34 +392,43 @@ export default function GlobalSearchPalette({
             </p>
           ) : null}
 
-          {!failed && (hasQuery ? !showGuide : true) && visibleGroups.map((group) => (
-            <div key={group.kind} className="global-search__group">
-              <div className="global-search__group-label">{group.label}</div>
-              {group.results.map((entry) => {
-                flatCursor += 1;
-                const position = flatCursor;
-                return (
-                  <div
-                    key={`${entry.record.kind}:${entry.record.id}`}
-                    data-active-shell={position === activeIndex ? 'true' : undefined}
-                    onMouseMove={() => handlePointerMove(position)}
-                  >
-                    <GlobalSearchResultRow
-                      id={`global-search-option-${position}`}
-                      entry={entry}
-                      active={position === activeIndex}
-                      resolving={entry.record.id === resolvingId}
-                      detail={position === activeIndex ? activeDetail : null}
-                      darkMode={darkMode}
-                      onSelect={handleSelect}
-                      onRoute={(route) => runAction(entry, { route })}
-                      focusedAction={position === activeIndex ? focusedAction : null}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+          <div
+            id="global-search-results"
+            role="listbox"
+            aria-label="Search results"
+          >
+            {!failed && (hasQuery ? !showGuide : true) && visibleGroups.map((group) => {
+              const groupLabelId = `global-search-group-${group.kind}`;
+              return (
+                <div key={group.kind} className="global-search__group" role="group" aria-labelledby={groupLabelId}>
+                  <div id={groupLabelId} className="global-search__group-label" role="presentation">{group.label}</div>
+                  {group.results.map((entry) => {
+                    flatCursor += 1;
+                    const position = flatCursor;
+                    return (
+                      <div
+                        key={`${entry.record.kind}:${entry.record.id}`}
+                        data-active-shell={position === activeIndex ? 'true' : undefined}
+                        onMouseMove={() => handlePointerMove(position)}
+                      >
+                        <GlobalSearchResultRow
+                          id={`global-search-option-${position}`}
+                          entry={entry}
+                          active={position === activeIndex}
+                          resolving={entry.record.id === resolvingId}
+                          detail={position === activeIndex ? activeDetail : null}
+                          darkMode={darkMode}
+                          onSelect={handleSelect}
+                          onRoute={(route) => runAction(entry, { route })}
+                          focusedAction={position === activeIndex ? focusedAction : null}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
           {showGuide ? <GlobalSearchGuide onExample={applyExample} /> : null}
         </div>
 

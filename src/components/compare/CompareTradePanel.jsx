@@ -8,20 +8,14 @@ import { calcPointsFromTotals } from '../../utils/scoringEngine';
 import { computePositionalRanks, buildDefenseTable } from '../../utils/projectionEngine';
 import { computeTradePlayerValueDetail } from '../../utils/tradeValue';
 import { buildTradeAnalyticsSnapshot } from '../../utils/tradeAnalytics';
+import { detectLeagueFormat, detectLeagueType } from '../../utils/tradeEngine';
 import {
   combineTradeValueSignals,
   fmtTradeValue,
+  getPositionAgeWindow,
   normalizeKtcMarketValue,
   normalizeKtcMarketValues,
 } from '../../utils/tradeValueScale';
-
-function detectLeagueFormat(league) {
-  return league?.settings?.type === 2 ? 'dynasty' : 'redraft';
-}
-
-function detectLeagueType(league) {
-  return (league?.roster_positions ?? []).includes('SUPER_FLEX') ? 'sf' : '1qb';
-}
 
 // Fairness tier based on gap as % of the higher side's value
 function fairnessTier(pct) {
@@ -32,17 +26,8 @@ function fairnessTier(pct) {
   return          { label: 'Significant Overpay', color: 'var(--color-accent-red)' };
 }
 
-// Position-specific career window thresholds
-const POS_WINDOWS = {
-  QB:  { emerging: 25, primeEnd: 35, latePrimeEnd: 39 },
-  RB:  { emerging: 22, primeEnd: 26, latePrimeEnd: 29 },
-  WR:  { emerging: 23, primeEnd: 29, latePrimeEnd: 32 },
-  TE:  { emerging: 24, primeEnd: 30, latePrimeEnd: 33 },
-};
-const DEFAULT_WINDOW = { emerging: 23, primeEnd: 29, latePrimeEnd: 32 };
-
 function getWindow(position) {
-  return POS_WINDOWS[(position ?? '').toUpperCase()] ?? DEFAULT_WINDOW;
+  return getPositionAgeWindow(position);
 }
 
 function dynastyWindow(age, position) {
@@ -440,8 +425,8 @@ export default function CompareTradePanel({ playerA, playerB, sleeperPlayerA, sl
   const utilityScoreB = detailB?.utilityScore ?? leagueUtilityValueMap.get(String(sleeperPlayerB?.player_id ?? '')) ?? null;
   const marketScoreA = detailA?.marketScore ?? ktcMarketValueMap.get(ktcA) ?? null;
   const marketScoreB = detailB?.marketScore ?? ktcMarketValueMap.get(ktcB) ?? null;
-  const valA = detailA?.value ?? combineTradeValueSignals(utilityScoreA, marketScoreA);
-  const valB = detailB?.value ?? combineTradeValueSignals(utilityScoreB, marketScoreB);
+  const valA = detailA?.value ?? combineTradeValueSignals(utilityScoreA, marketScoreA, { format, isDynasty: format === 'dynasty' });
+  const valB = detailB?.value ?? combineTradeValueSignals(utilityScoreB, marketScoreB, { format, isDynasty: format === 'dynasty' });
 
   const candidateTradeValues = useMemo(() => {
     const result = new Map();
@@ -872,7 +857,7 @@ function TradeContextGrid({ analysis, rawValA, rawValB, utilityScoreA, utilitySc
           />
           <OutlookRow
             label="League"
-            left={<MutedValue>{format === 'dynasty' ? 'Dynasty' : 'Redraft'}</MutedValue>}
+            left={<MutedValue>{format === 'dynasty' ? 'Dynasty' : format === 'keeper' ? 'Keeper' : 'Redraft'}</MutedValue>}
             right={<MutedValue>{leagueType === 'sf' ? 'Superflex' : '1QB'}</MutedValue>}
           />
         </ContextCard>
@@ -1073,7 +1058,7 @@ function TradeCompareAttribution({ format, leagueType }) {
       <span className="font-medium" style={{ color: 'var(--color-label-tertiary)' }}>
         GridShift player value · 0–100
       </span>{' '}
-      · {format === 'dynasty' ? 'Dynasty' : 'Redraft'} · {leagueType === 'sf' ? 'Superflex' : '1QB'} · KTC secondary
+      · {format === 'dynasty' ? 'Dynasty' : format === 'keeper' ? 'Keeper' : 'Redraft'} · {leagueType === 'sf' ? 'Superflex' : '1QB'} · KTC secondary
     </div>
   );
 }

@@ -47,6 +47,7 @@ export default function Sidebar({
   onInstall,
   favoriteTeam,
   onMyTeam,
+  onFavoriteTeamClick,
   collapsed,
   onToggleCollapse,
   leagueDisabled = false,
@@ -70,8 +71,9 @@ export default function Sidebar({
         </div>
         {favoriteTeam && (
           <button
-            onClick={onMyTeam}
-            title={`My Team: ${favoriteTeam.toUpperCase()}`}
+            type="button"
+            onClick={onFavoriteTeamClick ?? onMyTeam}
+            title={`Open ${favoriteTeam.toUpperCase()} team dashboard`}
             className="mt-1.5 flex items-center gap-1.5 px-2 py-0.5 rounded-full transition-opacity active:opacity-60"
             style={{ background: 'var(--color-signature)', color: 'var(--color-signature-fg)' }}
           >
@@ -82,6 +84,7 @@ export default function Sidebar({
         )}
         {/* Collapse button — inside brand area when expanded */}
         <button
+          type="button"
           onClick={onToggleCollapse}
           title="Collapse sidebar"
           style={{
@@ -95,7 +98,7 @@ export default function Sidebar({
           }}
           aria-label="Collapse sidebar"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"/>
           </svg>
         </button>
@@ -128,6 +131,7 @@ export default function Sidebar({
         {/* Expand button — only visible when collapsed, sits at top of icon rail */}
         {collapsed && (
           <button
+            type="button"
             onClick={onToggleCollapse}
             title="Expand sidebar"
             style={{
@@ -140,7 +144,7 @@ export default function Sidebar({
             }}
             aria-label="Expand sidebar"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
           </button>
@@ -225,6 +229,7 @@ export default function Sidebar({
         />
         {collapsed && (
           <button
+            type="button"
             onClick={onToggleDarkMode}
             title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -239,7 +244,7 @@ export default function Sidebar({
             }}
           >
             {darkMode ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="5" />
                 <line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" />
                 <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
@@ -247,7 +252,7 @@ export default function Sidebar({
                 <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
               </svg>
             ) : (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
               </svg>
             )}
@@ -255,6 +260,7 @@ export default function Sidebar({
         )}
         {collapsed && (
           <button
+            type="button"
             onClick={onDisplay}
             title="Display settings"
             aria-label="Display settings"
@@ -273,6 +279,7 @@ export default function Sidebar({
         )}
         {collapsed && (
           <button
+            type="button"
             onClick={onAppTour}
             title="App Tour"
             aria-label="App Tour"
@@ -335,11 +342,12 @@ export default function Sidebar({
       {/* Footer */}
       <div className="sidebar-footer">
         <button
+          type="button"
           onClick={onMyTeam}
           className="sidebar-action-item"
           style={{ display: 'flex', alignItems: 'center', gap: '10px' }}
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
           </svg>
           My Team
@@ -353,6 +361,7 @@ export default function Sidebar({
           )}
         </button>
         <button
+          type="button"
           onClick={onToggleDarkMode}
           className="sidebar-action-item"
           data-tour="theme-toggle"
@@ -360,7 +369,7 @@ export default function Sidebar({
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             {darkMode ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="5" />
                 <line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" />
                 <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
@@ -368,7 +377,7 @@ export default function Sidebar({
                 <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
               </svg>
             ) : (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
               </svg>
             )}
@@ -376,6 +385,7 @@ export default function Sidebar({
           </span>
         </button>
         <button
+          type="button"
           onClick={onDisplay}
           className="sidebar-action-item"
           data-tour="display-settings"
@@ -385,6 +395,7 @@ export default function Sidebar({
           Display
         </button>
         <button
+          type="button"
           onClick={onAppTour}
           className="sidebar-action-item"
           data-tour="app-tour"
@@ -508,6 +519,7 @@ function SidebarNavItem({ active, onClick, icon, label, beta, alpha, collapsed, 
 
   return (
     <button
+      type="button"
       onClick={disabled ? undefined : onClick}
       className={`sidebar-nav-item${active ? ' active' : ''}${disabled ? ' is-disabled' : ''}`}
       data-tour={dataTour ?? `tab-${label.toLowerCase()}`}
@@ -558,6 +570,7 @@ function AlphaBadge() {
 function SidebarAction({ label, onClick, disabled, destructive, secondary, dataTour, title }) {
   return (
     <button
+      type="button"
       data-tour={dataTour}
       onClick={disabled ? undefined : onClick}
       disabled={disabled}

@@ -44,23 +44,32 @@ export function computeTradePlayerValueDetail({
   adjustedKtcPlayers,
   adjustedDynastyKtcPlayers,
   leagueType,
+  format = 'redraft',
+  isDynasty = false,
   seasonStats,
   weeklyStats,
+  priorSeasonStats = null,
+  priorWeeklyStats = null,
   scoringSettings,
   rankMap,
   mergedIDPMap,
   leagueUtilityValueMap,
   ktcMarketValueMap,
   dynastyMarketValueMap,
+  positionCeilings = null,
   currentContextMap,
 }) {
   const player = players?.[id];
   if (!player) return null;
 
+  const effectiveFormat = isDynasty ? 'dynasty' : format;
   const usesGeneratedValue = isGeneratedValuePosition(player.position);
   const ktc = usesGeneratedValue
     ? null
     : findKtcPlayerFromSleeper(id, players, adjustedKtcPlayers ?? []);
+  const dynastyKtc = !usesGeneratedValue && adjustedDynastyKtcPlayers?.length
+    ? findKtcPlayerFromSleeper(id, players, adjustedDynastyKtcPlayers)
+    : null;
   let rawVal = usesGeneratedValue ? null : getKtcValue(ktc, leagueType);
   // KTC's zero is also used as an unvalued placeholder. Treat it as missing
   // so a redraft player can use the existing dynasty fallback and so a
@@ -68,11 +77,12 @@ export function computeTradePlayerValueDetail({
   if (rawVal != null && Number(rawVal) <= 0) rawVal = null;
   let dynastyFallback = false;
 
-  if (!usesGeneratedValue && rawVal == null && adjustedDynastyKtcPlayers?.length) {
-    const dynastyKtc = findKtcPlayerFromSleeper(id, players, adjustedDynastyKtcPlayers);
+  if (!usesGeneratedValue && rawVal == null && dynastyKtc) {
     const dynastyVal = getKtcValue(dynastyKtc, leagueType);
     if (dynastyVal != null && Number(dynastyVal) > 0) {
-      rawVal = Math.round(dynastyVal * DYNASTY_FALLBACK_MULT);
+      rawVal = effectiveFormat === 'keeper'
+        ? Math.round(dynastyVal)
+        : Math.round(dynastyVal * DYNASTY_FALLBACK_MULT);
       dynastyFallback = true;
     }
   }
@@ -81,20 +91,39 @@ export function computeTradePlayerValueDetail({
   const pts = stats ? calcPointsFromTotals(stats, scoringSettings, player.position) : null;
   const gp = Number(stats?.gp ?? stats?.games_played ?? weeklyStats?.[id]?.length ?? 0);
   const avgPPG = pts != null && gp ? pts / gp : null;
+  const priorStats = priorSeasonStats?.[id];
+  const priorPts = priorStats ? calcPointsFromTotals(priorStats, scoringSettings, player.position) : null;
+  const priorGp = Number(priorStats?.gp ?? priorStats?.games_played ?? priorWeeklyStats?.[id]?.length ?? 0);
+  const priorAvgPPG = priorPts != null && priorGp > 0 ? priorPts / priorGp : null;
   const rankInfo = rankMap?.[id] ?? null;
   const localUtilityScore = leagueUtilityValueMap?.get(id) ?? mergedIDPMap?.get(id) ?? null;
-  const selectedKtcMarketMap = ktcMarketValueMap ?? normalizeKtcMarketValues(adjustedKtcPlayers, leagueType);
-  const selectedDynastyMarketMap = dynastyMarketValueMap ?? normalizeKtcMarketValues(adjustedDynastyKtcPlayers, leagueType);
+  const ktcOptions = positionCeilings ? { positionCeilings } : undefined;
+  const selectedKtcMarketMap = ktcMarketValueMap ?? normalizeKtcMarketValues(adjustedKtcPlayers, leagueType, ktcOptions);
+  const selectedDynastyMarketMap = dynastyMarketValueMap ?? normalizeKtcMarketValues(adjustedDynastyKtcPlayers, leagueType, ktcOptions);
   const directMarketScore = selectedKtcMarketMap?.get(ktc) ?? null;
-  const dynastyMarketScore = dynastyFallback
-    ? selectedDynastyMarketMap?.get(findKtcPlayerFromSleeper(id, players, adjustedDynastyKtcPlayers ?? []))
-    : null;
-  const marketScore = usesGeneratedValue
-    ? null
-    : (directMarketScore ?? (Number.isFinite(dynastyMarketScore)
-      ? Math.round(dynastyMarketScore * DYNASTY_FALLBACK_MULT)
-      : null));
-  const value = combineTradeValueSignals(localUtilityScore, marketScore);
+  const dynastyMarketScore = dynastyKtc ? (selectedDynastyMarketMap?.get(dynastyKtc) ?? null) : null;
+
+  let marketScore = null;
+  if (!usesGeneratedValue) {
+    if (effectiveFormat === 'keeper') {
+      if (Number.isFinite(directMarketScore) && Number.isFinite(dynastyMarketScore)) {
+        marketScore = Math.round((directMarketScore + dynastyMarketScore) / 2);
+      } else if (Number.isFinite(directMarketScore)) {
+        marketScore = directMarketScore;
+      } else if (Number.isFinite(dynastyMarketScore)) {
+        marketScore = dynastyMarketScore;
+      }
+    } else {
+      marketScore = directMarketScore ?? (dynastyFallback && Number.isFinite(dynastyMarketScore)
+        ? Math.round(dynastyMarketScore * DYNASTY_FALLBACK_MULT)
+        : null);
+    }
+  }
+
+  const value = combineTradeValueSignals(localUtilityScore, marketScore, {
+    format: effectiveFormat,
+    isDynasty: effectiveFormat === 'dynasty',
+  });
   if (value == null) return null;
   const isEstimated = !Number.isFinite(localUtilityScore) || !Number.isFinite(marketScore);
   if (usesGeneratedValue && Number.isFinite(localUtilityScore)) rawVal = localUtilityScore;
@@ -106,7 +135,9 @@ export function computeTradePlayerValueDetail({
     utilityScore: Number.isFinite(localUtilityScore) ? localUtilityScore : null,
     valueScale: TRADE_VALUE_SCALE_ID,
     pts,
+    gp,
     avgPPG,
+    priorAvgPPG,
     rankInfo,
     dynastyFallback,
     isEstimated,

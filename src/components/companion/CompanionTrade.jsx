@@ -20,16 +20,19 @@ import { mapFantasyAdpToSleeperPlayers } from '../../utils/fantasyAdp';
 import { getFantasyRankingsDataMode } from '../../utils/seasonAvailability';
 import { mapFantasyProjectionsToSleeperPlayers } from '../../utils/fantasyProjections.js';
 import { normalizeProviderTeam } from '../../utils/providerPlayerIdentity.js';
-import { buildTradeCurrentContextMap } from '../../utils/tradeValueScale.js';
+import { calcPoints } from '../../utils/scoringEngine';
+import { buildTradeCurrentContextMap, computeLeagueRosterSpotValue } from '../../utils/tradeValueScale.js';
 import {
   buildRosterPicks,
   isSeasonDraftComplete,
   valueSide,
+  computeRosterSpotAdjustment,
   evaluateTrade,
   suggestPackage,
   buildCandidatePool,
   computeRedraftPickValues,
   computeDynastyPickFallbackValues,
+  detectLeagueFormat,
   detectLeagueType,
 } from '../../utils/tradeEngine';
 import { buildPartnerTradeIntelligence, buildRosterOpportunityLayer, findLeagueWideUpgradeGroups } from '../../utils/opportunityEngine';
@@ -47,13 +50,6 @@ import TradeShareSheet from './trade/TradeShareSheet';
 import { buildTradeProposalSnapshot, buildTradeProposalSnapshotFromCurrentPerspective } from '../../utils/tradeProposal';
 import { getTradeDraftStorageKey, readTradeDraftState, writeTradeDraftState } from '../../utils/tradeDraftState';
 import { UPGRADE_TRADE_POSTURES, normalizeRosterId, scheduleDeferredTradeTask } from './trade/tradeUiHelpers';
-
-// Derive league format and type from Sleeper league settings
-function detectLeagueFormat(league) {
-  // Sleeper settings.type: 0 = redraft, 2 = dynasty/keeper
-  const isDynasty = league?.settings?.type === 2;
-  return isDynasty ? 'dynasty' : 'redraft';
-}
 
 const TRADE_OPPORTUNITY_LAYER_CACHE_LIMIT = 8;
 const TRADE_PICK_CALIBRATION_ROUNDS = 25;
@@ -216,8 +212,32 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   } = useSleeperLeague();
   const {
     players: sleeperPlayers, seasonStats, weeklyStats,
-    statsBySeason, loadPlayers, loadSeasonStats, loadStatsForSeason, statsLoading, espnIdOverrides,
+    statsBySeason, scheduleMap, loadPlayers, loadSeasonStats, loadStatsForSeason, statsLoading, espnIdOverrides,
   } = useSleeperStats();
+  const byeWeekByTeam = useMemo(() => {
+    const map = new Map();
+    if (!scheduleMap || typeof scheduleMap !== 'object') return map;
+    const teamWeeks = new Map();
+    for (let week = 1; week <= 18; week += 1) {
+      const games = scheduleMap[week] ?? scheduleMap[String(week)];
+      if (!games || typeof games !== 'object') continue;
+      for (const team of Object.keys(games)) {
+        const key = normalizeProviderTeam(team) ?? String(team).toUpperCase();
+        if (!teamWeeks.has(key)) teamWeeks.set(key, new Set());
+        teamWeeks.get(key).add(week);
+      }
+    }
+    for (const [team, weeks] of teamWeeks) {
+      if (weeks.size < 16) continue;
+      for (let week = 1; week <= 18; week += 1) {
+        if (!weeks.has(week)) {
+          map.set(team, week);
+          break;
+        }
+      }
+    }
+    return map;
+  }, [scheduleMap]);
   const { darkMode } = useTheme();
 
   const myRosterData = myRoster();
@@ -430,7 +450,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   }, [getLeagueDraftsForLeague, getTradedPicksForLeague, selectedLeagueId]);
 
   useEffect(() => {
-    if (format !== 'redraft' || !league) {
+    if (format === 'dynasty' || !league) {
       setDraftPickMarketValues(new Map());
       return undefined;
     }
@@ -452,7 +472,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
 
   useEffect(() => {
     if (
-      format !== 'redraft'
+      format === 'dynasty'
       || !tradeAdpEligible
       || !sleeperPlayers
       || Object.keys(sleeperPlayers).length === 0
@@ -601,7 +621,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   ]);
 
   useEffect(() => {
-    if (format !== 'redraft' || !league || !sleeperPlayers) {
+    if (format === 'dynasty' || !league || !sleeperPlayers) {
       setDraftPickCalibrationCandidates(null);
       return undefined;
     }
@@ -830,9 +850,6 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   ]);
   const {
     rankMap,
-    positionalAvgPPG,
-    positionalValuePerPPG,
-    leagueAvgMult,
     hasIDP,
     hasDST,
     mergedIDPMap,
@@ -852,6 +869,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         adjustedKtcPlayers,
         adjustedDynastyKtcPlayers,
         leagueType,
+        format,
         seasonStats: valuationSeasonStats,
         scoringSettings,
         rankMap,
@@ -873,6 +891,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     adjustedKtcPlayers,
     adjustedDynastyKtcPlayers,
     leagueType,
+    format,
     valuationSeasonStats,
     scoringSettings,
     rankMap,
@@ -898,7 +917,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
       const fallbackMap = computeDynastyPickFallbackValues(rookieValues, rosters.length);
       return Object.keys(fallbackMap).length ? fallbackMap : null;
     }
-    if (format !== 'redraft' || !rosters?.length || (!adjustedKtcPlayers?.length && !draftPickCalibrationPool?.length)) return null;
+    if (!rosters?.length || (!adjustedKtcPlayers?.length && !draftPickCalibrationPool?.length)) return null;
     return computeRedraftPickValues(adjustedKtcPlayers ?? [], rosters.length, leagueType, {
       calibrationPool: draftPickCalibrationPool,
     });
@@ -1222,7 +1241,11 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         adjustedKtcPlayers,
         adjustedDynastyKtcPlayers,
         leagueType,
+        format,
         seasonStats: valuationSeasonStats,
+        weeklyStats: valuationWeeklyStats,
+        priorSeasonStats,
+        priorWeeklyStats,
         scoringSettings,
         rankMap,
         mergedIDPMap,
@@ -1231,16 +1254,47 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         dynastyMarketValueMap,
         currentContextMap: tradeCurrentContextMap,
       });
+      const playerObj = sleeperPlayers?.[it.id] ?? null;
       const adjVal = fallbackTradeValueDetail?.value ?? playerTradeValueMap?.get(it.id) ?? it.val;
       const avgPPG = fallbackTradeValueDetail?.avgPPG != null
         ? Math.round(fallbackTradeValueDetail.avgPPG * 10) / 10
         : null;
+      const totalPts = fallbackTradeValueDetail?.pts != null
+        ? Math.round(fallbackTradeValueDetail.pts * 10) / 10
+        : null;
+      const priorAvgPPG = fallbackTradeValueDetail?.priorAvgPPG != null
+        ? Math.round(fallbackTradeValueDetail.priorAvgPPG * 10) / 10
+        : null;
+      const rawAge = Number(playerObj?.age ?? ktcEntry?.age);
+      const age = Number.isFinite(rawAge) && rawAge > 0 ? Math.round(rawAge) : null;
+      const teamKey = normalizeProviderTeam(playerObj?.team ?? it.team) ?? String(playerObj?.team ?? it.team ?? '').toUpperCase();
+      const rawBye = (teamKey ? byeWeekByTeam.get(teamKey) : null) ?? Number(playerObj?.bye_week ?? playerObj?.metadata?.bye_week);
+      const byeWeek = Number.isInteger(rawBye) && rawBye >= 1 && rawBye <= 18 ? rawBye : null;
       const rankInfo = fallbackTradeValueDetail?.rankInfo ?? null;
+      const rawWeeks = valuationWeeklyStats?.[it.id] ?? [];
+      const weeklyPoints = rawWeeks
+        .filter((row) => Number.isFinite(Number(row?.week)))
+        .sort((left, right) => Number(left.week) - Number(right.week))
+        .map((row) => ({
+          week: Number(row.week),
+          pts: Math.round(calcPoints(row, scoringSettings, playerObj?.position ?? it.position) * 10) / 10,
+        }));
 
       return {
         ...it,
         adjVal,
+        utilityScore: fallbackTradeValueDetail?.utilityScore ?? null,
+        marketScore: fallbackTradeValueDetail?.marketScore ?? null,
+        gp: fallbackTradeValueDetail?.gp ?? weeklyPoints.length,
         avgPPG,
+        totalPts,
+        priorAvgPPG,
+        priorSeasonShort: previousSeasonKey ? String(previousSeasonKey).slice(-2) : null,
+        age,
+        byeWeek,
+        format,
+        leagueSize: rosters?.length ?? null,
+        weeklyPoints,
         rankInfo,
         ktcEntry,
         dynastyFallback: fallbackTradeValueDetail?.dynastyFallback ?? it.dynastyFallback ?? false,
@@ -1252,21 +1306,55 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     return { ...side, items: enriched, total, partialTotal, unvaluedCount };
   }
 
+  const rosterSpotValue = useMemo(
+    () => computeLeagueRosterSpotValue({ leagueUtilityValueMap, rosters, league }),
+    [leagueUtilityValueMap, rosters, league],
+  );
+
   // Value calculations — show player cards immediately once sleeperPlayers is loaded,
   // even if KTC hasn't resolved yet (local utility values remain available).
-  const yourSide = useMemo(() => {
+  const yourSideRaw = useMemo(() => {
     if (!showTradeBuilder || !sleeperPlayers) return { total: 0, partialTotal: 0, unvaluedCount: 0, items: [] };
     const side = valueSide(yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers ?? [], leagueType, rosters, pickValueMap, season, adjustedDynastyKtcPlayers, mergedIDPMap, playerTradeValueDetailsMap, league, leagueDrafts);
     return enrichItems(side);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTradeBuilder, yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, rosters, pickValueMap, season, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, positionalAvgPPG, positionalValuePerPPG, leagueAvgMult, rankMap]);
+  }, [showTradeBuilder, yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, previousSeasonKey, byeWeekByTeam, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
 
-  const theirSide = useMemo(() => {
+  const theirSideRaw = useMemo(() => {
     if (!showTradeBuilder || !sleeperPlayers) return { total: 0, partialTotal: 0, unvaluedCount: 0, items: [] };
     const side = valueSide(theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers ?? [], leagueType, rosters, pickValueMap, season, adjustedDynastyKtcPlayers, mergedIDPMap, playerTradeValueDetailsMap, league, leagueDrafts);
     return enrichItems(side);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTradeBuilder, theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, rosters, pickValueMap, season, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, positionalAvgPPG, positionalValuePerPPG, leagueAvgMult, rankMap]);
+  }, [showTradeBuilder, theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, previousSeasonKey, byeWeekByTeam, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
+
+  const rosterSpotAdjustment = useMemo(
+    () => computeRosterSpotAdjustment(yourPlayers.length, theirPlayers.length, rosterSpotValue),
+    [yourPlayers.length, theirPlayers.length, rosterSpotValue],
+  );
+
+  const yourSide = useMemo(() => {
+    const bonus = rosterSpotAdjustment.yourBonus;
+    return {
+      ...yourSideRaw,
+      total: yourSideRaw.total != null ? yourSideRaw.total + bonus : null,
+      partialTotal: (yourSideRaw.partialTotal ?? 0) + bonus,
+      rosterSpotBonus: bonus,
+      rosterSpotCount: rosterSpotAdjustment.yourExtraSpots,
+      leagueSize: rosters?.length ?? null,
+    };
+  }, [yourSideRaw, rosterSpotAdjustment, rosters?.length]);
+
+  const theirSide = useMemo(() => {
+    const bonus = rosterSpotAdjustment.theirBonus;
+    return {
+      ...theirSideRaw,
+      total: theirSideRaw.total != null ? theirSideRaw.total + bonus : null,
+      partialTotal: (theirSideRaw.partialTotal ?? 0) + bonus,
+      rosterSpotBonus: bonus,
+      rosterSpotCount: rosterSpotAdjustment.theirExtraSpots,
+      leagueSize: rosters?.length ?? null,
+    };
+  }, [theirSideRaw, rosterSpotAdjustment, rosters?.length]);
 
   const verdict = useMemo(
     () => evaluateTrade(yourSide.total, theirSide.total),
@@ -1410,6 +1498,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
       playerTradeValueDetailsMap,
       league,
       drafts: leagueDrafts,
+      format,
     };
 
     return {
@@ -1707,8 +1796,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
           rosters={rosters}
           ownerNameByRosterId={ownerNameByRosterId}
           rankMap={rankMap}
-          positionalAvgPPG={positionalAvgPPG}
-          positionalValuePerPPG={positionalValuePerPPG}
+          format={format}
           playerTradeValueDetailsMap={playerTradeValueDetailsMap}
           onSelectPlayer={(playerId) => {
             setUpgradeTargetId(playerId);
@@ -1789,7 +1877,6 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
               leagueType={leagueType}
               isAdjusted={isAdjusted}
               onInfoClick={() => setShowValInfo(true)}
-              onDark
             />}
           />
 
@@ -1912,6 +1999,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
           ktcPlayers={adjustedKtcPlayers}
           dynastyKtcPlayers={adjustedDynastyKtcPlayers}
           leagueType={leagueType}
+          format={format}
           excludeIds={pickerOpen.allRosters
             ? [...yourPlayers, ...theirPlayers]
             : (pickerOpen.side === 'yours' ? yourPlayers : theirPlayers)}
@@ -1963,6 +2051,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
           adjustedKtcPlayers={adjustedKtcPlayers}
           adjustedDynastyKtcPlayers={adjustedDynastyKtcPlayers}
           leagueType={leagueType}
+          format={format}
           rosterPicks={rosterPicks}
           slots={slots}
           season={season}
@@ -2020,7 +2109,7 @@ function TradeValueAttribution({ format, leagueType, isAdjusted, onInfoClick, on
       >
         Values from{' '}
         <span className="font-medium" style={{ color: onDark ? 'rgba(255,255,255,0.68)' : 'var(--color-label-tertiary)' }}>GridShift player value · 0–100</span>
-        {' · '}{format === 'dynasty' ? 'Dynasty' : 'Redraft'}
+        {' · '}{format === 'dynasty' ? 'Dynasty' : format === 'keeper' ? 'Keeper' : 'Redraft'}
         {' · '}{leagueType === 'sf' ? 'Superflex' : '1QB'}
         {isAdjusted && (
           <span style={{ color: 'var(--color-accent)' }}>{' · '}Market context adjusted</span>
@@ -2065,8 +2154,8 @@ function TrendRow({ item, leagueType }) {
 }
 
 function TrendValue({ label, value, currentValue }) {
-  const color = value > 0 ? 'var(--color-accent-green, #22c55e)'
-    : value < 0 ? 'var(--color-destructive, #ef4444)'
+  const color = value > 0 ? 'var(--color-accent-green)'
+    : value < 0 ? 'var(--color-accent-red)'
     : 'var(--color-label-quaternary)';
   const previousValue = currentValue != null ? currentValue - value : null;
   const pctChange = previousValue > 0 ? (value / previousValue) * 100 : null;

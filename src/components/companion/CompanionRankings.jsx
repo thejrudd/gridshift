@@ -432,8 +432,8 @@ function measureMaxNameWidth(players) {
 }
 
 function getRankingsGridTemplate({ hideAvgColumn, isCompactPhone, nameColPx }) {
-  // On compact phones, names truncate freely; on larger screens, size to the longest name
-  if (isCompactPhone) return `32px 44px minmax(0,1fr) auto 80px 12px`;
+  // On compact phones, drop the trailing chevron and tighten tracks to reclaim ~50px+ for player names
+  if (isCompactPhone) return `26px 36px minmax(0,1fr) auto 64px`;
   const nameCol = nameColPx ? `minmax(0,${nameColPx}px)` : 'minmax(0,1fr)';
   if (hideAvgColumn) return `32px 44px ${nameCol} auto 80px 12px`;
   return `32px 44px ${nameCol} auto 64px 80px 12px`;
@@ -1336,7 +1336,7 @@ export default function CompanionRankings({
             borderBottom: '1px solid var(--color-separator)',
             color: 'var(--color-label-tertiary)',
             gridTemplateColumns: getRankingsGridTemplate({ hideAvgColumn: effectiveHideAvgColumn, isCompactPhone, nameColPx }),
-            columnGap: RANKINGS_ROW_GAP,
+            columnGap: isCompactPhone ? 6 : RANKINGS_ROW_GAP,
           }}
         >
           <span>#</span>
@@ -1373,7 +1373,7 @@ export default function CompanionRankings({
               }}
             />
           )}
-          <div />
+          {!isCompactPhone && <div />}
         </div>
       )}
 
@@ -1771,10 +1771,12 @@ function RankRow({ rank, player, activeSortOption, sortValueMode, projectedSort 
   const isAdpMode = rankingMode === 'adp';
   const trendLabel = player.trendState === 'hot' ? 'HOT' : player.trendState === 'cold' ? 'COLD' : null;
   const isActionSort = !isAdpMode && activeSortOption?.id !== 'season' && activeSortOption?.id !== 'projected';
-  const columnGridTemplate = hideAvgColumn ? 'auto 80px' : 'auto 64px 80px';
+  const columnGridTemplate = isCompactPhone
+    ? 'auto 64px'
+    : (hideAvgColumn ? 'auto 80px' : 'auto 64px 80px');
   const nameCol = nameColPx ? `minmax(0,${nameColPx}px)` : 'minmax(0,1fr)';
   const rowTemplate = isCompactPhone
-    ? '32px 44px minmax(0,1fr) minmax(0,1fr) 12px'
+    ? '26px 36px minmax(0,1fr) auto'
     : `32px 44px ${nameCol} minmax(0,1fr) 12px`;
   const metaSegments = [
     player.position,
@@ -1800,6 +1802,7 @@ function RankRow({ rank, player, activeSortOption, sortValueMode, projectedSort 
       player={player}
       darkMode={darkMode}
       onClick={onSelect}
+      compact={isCompactPhone}
       showAccentRail={false}
       showPosition={false}
       showTeamLogo={false}
@@ -1879,13 +1882,13 @@ function RankRow({ rank, player, activeSortOption, sortValueMode, projectedSort 
           align="center"
         />,
       ].filter(Boolean)}
-      trailing={(
+      trailing={isCompactPhone ? null : (
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--color-label-quaternary)', flexShrink: 0 }}>
           <polyline points="9 18 15 12 9 6"/>
         </svg>
       )}
       style={{
-        columnGap: RANKINGS_ROW_GAP,
+        columnGap: isCompactPhone ? 6 : RANKINGS_ROW_GAP,
         borderBottom: '1px solid var(--color-separator)',
         borderLeftWidth: 4,
         borderRadius: 0,

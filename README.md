@@ -39,14 +39,11 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 ## Roadmap
 
 - **Next — Opponent injuries** — In Fantasy Injuries, see who each rostered player faces this week and how the opposing unit's injuries change that matchup.
-- **v9.6 and later — Additive features** — The release order is still provisional. Planned user-facing work includes:
-  - **Extra matchup against the league median** — Automatically add each team's second regular-season win, loss, or tie to weekly results, standings, and playoff seeding when Sleeper's league records show the feature is enabled.
-  - **More Global Search answers** — Show the connected league's live matchup and a player's live stat line, and find Scout and draft prospects.
 - Bug fixes continue alongside every release.
 
 ## What's New
 
-- **v9.4.15 — NFL kickoff and broadcast changes now reach GridShift automatically, including the Week 12 Sunday Night Football flex.** See the [changelog](CHANGELOG.md) for details and history.
+- **v9.4.16 — Recalibrated Trade Valuation v4 with Keeper & custom-flex support, Matchup-style trade hover cards, League Median scoring, expanded Global Search, dynamic upgrade tours, and iPhone 12 mini responsive polish.** See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

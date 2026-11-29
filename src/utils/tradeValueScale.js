@@ -1,8 +1,12 @@
 import { calcPointsFromTotals } from './scoringEngine.js';
 import { getProviderIdentityKey, getProviderPlayerIdentity } from './providerPlayerIdentity.js';
 
-export const LEGACY_TRADE_VALUE_SCALE_IDS = Object.freeze(['league-utility-0-100-v1', 'fantasy-viability-0-100-v2']);
-export const TRADE_VALUE_SCALE_ID = 'fantasy-baseline-0-100-v3';
+export const LEGACY_TRADE_VALUE_SCALE_IDS = Object.freeze([
+  'league-utility-0-100-v1',
+  'fantasy-viability-0-100-v2',
+  'fantasy-baseline-0-100-v3',
+]);
+export const TRADE_VALUE_SCALE_ID = 'fantasy-baseline-0-100-v4';
 export const TRADE_VALUE_SCALE_MIN = 0;
 export const TRADE_VALUE_SCALE_MAX = 100;
 
@@ -39,6 +43,86 @@ const SLOT_GROUPS = {
   SUPER_FLEX: ['QB', 'RB', 'WR', 'TE'], SUPERFLEX: ['QB', 'RB', 'WR', 'TE'], OP: ['QB', 'RB', 'WR', 'TE'],
   IDP: ['DL', 'LB', 'DB'], IDP_FLEX: ['DL', 'LB', 'DB'], FLEX_IDP: ['DL', 'LB', 'DB'], DP: ['DL', 'LB', 'DB'],
 };
+
+const BENCH_SLOT_NAMES = new Set(['BN', 'BENCH']);
+const NON_STARTER_SLOT_NAMES = new Set(['BN', 'BENCH', 'IR', 'INJ', 'TAXI', 'RES', 'RESERVE']);
+const SLOT_FILLER_TOKENS = new Set(['FLEX', 'SLOT', 'CUSTOM', 'UTIL', 'UTILITY', 'ANY', 'STARTER', 'PLAYER', 'POS', 'POSITION']);
+const SPECIAL_FLEX_ALIASES = {
+  OFF: ['QB', 'RB', 'WR', 'TE'],
+  OFFENSE: ['QB', 'RB', 'WR', 'TE'],
+  OFF_FLEX: ['QB', 'RB', 'WR', 'TE'],
+  OFFENSE_FLEX: ['QB', 'RB', 'WR', 'TE'],
+  DEFENSE: ['DL', 'LB', 'DB'],
+  DEF_FLEX: ['DL', 'LB', 'DB'],
+  DEFENSE_FLEX: ['DL', 'LB', 'DB'],
+  IDP_ANY: ['DL', 'LB', 'DB'],
+};
+
+function dedupePositionGroups(rawList) {
+  const seen = new Set();
+  for (const raw of rawList) {
+    const group = normalizeTradePositionGroup(raw);
+    if (group) seen.add(group);
+  }
+  if (!seen.size) return null;
+  return POSITION_GROUPS.filter((group) => seen.has(group));
+}
+
+function isBenchSlot(rawSlot) {
+  if (rawSlot && typeof rawSlot === 'object' && !Array.isArray(rawSlot)) {
+    const type = String(rawSlot.type ?? rawSlot.slotType ?? rawSlot.kind ?? rawSlot.name ?? rawSlot.code ?? '').trim().toUpperCase();
+    return BENCH_SLOT_NAMES.has(type) || rawSlot.isBench === true;
+  }
+  return BENCH_SLOT_NAMES.has(String(rawSlot ?? '').trim().toUpperCase());
+}
+
+/**
+ * Resolve any roster slot into canonical eligible position groups.
+ * Supports:
+ * - Standard Sleeper/ESPN slot strings (`RB`, `FLEX`, `SUPER_FLEX`, `IDP_FLEX`)
+ * - Arbitrary custom flex strings (`RB/TE`, `QB_WR`, `DL-LB`, `RB_TE_FLEX`)
+ * - Structured GridShift Fantasy slot definitions (`{ eligible: ['RB', 'TE'] }`,
+ *   `{ positions: [...] }`, `{ groups: [...] }`, or a raw position array)
+ * Returns null for bench, IR, taxi, or unrecognized non-starter slots.
+ */
+export function resolveTradeSlotGroups(rawSlot) {
+  if (rawSlot == null) return null;
+  if (Array.isArray(rawSlot)) return dedupePositionGroups(rawSlot);
+  if (typeof rawSlot === 'object') {
+    if (rawSlot.isBench === true || rawSlot.isReserve === true || rawSlot.isTaxi === true) return null;
+    const explicitList = rawSlot.eligible ?? rawSlot.eligiblePositions ?? rawSlot.positions ?? rawSlot.groups;
+    if (Array.isArray(explicitList) && explicitList.length) {
+      return dedupePositionGroups(explicitList);
+    }
+    const fallbackName = rawSlot.code ?? rawSlot.slot ?? rawSlot.name ?? rawSlot.type;
+    return fallbackName != null ? resolveTradeSlotGroups(fallbackName) : null;
+  }
+
+  const slot = String(rawSlot).trim().toUpperCase();
+  if (!slot || NON_STARTER_SLOT_NAMES.has(slot)) return null;
+  if (SLOT_GROUPS[slot]) return SLOT_GROUPS[slot];
+  if (SPECIAL_FLEX_ALIASES[slot]) return SPECIAL_FLEX_ALIASES[slot];
+
+  // Dynamic parse for custom delimited flex strings like `RB/TE`, `QB_WR`, `DL-LB-FLEX`.
+  const tokens = slot.split(/[/_\-,|+:\s]+/).filter(Boolean);
+  if (!tokens.length) return null;
+  const groups = [];
+  for (const token of tokens) {
+    if (SLOT_FILLER_TOKENS.has(token)) continue;
+    if (SLOT_GROUPS[token]) {
+      groups.push(...SLOT_GROUPS[token]);
+      continue;
+    }
+    if (SPECIAL_FLEX_ALIASES[token]) {
+      groups.push(...SPECIAL_FLEX_ALIASES[token]);
+      continue;
+    }
+    const normalized = normalizeTradePositionGroup(token);
+    if (normalized) groups.push(normalized);
+    else return null;
+  }
+  return dedupePositionGroups(groups);
+}
 
 export function normalizeTradePositionGroup(position) {
   return GROUP_ALIASES[String(position ?? '').trim().toUpperCase()] ?? null;
@@ -139,8 +223,7 @@ function getStarterEquivalents(rosterPositions = []) {
   const counts = Object.fromEntries(POSITION_GROUPS.map((group) => [group, 0]));
   const slots = Array.isArray(rosterPositions) ? rosterPositions : [];
   for (const rawSlot of slots) {
-    const slot = String(rawSlot ?? '').trim().toUpperCase();
-    const groups = SLOT_GROUPS[slot];
+    const groups = resolveTradeSlotGroups(rawSlot);
     if (!groups?.length) continue;
     const share = 1 / groups.length;
     for (const group of groups) counts[group] += share;
@@ -250,7 +333,7 @@ function computePositionBaselines(pointsByGroup, rosterPositions, teams) {
   const started = Object.fromEntries(POSITION_GROUPS.map((group) => [group, 0]));
   const flexSlots = [];
   for (const rawSlot of Array.isArray(rosterPositions) ? rosterPositions : []) {
-    const groups = SLOT_GROUPS[String(rawSlot ?? '').trim().toUpperCase()];
+    const groups = resolveTradeSlotGroups(rawSlot);
     if (!groups?.length) continue;
     if (groups.length === 1) started[groups[0]] += teams;
     else flexSlots.push(groups);
@@ -320,12 +403,11 @@ function positionLimit(settings, group) {
  */
 function computeWaiverLines({ poolByGroup, baselines, rosters, league }) {
   const teams = rosters.length;
-  const slots = (Array.isArray(league?.roster_positions) ? league.roster_positions : [])
-    .map((slot) => String(slot ?? '').trim().toUpperCase());
-  const benchSlots = slots.filter((slot) => slot === 'BN').length;
+  const rawSlots = Array.isArray(league?.roster_positions) ? league.roster_positions : [];
+  const benchSlots = rawSlots.filter((slot) => isBenchSlot(slot)).length;
   // A league still drafting (or a mock) has empty rosters that would make every
   // player look freely available, so real rosters count once at least half full.
-  const capacity = teams * slots.filter((slot) => slot === 'BN' || SLOT_GROUPS[slot]).length;
+  const capacity = teams * rawSlots.filter((slot) => isBenchSlot(slot) || Boolean(resolveTradeSlotGroups(slot))).length;
   const leagueRostered = rosteredPlayerIds(rosters);
   const rostered = leagueRostered.size >= capacity * MIN_ROSTERED_SHARE ? leagueRostered : new Set();
   const benchedStartersPerTeam = [...baselines]
@@ -357,36 +439,86 @@ function computeWaiverLines({ poolByGroup, baselines, rosters, league }) {
 }
 
 // Points between the waiver line and the starter line only help when a player
-// fills in or covers a starter, so they count at half weight. Points above the
-// starter line count in full. Points below the waiver line are negative: a
-// free agent would do as well.
-const BENCH_WEIGHT = 0.5;
+// fills in or covers a starter. Single-starter positions (1QB, TE, K, DEF,
+// 1-slot IDP) receive a smaller bench-replacement credit (~0.18) so bench
+// hoarding does not inflate VOW, ramping up to ~0.45 for multi-starter/flex
+// positions (RB, WR, Superflex QB). Points above the starter line count in
+// full; points below the waiver line are negative.
+const MIN_BENCH_WEIGHT = 0.18;
+const MAX_BENCH_WEIGHT = 0.45;
 
-function valueOverWaivers(points, starterLine, waiverLine) {
+function benchWeightForDemand(startersPerTeam) {
+  if (!Number.isFinite(startersPerTeam) || startersPerTeam <= 1) return MIN_BENCH_WEIGHT;
+  const t = Math.min(1, startersPerTeam - 1);
+  return MIN_BENCH_WEIGHT + (MAX_BENCH_WEIGHT - MIN_BENCH_WEIGHT) * t;
+}
+
+function valueOverWaivers(points, starterLine, waiverLine, benchWeight = MAX_BENCH_WEIGHT) {
   if (waiverLine >= starterLine) return points - waiverLine;
-  if (points >= starterLine) return points - starterLine + BENCH_WEIGHT * (starterLine - waiverLine);
-  if (points >= waiverLine) return BENCH_WEIGHT * (points - waiverLine);
+  if (points >= starterLine) return points - starterLine + benchWeight * (starterLine - waiverLine);
+  if (points >= waiverLine) return benchWeight * (points - waiverLine);
   return points - waiverLine;
 }
 
-// One curve for every position, fixed at three points: the waiver line
-// scores 15, the league's median starter scores 50, and the 95th-percentile
-// starter scores 90. Positions with plenty of viable free agents sit lower,
-// and nobody hits a hard zero cutoff.
-const WAIVER_SCORE = 15;
-const TOP_STARTER_SCORE = 90;
-const TOP_STARTER_QUANTILE = 0.95;
+// One convex-above-replacement curve for every position: the waiver line
+// scores 12, the top-tier starter pool (96th percentile VOW) anchors 100, and
+// the balanced convex exponent (1.15) lifts weekly starters into a clear
+// 48–82 tradable range above waivers while preserving elite separation.
+// Uneven multi-player trades pair this with a league-relative Open Roster Spot
+// adjustment rather than over-compressing individual starter scores.
+const WAIVER_SCORE = 12;
+const TOP_STARTER_QUANTILE = 0.96;
+const PRODUCTION_CURVE_EXPONENT = 1.15;
 const MIN_CURVE_SPREAD = 0.25;
 
+/**
+ * Compute the league-relative value of one open roster spot on uneven trades
+ * (2-for-1, 3-for-1, etc.). Shallow leagues (8–10 teams) have stronger waiver
+ * wires (~15–18), while deep leagues (16+ teams) have thinner waivers (~8–11).
+ * Uses actual unrostered players' local values when rosters are populated,
+ * falling back to a smooth league-size baseline otherwise.
+ */
+export function computeLeagueRosterSpotValue({ leagueUtilityValueMap = null, rosters = [], league = null } = {}) {
+  const teams = Array.isArray(rosters) && rosters.length > 0
+    ? rosters.length
+    : Number(league?.total_rosters) || 12;
+  const sizeBaseline = Math.max(7, Math.min(18, Math.round(24 - teams * 0.9)));
+
+  if (!(leagueUtilityValueMap instanceof Map) || !leagueUtilityValueMap.size || !Array.isArray(rosters) || !rosters.length) {
+    return sizeBaseline;
+  }
+
+  const rostered = rosteredPlayerIds(rosters);
+  if (!rostered.size) return sizeBaseline;
+
+  const freeAgentScores = [];
+  for (const [id, score] of leagueUtilityValueMap) {
+    if (rostered.has(String(id)) || !Number.isFinite(score) || score <= 0) continue;
+    freeAgentScores.push(score);
+  }
+  if (freeAgentScores.length < 3) return sizeBaseline;
+
+  freeAgentScores.sort((a, b) => b - a);
+  const topSample = freeAgentScores.slice(0, 6);
+  const sampleMedian = quantile(topSample, 0.5);
+  if (!Number.isFinite(sampleMedian)) return sizeBaseline;
+
+  // Blend observed waiver wire quality with league-size depth baseline and keep
+  // bounded within [6, 18] so outliers never distort uneven trades.
+  const blended = Math.round(sampleMedian * 0.65 + sizeBaseline * 0.35);
+  return Math.max(6, Math.min(18, blended));
+}
+
 function buildProductionCurve(starterValues) {
-  const median = Math.max(0, quantile(starterValues, 0.5) ?? 0);
-  const top = Math.max(median, quantile(starterValues, TOP_STARTER_QUANTILE) ?? median);
-  const lowSpread = Math.max(MIN_CURVE_SPREAD, median / Math.log(100 / WAIVER_SCORE - 1));
-  const highSpread = Math.max(MIN_CURVE_SPREAD, (top - median) / Math.log(TOP_STARTER_SCORE / (100 - TOP_STARTER_SCORE)));
-  // A logistic centered on the median starter scores exactly 50 there.
+  const topVow = Math.max(MIN_CURVE_SPREAD, quantile(starterValues, TOP_STARTER_QUANTILE) ?? MIN_CURVE_SPREAD);
+  const medianVow = quantile(starterValues, 0.5);
+  const decayScale = Math.max(MIN_CURVE_SPREAD, Number.isFinite(medianVow) && medianVow > 0 ? medianVow : topVow * 0.35);
   return (value) => {
-    const spread = value < median ? lowSpread : highSpread;
-    return 100 / (1 + Math.exp((median - value) / spread));
+    if (value >= 0) {
+      const ratio = Math.min(1, value / topVow);
+      return WAIVER_SCORE + (100 - WAIVER_SCORE) * Math.pow(ratio, PRODUCTION_CURVE_EXPONENT);
+    }
+    return WAIVER_SCORE * Math.exp(value / decayScale);
   };
 }
 
@@ -404,7 +536,9 @@ export function getTradeAvailabilityFactor(player, context = null, format = 'red
     AVAILABILITY_FACTORS[designation] ?? 1,
     RESERVE_STATUS_PATTERN.test(rosterStatus) ? AVAILABILITY_FACTORS.IR : 1,
   );
-  return format === 'dynasty' ? 1 - (1 - factor) / 2 : factor;
+  if (format === 'dynasty') return 1 - (1 - factor) * 0.5;
+  if (format === 'keeper') return 1 - (1 - factor) * 0.75;
+  return factor;
 }
 
 function confidenceAdjusted(score, confidence) {
@@ -431,7 +565,76 @@ const PROJECTION_GAMES = 2;
 // stepped up to one game with Spearman-Brown, geometric mean of both seasons.
 const STABILITY_GAMES = { QB: 5, RB: 1.5, WR: 2, TE: 1.5, LB: 4, DL: 5, DB: 20, K: 30, DEF: 30 };
 const PRODUCTION_WEIGHT = 60;
-const FULL_PHASE_GROUPS = new Set(['K', 'DEF']);
+const FULL_PHASE_GROUPS = new Set(['QB', 'K', 'DEF']);
+const IDP_GROUPS = new Set(['DL', 'LB', 'DB']);
+const IDP_ROLE_ANCHOR = 0.9;
+const IDP_ROLE_MAX_MULT = 1.05;
+const IDP_ROLE_MIN_MULT = 0.82;
+const IDP_ROLE_FLOOR_SHARE = 0.35;
+
+/**
+ * Canonical position-specific NFL career windows used by both CompareTradePanel
+ * career-phase labels and Keeper/Dynasty IDP age adjustments.
+ * DL holds prime longer (~31) than LB (~29), DB (~29), or RB (~26).
+ */
+export const POSITION_AGE_WINDOWS = Object.freeze({
+  QB: Object.freeze({ emerging: 25, primeEnd: 35, latePrimeEnd: 39 }),
+  RB: Object.freeze({ emerging: 22, primeEnd: 26, latePrimeEnd: 29 }),
+  WR: Object.freeze({ emerging: 23, primeEnd: 29, latePrimeEnd: 32 }),
+  TE: Object.freeze({ emerging: 24, primeEnd: 30, latePrimeEnd: 33 }),
+  DL: Object.freeze({ emerging: 24, primeEnd: 31, latePrimeEnd: 34 }),
+  LB: Object.freeze({ emerging: 23, primeEnd: 29, latePrimeEnd: 32 }),
+  DB: Object.freeze({ emerging: 23, primeEnd: 29, latePrimeEnd: 32 }),
+  K:  Object.freeze({ emerging: 25, primeEnd: 36, latePrimeEnd: 40 }),
+});
+const DEFAULT_AGE_WINDOW = Object.freeze({ emerging: 23, primeEnd: 29, latePrimeEnd: 32 });
+
+export function getPositionAgeWindow(position) {
+  const group = normalizeTradePositionGroup(position);
+  return (group && POSITION_AGE_WINDOWS[group]) || DEFAULT_AGE_WINDOW;
+}
+
+/**
+ * Position-specific age multiplier for IDP (DL/LB/DB) in Keeper and Dynasty
+ * leagues, where KTC provides no market age signal. Redraft is always 1.0.
+ * Players inside their position's prime window (e.g., DL ages 24–31) receive
+ * 1.0 (zero penalty). Young breakouts get a mild lift; gradual decline starts
+ * only past each position's real primeEnd.
+ */
+export function getIdpAgeFactor(position, age, format = 'redraft') {
+  if (format !== 'keeper' && format !== 'dynasty') return 1;
+  const group = normalizeTradePositionGroup(position);
+  if (!group || !IDP_GROUPS.has(group)) return 1;
+  const numericAge = Number(age);
+  if (!Number.isFinite(numericAge) || numericAge <= 0) return 1;
+
+  const { emerging, primeEnd } = getPositionAgeWindow(group);
+  const formatScale = format === 'dynasty' ? 1 : 0.55;
+
+  if (numericAge < emerging) {
+    const yearsUnder = Math.min(3, emerging - numericAge);
+    return 1 + yearsUnder * 0.03 * formatScale;
+  }
+  if (numericAge <= primeEnd) return 1;
+
+  const yearsPast = numericAge - primeEnd;
+  const drop = Math.min(0.25, yearsPast * 0.05) * formatScale;
+  return 1 - drop;
+}
+
+function computeIdpRoleMultiplier(share, shareNorm, roleConfidence) {
+  if (!Number.isFinite(share) || !(shareNorm > 0)) return 1;
+  const relShare = share / shareNorm;
+  let rawFactor;
+  if (relShare >= IDP_ROLE_ANCHOR) {
+    const t = Math.min(1, (relShare - IDP_ROLE_ANCHOR) / (1 - IDP_ROLE_ANCHOR));
+    rawFactor = 1 + (IDP_ROLE_MAX_MULT - 1) * t;
+  } else {
+    const t = Math.min(1, (IDP_ROLE_ANCHOR - relShare) / (IDP_ROLE_ANCHOR - IDP_ROLE_FLOOR_SHARE));
+    rawFactor = 1 - (1 - IDP_ROLE_MIN_MULT) * t;
+  }
+  return 1 + (rawFactor - 1) * Math.max(0, Math.min(1, roleConfidence));
+}
 
 // Last season is each player's starting point once it has a quarter-season
 // sample. Both numbers below were fitted per position on 2023->2024 and
@@ -495,10 +698,18 @@ export function computeFantasyViabilityTradeValues({
     const hasProjection = Number.isFinite(projection) && projection > 0;
     const currentEvidence = currentGames + (hasProjection ? PROJECTION_GAMES : 0);
     const currentPpg = weightedMean([[currentPoints, currentGames], [projection, hasProjection ? PROJECTION_GAMES : 0]]);
-    // Dynasty's multi-year view weighs last season at least as much as this one.
+    // Prior season acts as an early-season anchor (Weeks 0–4) while current
+    // samples are small, then fades out by 6 games played so a new team/role
+    // is never held back by last year's stats in mid/late season.
+    const PRIOR_FADE_GAMES = 6;
     const hasPrior = Number.isFinite(priorPoints) && priorGames >= MIN_PRIOR_GAMES;
-    const redraftPriorWeight = hasPrior ? Math.min(PRIOR_WORTH_GAMES[group], priorGames) : 0;
-    const priorWeight = hasPrior && format === 'dynasty' ? Math.max(redraftPriorWeight, currentEvidence) : redraftPriorWeight;
+    const basePriorWeight = hasPrior ? Math.min(PRIOR_WORTH_GAMES[group], priorGames) : 0;
+    const earlyFade = Math.max(0, 1 - currentGames / PRIOR_FADE_GAMES);
+    const priorWeight = !hasPrior
+      ? 0
+      : format === 'dynasty'
+        ? basePriorWeight * Math.max(0.2, earlyFade)
+        : basePriorWeight * earlyFade;
 
     const currentSnaps = snapShare(player.position, currentWeeks, currentStats);
     const priorSnaps = snapShare(player.position, priorWeeks, priorStats);
@@ -523,6 +734,7 @@ export function computeFantasyViabilityTradeValues({
       currentVolume,
       priorVolume,
       availability: getTradeAvailabilityFactor(player, currentContextMap?.get(String(id)), format),
+      ageFactor: getIdpAgeFactor(group, player?.age, format),
       canPlayNow: getTradeAvailabilityFactor(player, currentContextMap?.get(String(id))) >= WAIVER_MIN_AVAILABILITY,
     });
   }
@@ -536,11 +748,13 @@ export function computeFantasyViabilityTradeValues({
       [evidence.priorPoints, evidence.priorCounts ? evidence.priorWeight : 0],
       [evidence.currentPpg, evidence.currentEvidence],
     ]);
-    const priorRole = priorCounts ? 1 : 0;
+    const priorRole = evidence.priorCounts ? 1 : 0;
     evidence.share = weightedMean([[evidence.currentSnaps?.share, 1], [evidence.priorSnaps?.share, priorRole]]);
     evidence.volume = weightedMean([[evidence.currentVolume, 1], [evidence.priorVolume, priorRole]]);
     const roleGames = Math.max(evidence.currentSnaps?.games ?? 0, priorRole ? evidence.priorSnaps?.games ?? 0 : 0, evidence.sampleGames);
     evidence.roleConfidence = Math.min(1, roleGames / RECENT_ROLE_WEEKS);
+    const snapGames = Math.max(evidence.currentSnaps?.games ?? 0, priorRole ? evidence.priorSnaps?.games ?? 0 : 0);
+    evidence.snapRoleConfidence = Math.min(1, snapGames / RECENT_ROLE_WEEKS);
   }
 
   // One-game samples can rank a fill-in ahead of real starters, so the lines
@@ -587,7 +801,11 @@ export function computeFantasyViabilityTradeValues({
   const trustedValue = (evidence) => {
     const baseline = baselines.get(evidence.group);
     if (!baseline || !Number.isFinite(evidence.ppg)) return null;
-    return valueOverWaivers(evidence.ppg, baseline.points, waiverLines.get(evidence.group));
+    const startersPerTeam = baseline.starterCount > 0
+      ? baseline.starterCount / rosters.length
+      : starterCounts[evidence.group];
+    const benchWeight = benchWeightForDemand(startersPerTeam);
+    return valueOverWaivers(evidence.ppg, baseline.points, waiverLines.get(evidence.group), benchWeight);
   };
   const starterValues = [];
   for (const evidence of evidenceById.values()) {
@@ -608,18 +826,29 @@ export function computeFantasyViabilityTradeValues({
     const rawRole = Number.isFinite(evidence.share) && shareNorm > 0
       ? 100 * Math.min(1, evidence.share / shareNorm)
       : evidence.volume > 0 && volumeNorm > 0 ? 100 * Math.min(1, evidence.volume / volumeNorm) : null;
-    // Every rostered kicker and D/ST plays its whole phase, so role adds no
-    // playing-time signal there; it only stands in when production is missing.
-    const roleCounts = !FULL_PHASE_GROUPS.has(evidence.group) || !Number.isFinite(productionScore);
+    const isFullPhase = FULL_PHASE_GROUPS.has(evidence.group);
+    const isIdp = IDP_GROUPS.has(evidence.group);
+    const hasProduction = Number.isFinite(productionScore);
+    // Full-phase positions (QB, K, DEF) and IDP skip the flat additive role
+    // floor when production is present; role still stands in when production
+    // is missing. Offensive skill positions (RB, WR, TE) keep ROLE_WEIGHT.
+    const roleCounts = (!isFullPhase && !isIdp) || !hasProduction;
     const roleScore = Number.isFinite(rawRole) && roleCounts ? confidenceAdjusted(rawRole, evidence.roleConfidence) : null;
     // Missing evidence is redistributed across the available local signals;
-    // KTC supplies the separate 25% when present.
-    const score = weightedMean([
+    // KTC supplies the separate market share (25% redraft / 50% dynasty) when present.
+    const baseScore = weightedMean([
       [productionScore, PRODUCTION_WEIGHT],
       [roleScore, ROLE_WEIGHT],
     ]);
+    // For IDP with production, snap share scales the production score rather
+    // than adding a flat floor so low-VOW defenders get no free inflation while
+    // rotational defenders are discounted relative to every-down starters.
+    const idpRoleMultiplier = isIdp && hasProduction
+      ? computeIdpRoleMultiplier(evidence.share, shareNorm, evidence.snapRoleConfidence)
+      : 1;
+    const score = Number.isFinite(baseScore) ? baseScore * idpRoleMultiplier : null;
     if (Number.isFinite(score)) {
-      result.set(id, Math.max(1, Math.min(100, Math.round(score * evidence.availability))));
+      result.set(id, Math.max(1, Math.min(100, Math.round(score * evidence.availability * (evidence.ageFactor ?? 1)))));
     }
   }
 
@@ -630,31 +859,78 @@ export function computeFantasyViabilityTradeValues({
 // consumers migrate from the old replacement-based name.
 export const computeLeagueUtilityTradeValues = computeFantasyViabilityTradeValues;
 
-/** Convert a KTC value to its ordinal market percentile, bounded to 0–100. */
-export function normalizeKtcMarketValues(ktcPlayers, leagueType = '1qb') {
+const KTC_CURVE_EXPONENT = 1.1;
+
+function scaleKtcValueToCurve(value, maxValue, ceiling = 100) {
+  if (!Number.isFinite(value) || value <= 0 || !Number.isFinite(maxValue) || maxValue <= 0) return null;
+  const boundedCeiling = Number.isFinite(ceiling) && ceiling > 0 ? Math.min(100, ceiling) : 100;
+  return Math.max(1, Math.min(100, Math.round(boundedCeiling * Math.pow(value / maxValue, KTC_CURVE_EXPONENT))));
+}
+
+function readPositionCeiling(positionCeilings, group) {
+  if (!positionCeilings || !group) return null;
+  const raw = positionCeilings instanceof Map ? positionCeilings.get(group) : positionCeilings[group];
+  const numeric = Number(raw);
+  return Number.isFinite(numeric) && numeric > 0 ? Math.min(100, numeric) : null;
+}
+
+/**
+ * Derive each position group's top local league-scored value (1–100) from the
+ * league's own PPG, seasonal totals, and roster/flex baselines. Used to
+ * re-anchor KTC within each position so custom scoring and league size set
+ * cross-position ceilings while KTC ranks talent/age within each position.
+ */
+export function computePositionLocalCeilings(leagueUtilityValueMap, players) {
+  const ceilings = new Map();
+  if (!(leagueUtilityValueMap instanceof Map) || !players) return ceilings;
+  for (const [id, score] of leagueUtilityValueMap) {
+    if (!Number.isFinite(score) || score <= 0) continue;
+    const group = normalizeTradePositionGroup(players?.[id]?.position);
+    if (!group) continue;
+    const prev = ceilings.get(group) ?? 0;
+    if (score > prev) ceilings.set(group, score);
+  }
+  return ceilings;
+}
+
+/**
+ * Convert KTC values to a convex, value-proportional 1–100 market score.
+ * When `options.positionCeilings` is provided, each player's KTC standing is
+ * measured within their own position and projected onto that position's
+ * league-scored ceiling — eliminating KTC's standard-12-team-PPR cross-position
+ * bias without hardcoding any custom scoring rules.
+ */
+export function normalizeKtcMarketValues(ktcPlayers, leagueType = '1qb', options = {}) {
   const values = (ktcPlayers ?? []).map((player) => {
     const group = normalizeTradePositionGroup(player?.position);
     const entry = leagueType === 'sf' ? player?.superflexValues : player?.oneQBValues;
     return { player, group, value: entry?.value == null || entry.value === '' ? NaN : Number(entry.value) };
   // KTC uses zero for unvalued/placeholder entries as well as the floor of
   // its list. A zero cannot establish that an asset has no trade utility, so
-  // exclude it from both the percentile population and player lookup.
+  // exclude it from both the market anchor and player lookup.
   }).filter((entry) => entry.group && Number.isFinite(entry.value) && entry.value > 0);
 
   const scores = new Map();
   if (values.length < 2) return scores;
-  for (const entries of [values]) {
-    entries.sort((left, right) => right.value - left.value);
-    let index = 0;
-    while (index < entries.length) {
-      let end = index + 1;
-      while (end < entries.length && entries[end].value === entries[index].value) end += 1;
-      const averageIndex = (index + end - 1) / 2;
-      const score = entries.length === 1
-        ? 100
-        : Math.round(1 + 99 * (1 - averageIndex / (entries.length - 1)));
-      for (let cursor = index; cursor < end; cursor += 1) scores.set(entries[cursor].player, score);
-      index = end;
+  const maxValue = values.reduce((max, entry) => Math.max(max, entry.value), 0);
+  if (!(maxValue > 0)) return scores;
+
+  const positionCeilings = options?.positionCeilings ?? null;
+  const maxByGroup = new Map();
+  if (positionCeilings) {
+    for (const entry of values) {
+      const prev = maxByGroup.get(entry.group) ?? 0;
+      if (entry.value > prev) maxByGroup.set(entry.group, entry.value);
+    }
+  }
+
+  for (const entry of values) {
+    const posCeiling = readPositionCeiling(positionCeilings, entry.group);
+    const posMax = maxByGroup.get(entry.group);
+    if (posCeiling != null && posMax > 0) {
+      scores.set(entry.player, scaleKtcValueToCurve(entry.value, posMax, posCeiling));
+    } else {
+      scores.set(entry.player, scaleKtcValueToCurve(entry.value, maxValue));
     }
   }
   return scores;
@@ -669,15 +945,23 @@ export function normalizeKtcMarketValue(value, ktcPlayers, leagueType = '1qb') {
     return source?.value == null || source.value === '' ? NaN : Number(source.value);
   }).filter((candidate) => Number.isFinite(candidate) && candidate > 0);
   if (peers.length < 2) return null;
-  const less = peers.filter((candidate) => candidate < numeric).length;
-  const equal = peers.filter((candidate) => candidate === numeric).length;
-  // A value outside the peer list (a pick below every player) has no tie to
-  // average, so it ranks by the players beneath it and stays within 1–100.
-  const rankFromBottom = less + Math.max(0, equal - 1) / 2;
-  return Math.max(1, Math.min(100, Math.round(1 + 99 * rankFromBottom / (peers.length - 1))));
+  const maxValue = peers.reduce((max, candidate) => Math.max(max, candidate), 0);
+  return scaleKtcValueToCurve(numeric, maxValue);
 }
 
-export function combineTradeValueSignals(utilityScore, marketScore) {
+function resolveBlendFormat(options) {
+  if (typeof options === 'string') {
+    const normalized = options.trim().toLowerCase();
+    if (normalized === 'dynasty' || normalized === 'keeper' || normalized === 'redraft') return normalized;
+    return 'redraft';
+  }
+  if (typeof options === 'boolean') return options ? 'dynasty' : 'redraft';
+  if (options?.format === 'dynasty' || options?.isDynasty) return 'dynasty';
+  if (options?.format === 'keeper' || options?.isKeeper) return 'keeper';
+  return 'redraft';
+}
+
+export function combineTradeValueSignals(utilityScore, marketScore, options = {}) {
   const localScore = Number.isFinite(utilityScore)
     ? Math.max(TRADE_VALUE_SCALE_MIN, Math.min(TRADE_VALUE_SCALE_MAX, utilityScore))
     : null;
@@ -687,5 +971,8 @@ export function combineTradeValueSignals(utilityScore, marketScore) {
   if (localScore == null && normalizedMarketScore == null) return null;
   if (localScore == null) return Math.round(normalizedMarketScore);
   if (normalizedMarketScore == null) return Math.round(localScore);
-  return Math.round(localScore * 0.75 + normalizedMarketScore * 0.25);
+  const blendFormat = resolveBlendFormat(options);
+  const localWeight = blendFormat === 'dynasty' ? 0.5 : blendFormat === 'keeper' ? 0.65 : 0.75;
+  const marketWeight = 1 - localWeight;
+  return Math.round(localScore * localWeight + normalizedMarketScore * marketWeight);
 }

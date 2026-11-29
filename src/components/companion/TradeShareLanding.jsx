@@ -1,4 +1,5 @@
 import TradeShareCard from './trade/TradeShareCard';
+import Spinner from '../ui/Spinner';
 import { hasTradeProposalAssets } from '../../utils/tradeProposal';
 import './trade/tradeInbox.css';
 
@@ -11,7 +12,12 @@ export default function TradeShareLanding({ shareToken, sharedData, loading = fa
       <div className="trade-inbox__intro">
         <div><p>SHARED TRADE</p><h1>Trade proposal</h1><span>The details are visible from the link. Actions stay limited to the two connected Sleeper participants.</span></div>
       </div>
-      {loading && <div className="trade-inbox__empty">Loading trade proposal…</div>}
+      {loading && (
+        <div className="trade-inbox__empty flex items-center justify-center gap-2.5" role="status" aria-live="polite">
+          <Spinner size="sm" />
+          <span>Loading trade proposal…</span>
+        </div>
+      )}
       {error && <div className="trade-inbox__error" role="alert">{error}</div>}
       {hasTradeProposalAssets(snapshot)
         ? <TradeShareCard

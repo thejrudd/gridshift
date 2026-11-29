@@ -10,6 +10,16 @@ import TradeShareCard from './TradeShareCard';
 function ScreenshotView({ snapshot, shareUrl, qrImage, expiresAt, senderTimeZone, expiryPreset, status, sleeperOutcome, viewerUserId, onOpenPlayer, onClose }) {
   useBodyScrollLock();
   useSheetHistory(true, onClose);
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
   return (
     <div className="trade-share-screenshot" role="dialog" aria-modal="true" aria-label="Trade proposal screenshot view">
       <div className="trade-share-screenshot__stage">

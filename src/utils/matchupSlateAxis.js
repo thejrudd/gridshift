@@ -14,6 +14,15 @@ export const KICKOFF_CLUSTER_MS = 45 * 60 * 1000;
 export const MIN_WINDOW_WEIGHT = 1.5;
 const LABEL_TIME_ZONE = 'America/New_York';
 
+export function getBrowserTimeZone() {
+  try {
+    const resolved = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return resolved || LABEL_TIME_ZONE;
+  } catch {
+    return LABEL_TIME_ZONE;
+  }
+}
+
 function clamp01(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return 0;

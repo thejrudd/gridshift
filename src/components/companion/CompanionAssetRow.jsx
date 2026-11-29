@@ -112,7 +112,7 @@ export default function CompanionAssetRow({
         '--trade-selection-subtle': rowSubtle,
         '--trade-selection-value-fg': rowValueForeground,
         '--trade-selection-value-muted': rowValueMuted,
-        boxShadow: selected ? `${rowShadow === 'none' ? '' : `${rowShadow}, `}inset 3px 0 0 var(--color-signature)` : rowShadow,
+        boxShadow: rowShadow,
         opacity: disabled ? 0.45 : 1,
         cursor: disabled ? 'default' : isInteractive || draggable ? 'pointer' : undefined,
         transition: 'background 150ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 200ms cubic-bezier(0.32, 0.72, 0, 1), opacity 150ms',

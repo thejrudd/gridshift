@@ -93,18 +93,34 @@ export default function useTradeProposals({ enabled = true } = {}) {
     return () => { cancelled = true; };
   }, [enabled, establishSession, platform, sessionToken, storageKey]);
 
-  const refresh = useCallback(async () => {
+  const lastInboxSignatureRef = useRef('');
+  const lastRefreshAtRef = useRef(0);
+  const inFlightRef = useRef(false);
+
+  const refresh = useCallback(async ({ silent = false } = {}) => {
     if (!enabled) return null;
+    if (silent && inFlightRef.current) return null;
     const token = await ensureSession();
     if (!token) return null;
     const version = requestVersionRef.current + 1;
     requestVersionRef.current = version;
-    setLoading(true);
+    inFlightRef.current = true;
+    lastRefreshAtRef.current = Date.now();
+    if (!silent) setLoading(true);
     try {
       const response = await getTradeInbox({ token });
       if (requestVersionRef.current === version) {
-        setInbox({ proposals: response?.proposals ?? [], events: response?.events ?? [], unreadCount: Number(response?.unreadCount ?? 0) });
-        setError(null);
+        const nextInbox = {
+          proposals: response?.proposals ?? [],
+          events: response?.events ?? [],
+          unreadCount: Number(response?.unreadCount ?? 0),
+        };
+        const signature = JSON.stringify(nextInbox);
+        if (signature !== lastInboxSignatureRef.current) {
+          lastInboxSignatureRef.current = signature;
+          setInbox(nextInbox);
+        }
+        setError((prev) => (prev === null ? prev : null));
       }
       return response;
     } catch (requestError) {
@@ -115,7 +131,10 @@ export default function useTradeProposals({ enabled = true } = {}) {
       if (requestVersionRef.current === version) setError(requestError);
       return null;
     } finally {
-      if (requestVersionRef.current === version) setLoading(false);
+      if (requestVersionRef.current === version) {
+        inFlightRef.current = false;
+        if (!silent) setLoading(false);
+      }
     }
   }, [enabled, ensureSession, storageKey]);
 
@@ -136,15 +155,23 @@ export default function useTradeProposals({ enabled = true } = {}) {
   useEffect(() => {
     if (!enabled || platform !== 'sleeper' || !sessionToken) return undefined;
     let cancelled = false;
-    const run = () => { if (!cancelled) void refresh(); };
-    run();
-    const interval = window.setInterval(run, POLL_INTERVAL_MS);
-    const onFocus = () => run();
-    window.addEventListener('focus', onFocus);
+    const RESUME_COOLDOWN_MS = 5_000;
+    const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    const run = (silent, { respectCooldown = false } = {}) => {
+      if (cancelled || !isVisible()) return;
+      if (respectCooldown && Date.now() - lastRefreshAtRef.current < RESUME_COOLDOWN_MS) return;
+      void refresh({ silent });
+    };
+    run(false);
+    const interval = window.setInterval(() => run(true), POLL_INTERVAL_MS);
+    const onResume = () => run(true, { respectCooldown: true });
+    window.addEventListener('focus', onResume);
+    document.addEventListener('visibilitychange', onResume);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('focus', onResume);
+      document.removeEventListener('visibilitychange', onResume);
     };
   }, [enabled, platform, refresh, sessionToken]);
 

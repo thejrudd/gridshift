@@ -178,12 +178,15 @@ export default function ExportPreview({
     try {
       if (sourceSnapshot) return { snapshot: sourceSnapshot, error: '' };
       if (!regularSeasonReady) return { snapshot: null, error: predictionShareReason || 'Complete all 32 team records in Records before sharing.' };
-      if (!baseShareReady) return { snapshot: null, error: predictionShareReason || 'Connect Sleeper before creating a portable share link.' };
+      if (!baseShareReady) return { snapshot: null, error: predictionShareReason || 'Complete your predictions before creating a portable share link.' };
       if (!playoffReady) return { snapshot: null, error: playoffError };
       const { pickWeek } = getPredictionPickWeekContext(schedule, createdAt);
+      const managerPayload = sleeperUser?.user_id
+        ? { userId: sleeperUser.user_id, username: sleeperUser.username, displayName: sleeperUser.display_name ?? sleeperUser.username }
+        : { userId: 'gridshift-guest', username: 'gridshift', displayName: 'GridShift Picks' };
       return { snapshot: createPredictionSnapshot({
         season: predictionSeason, pickWeek, createdAt, mode: predictionMode, schedule,
-        manager: { userId: sleeperUser?.user_id, username: sleeperUser?.username, displayName: sleeperUser?.display_name ?? sleeperUser?.username },
+        manager: managerPayload,
         predictions, playoffPicks, teams,
       }), error: '' };
     } catch (error) {
@@ -274,7 +277,7 @@ export default function ExportPreview({
     : !regularSeasonReady
       ? predictionShareReason || 'Complete all 32 team records in Records before creating a portable link.'
       : !baseShareReady
-        ? predictionShareReason || 'Connect Sleeper before creating a portable link.'
+        ? predictionShareReason || 'Complete your predictions before creating a portable link.'
         : 'Complete the playoff bracket to add a portable link and QR code.';
   const handleCopy = async () => {
     if (!shareUrl) return;
@@ -304,7 +307,7 @@ export default function ExportPreview({
         <h2>Create your season call</h2>
         <div className="prediction-share-export__context">
           <span>{predictionSeason} · {model?.weekLabel ?? 'Automatic pick week'}</span>
-          <strong>{managerName || 'Sleeper connection required'}</strong>
+          <strong>{managerName || 'Local predictions'}</strong>
         </div>
       </div>
       <button type="button" onClick={onClose} aria-label="Close prediction share cards">×</button>

@@ -83,13 +83,14 @@ export function extractPlayersArray(html) {
  * Results are cached for the session.
  */
 export async function fetchKtcPlayers(format = 'dynasty') {
-  if (CACHE[format]) return CACHE[format];
-  if (PENDING[format]) return PENDING[format];
+  const cacheKey = format === 'dynasty' ? 'dynasty' : 'redraft';
+  if (CACHE[cacheKey]) return CACHE[cacheKey];
+  if (PENDING[cacheKey]) return PENDING[cacheKey];
 
-  const route = format === 'dynasty' ? 'dynasty' : 'fantasy';
+  const route = cacheKey === 'dynasty' ? 'dynasty' : 'fantasy';
   const path = `/ktc-proxy/${route}-rankings`;
 
-  PENDING[format] = fetch(path, {
+  PENDING[cacheKey] = fetch(path, {
     headers: { Accept: 'text/html,application/xhtml+xml' },
   })
     .then(async (res) => {
@@ -102,16 +103,16 @@ export async function fetchKtcPlayers(format = 'dynasty') {
         players = await fetchKtcPlayerPool(route, extractPlayersVersion(html));
       }
       if (!players.length) throw new Error('KTC returned no player values');
-      CACHE[format] = players;
-      delete PENDING[format];
+      CACHE[cacheKey] = players;
+      delete PENDING[cacheKey];
       return players;
     })
     .catch((err) => {
-      delete PENDING[format];
+      delete PENDING[cacheKey];
       throw err;
     });
 
-  return PENDING[format];
+  return PENDING[cacheKey];
 }
 
 /** Reads the player-pool version KTC publishes in the rankings page. */
@@ -505,6 +506,58 @@ const ORDINALS = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th', 7
 // Round 4 = ~25% of a Mid 3rd, round 5 = ~12%, round 6+ = ~5%.
 const LATE_ROUND_DECAY = { 4: 0.25, 5: 0.12 };
 const LATE_ROUND_DEFAULT_DECAY = 0.05;
+// Progressive per-year discount when KTC does not yet list a future draft year.
+const FUTURE_PICK_YEAR_DECAY = 0.92;
+const FUTURE_PICK_YEAR_FLOOR = 0.50;
+
+function extractPickYear(name) {
+  const match = String(name ?? '').match(/\b(20\d{2})\b/);
+  return match ? Number(match[1]) : null;
+}
+
+function pickAnchorYear(entries, targetYear) {
+  const years = [...new Set(entries.map((entry) => extractPickYear(entry?.playerName)).filter(Number.isFinite))]
+    .sort((a, b) => a - b);
+  if (!years.length) return null;
+  if (!Number.isFinite(targetYear)) return years[years.length - 1];
+  const priorOrEqual = years.filter((yr) => yr <= targetYear);
+  if (priorOrEqual.length) return priorOrEqual[priorOrEqual.length - 1];
+  return years[0];
+}
+
+function futureYearDecayFactor(targetYear, anchorYear) {
+  if (!Number.isFinite(targetYear) || !Number.isFinite(anchorYear) || targetYear <= anchorYear) {
+    return 1;
+  }
+  return Math.max(FUTURE_PICK_YEAR_FLOOR, Math.pow(FUTURE_PICK_YEAR_DECAY, targetYear - anchorYear));
+}
+
+function scaleKtcPickEntry(entry, factor, playerName) {
+  const scale = (v) => (v != null ? Math.round(v * factor) : v);
+  return {
+    ...entry,
+    playerName,
+    isSynthetic: true,
+    oneQBValues: entry.oneQBValues
+      ? { ...entry.oneQBValues, value: scale(entry.oneQBValues.value) }
+      : entry.oneQBValues,
+    superflexValues: entry.superflexValues
+      ? { ...entry.superflexValues, value: scale(entry.superflexValues.value) }
+      : entry.superflexValues,
+  };
+}
+
+function findByQualityPreference(entries, preferredQualities) {
+  const seen = new Set();
+  for (const quality of preferredQualities) {
+    const q = String(quality ?? '').toLowerCase();
+    if (!q || seen.has(q)) continue;
+    seen.add(q);
+    const match = entries.find((k) => (k.playerName?.toLowerCase() ?? '').includes(q));
+    if (match) return match;
+  }
+  return entries[0] ?? null;
+}
 
 /**
  * Find a KTC draft pick entry matching a specific year/round/quality.
@@ -520,66 +573,67 @@ export function findKtcDraftPick(year, round, quality, ktcPlayers) {
   if (!ktcPlayers?.length) return null;
 
   const yr  = String(year);
+  const targetYear = Number(year);
   const ord = ORDINALS[round] ?? `${round}th`;
+  const ordLower = ord.toLowerCase();
   const q   = (quality ?? 'Mid').toLowerCase();
+  const qualityLabel = quality ?? 'Mid';
 
   // Candidates: RDP position, or any entry whose name looks like a pick
   // (contains both a year and a round ordinal). This handles KTC variants
   // that may use different position strings.
   const rdp = ktcPlayers.filter(k =>
     k.position === 'RDP' ||
-    (k.playerName?.includes(yr) && k.playerName?.toLowerCase().includes(ord.toLowerCase()))
+    (k.playerName?.includes(yr) && k.playerName?.toLowerCase().includes(ordLower))
   );
 
-  // 1. Exact: year + quality + round
-  const exact = rdp.find(k => {
+  const sameYearRound = rdp.filter((k) => {
     const n = k.playerName?.toLowerCase() ?? '';
-    return n.includes(yr) && n.includes(q) && n.includes(ord.toLowerCase());
+    return n.includes(yr) && n.includes(ordLower);
   });
+
+  // 1. Exact: year + quality + round
+  const exact = sameYearRound.find((k) => (k.playerName?.toLowerCase() ?? '').includes(q));
   if (exact) return exact;
 
-  // 2. Loose: year + round, any quality — try adjacent qualities if exact fails
-  const loose = rdp.find(k => {
-    const n = k.playerName?.toLowerCase() ?? '';
-    return n.includes(yr) && n.includes(ord.toLowerCase());
-  });
-  if (loose) return loose;
+  // 2. Loose: year + round, prefer Mid before Early/Late
+  if (sameYearRound.length) {
+    return findByQualityPreference(sameYearRound, ['mid', 'early', 'late']);
+  }
 
-  // 3. Round only — for years beyond KTC's range, use the closest available year
-  const altQualities = ['mid', 'early', 'late'].filter(x => x !== q);
-  for (const alt of altQualities) {
-    const byAlt = rdp.find(k => {
-      const n = k.playerName?.toLowerCase() ?? '';
-      return n.includes(alt) && n.includes(ord.toLowerCase());
-    });
-    if (byAlt) return byAlt;
+  // 3. Unlisted year: anchor on the closest prior/latest listed year for this
+  //    round, preserving the requested quality (preferring Mid next, never
+  //    dropping Mid to jump to Early), and apply progressive future-year decay.
+  const sameRound = rdp.filter((k) => (k.playerName?.toLowerCase() ?? '').includes(ordLower));
+  if (sameRound.length) {
+    const anchorYear = pickAnchorYear(sameRound, targetYear);
+    const anchorEntries = anchorYear != null
+      ? sameRound.filter((k) => extractPickYear(k.playerName) === anchorYear)
+      : sameRound;
+    const anchor = findByQualityPreference(anchorEntries, [q, 'mid', 'early', 'late']);
+    if (anchor) {
+      const decay = futureYearDecayFactor(targetYear, anchorYear);
+      if (decay < 1) {
+        return scaleKtcPickEntry(anchor, decay, `${year} ${qualityLabel} ${ord}`);
+      }
+      return anchor;
+    }
   }
 
   // 4. Late-round synthetic fallback (rounds 4+): KTC doesn't publish values for
-  //    these rounds. Estimate by scaling a mid-3rd pick down by a decay factor.
+  //    these rounds. Estimate by scaling the matching/anchor year's Mid 3rd down
+  //    by the round decay factor (and future-year decay if unlisted).
   if (round >= 4) {
-    const anchor = rdp.find(k => {
-      const n = k.playerName?.toLowerCase() ?? '';
-      return n.includes('mid') && n.includes('3rd');
-    }) ?? rdp.find(k => {
-      const n = k.playerName?.toLowerCase() ?? '';
-      return n.includes('3rd');
-    });
+    const thirdRound = rdp.filter((k) => (k.playerName?.toLowerCase() ?? '').includes('3rd'));
+    const anchorYear = pickAnchorYear(thirdRound, targetYear);
+    const anchorEntries = anchorYear != null
+      ? thirdRound.filter((k) => extractPickYear(k.playerName) === anchorYear)
+      : thirdRound;
+    const anchor = findByQualityPreference(anchorEntries, ['mid', 'early', 'late']);
     if (anchor) {
-      const factor = LATE_ROUND_DECAY[round] ?? LATE_ROUND_DEFAULT_DECAY;
-      const scale = v => Math.round((v ?? 0) * factor);
-      const ord2 = ORDINALS[round] ?? `${round}th`;
-      return {
-        ...anchor,
-        playerName: `${year} ${quality} ${ord2}`,
-        isSynthetic: true,
-        oneQBValues: anchor.oneQBValues
-          ? { ...anchor.oneQBValues, value: scale(anchor.oneQBValues.value) }
-          : anchor.oneQBValues,
-        superflexValues: anchor.superflexValues
-          ? { ...anchor.superflexValues, value: scale(anchor.superflexValues.value) }
-          : anchor.superflexValues,
-      };
+      const roundFactor = LATE_ROUND_DECAY[round] ?? LATE_ROUND_DEFAULT_DECAY;
+      const yearFactor = futureYearDecayFactor(targetYear, anchorYear);
+      return scaleKtcPickEntry(anchor, roundFactor * yearFactor, `${year} ${qualityLabel} ${ord}`);
     }
   }
 
@@ -589,41 +643,64 @@ export function findKtcDraftPick(year, round, quality, ktcPlayers) {
 function median(values) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? null;
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
 /**
  * Build one round-level KTC pick entry from the available Early/Mid/Late
  * market entries. Future tradable picks do not have a reliable slot, so their
  * baseline must not depend on the original owner's current standings.
+ * When KTC does not list `year`, discount progressively from the latest listed
+ * year's Mid baseline rather than falling back to an Early pick.
  */
 export function findKtcDraftPickBaseline(year, round, ktcPlayers) {
   if (!ktcPlayers?.length) return null;
 
-  const entries = ['Early', 'Mid', 'Late']
-    .map((quality) => findKtcDraftPick(year, round, quality, ktcPlayers))
-    .filter(Boolean)
-    .filter((entry, index, all) => all.findIndex((candidate) => (
+  const yr = String(year);
+  const ord = ORDINALS[round] ?? `${round}th`;
+  const ordLower = ord.toLowerCase();
+
+  // Check whether KTC explicitly lists picks for this exact year and round.
+  const exactYearEntries = ktcPlayers.filter((k) => {
+    const n = k.playerName?.toLowerCase() ?? '';
+    return (k.position === 'RDP' || (n.includes(yr) && n.includes(ordLower)))
+      && n.includes(yr)
+      && n.includes(ordLower);
+  });
+
+  if (exactYearEntries.length) {
+    const unique = exactYearEntries.filter((entry, index, all) => all.findIndex((candidate) => (
       (candidate.mflid ?? candidate.playerName) === (entry.mflid ?? entry.playerName)
     )) === index);
-  if (!entries.length) return null;
 
-  const buildValues = (key) => {
-    const values = entries
-      .map((entry) => Number(entry?.[key]?.value))
-      .filter((value) => Number.isFinite(value) && value > 0);
-    if (!values.length) return null;
-    const value = median(values);
-    const source = entries.find((entry) => entry?.[key]?.value != null)?.[key] ?? {};
-    return { ...source, value };
-  };
+    const buildValues = (key) => {
+      const values = unique
+        .map((entry) => Number(entry?.[key]?.value))
+        .filter((value) => Number.isFinite(value) && value > 0);
+      if (!values.length) return null;
+      const value = median(values);
+      const source = unique.find((entry) => entry?.[key]?.value != null)?.[key] ?? {};
+      return { ...source, value };
+    };
 
-  const ordinal = ORDINALS[round] ?? `${round}th`;
+    return {
+      ...unique[0],
+      playerName: `${year} ${ord}`,
+      oneQBValues: buildValues('oneQBValues'),
+      superflexValues: buildValues('superflexValues'),
+      isSynthetic: true,
+    };
+  }
+
+  // Unlisted future year (or rounds 4+): always anchor on the Mid baseline
+  // with progressive future-year decay.
+  const midFallback = findKtcDraftPick(year, round, 'Mid', ktcPlayers);
+  if (!midFallback) return null;
   return {
-    ...entries[0],
-    playerName: `${year} ${ordinal}`,
-    oneQBValues: buildValues('oneQBValues'),
-    superflexValues: buildValues('superflexValues'),
+    ...midFallback,
+    playerName: `${year} ${ord}`,
     isSynthetic: true,
   };
 }
