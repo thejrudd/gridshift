@@ -6,6 +6,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 COPY server ./server
+COPY public/season-schedule.json ./public/season-schedule.json
 COPY src/utils ./src/utils
 # Shared utils import static data (for example nflPlays -> data/teamColors.js).
 COPY src/data ./src/data

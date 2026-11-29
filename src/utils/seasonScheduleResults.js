@@ -1,22 +1,30 @@
 // public/season-schedule.json is a static build asset with no scores, so every
 // schedule-driven surface (Standings, Schedule, Game) would read 0-0 forever.
-// These helpers merge completed and in-progress results from the server-proxied
-// ESPN scoreboard back into the loaded season schedule. Game ids, weeks, and
-// matchups are never rewritten here: the prediction schedule fingerprint is
-// built from exactly those fields, so hydration only updates result metadata.
+// The server-proxied ESPN scoreboard supplies flex scheduling and game results.
+// Preserve game ids, weeks, matchups, and order for prediction snapshots.
 import { buildGamesByTeam, getScheduleMetadata } from './seasonSchedule.js';
-import { NFL_SEASON_PHASES, normalizeEspnScoreboardEvent } from './espnNflScoreboard.js';
+import { NFL_SEASON_PHASES, normalizeCrosswalkTeamId, normalizeEspnScoreboardEvent } from './espnNflScoreboard.js';
 
 const FINAL_STATUSES = new Set(['final']);
+const WEEK_MS = 7 * 24 * 60 * 60_000;
+const FLEX_LOOKAHEAD_MS = 2 * WEEK_MS;
 
 function matchupKey(awayTeam, homeTeam) {
-  return awayTeam && homeTeam ? `${awayTeam}@${homeTeam}` : null;
+  return awayTeam && homeTeam
+    ? `${normalizeCrosswalkTeamId(awayTeam)}@${normalizeCrosswalkTeamId(homeTeam)}`
+    : null;
+}
+
+function normalizeScheduleScoreboardEvent(event) {
+  const result = normalizeEspnScoreboardEvent(event, { phase: NFL_SEASON_PHASES.REGULAR });
+  if (!result || event.competitions?.[0]?.timeValid !== false) return result;
+  return { ...result, kickoff: null };
 }
 
 export function buildScheduleResultIndex(scoreboard) {
   const index = new Map();
   for (const event of scoreboard?.events ?? []) {
-    const normalized = normalizeEspnScoreboardEvent(event, { phase: NFL_SEASON_PHASES.REGULAR });
+    const normalized = normalizeScheduleScoreboardEvent(event);
     if (!normalized) continue;
     index.set(`id:${normalized.espnEventId}`, normalized);
     const key = matchupKey(normalized.awayTeam, normalized.homeTeam);
@@ -28,16 +36,39 @@ export function buildScheduleResultIndex(scoreboard) {
 function findResult(index, game) {
   if (!index) return null;
   const byId = game?.espnEventId ? index.get(`id:${String(game.espnEventId)}`) : null;
-  if (byId) return byId;
   const key = matchupKey(game?.awayTeam, game?.homeTeam);
+  if (byId && key === matchupKey(byId.awayTeam, byId.homeTeam)) return byId;
   return key ? index.get(`matchup:${key}`) ?? null : null;
+}
+
+function applyScheduleMetadata(game, result) {
+  if (!result) return game;
+  const resultKickoffMs = Date.parse(result.kickoff);
+  const kickoff = Number.isFinite(resultKickoffMs) && Date.parse(game.kickoff) !== resultKickoffMs
+    ? result.kickoff
+    : game.kickoff;
+  const network = result.broadcasts.length && result.network.toLowerCase() !== game.network?.toLowerCase()
+    ? result.network
+    : game.network;
+  const sameBroadcasts = result.broadcasts.every(
+    (broadcast, index) => broadcast.name.toLowerCase() === game.broadcasts?.[index]?.name?.toLowerCase(),
+  ) && result.broadcasts.length === game.broadcasts?.length;
+  const broadcasts = result.broadcasts.length && !sameBroadcasts
+    ? result.broadcasts.map((broadcast) => (
+      game.broadcasts?.find((existing) => existing.name.toLowerCase() === broadcast.name.toLowerCase()) ?? broadcast
+    ))
+    : game.broadcasts;
+  if (game.kickoff === kickoff && game.network === network && game.broadcasts === broadcasts) return game;
+  return { ...game, kickoff, network, broadcasts };
 }
 
 function applyResult(game, result) {
   if (!result) return game;
   const completed = FINAL_STATUSES.has(result.status);
+  const statusDetail = result.statusLabel ?? game.statusDetail ?? null;
   if (
     game.status === result.status
+    && game.statusDetail === statusDetail
     && game.completed === completed
     && game.awayScore === result.awayScore
     && game.homeScore === result.homeScore
@@ -48,7 +79,7 @@ function applyResult(game, result) {
   return {
     ...game,
     status: result.status,
-    statusDetail: result.statusLabel ?? game.statusDetail ?? null,
+    statusDetail,
     awayScore: result.awayScore,
     homeScore: result.homeScore,
     completed,
@@ -106,15 +137,13 @@ function getScheduleResultEntry(game, side, existing = null) {
   };
 }
 
-// Matchup rows historically receive a separately cached team schedule. Keep
-// that schedule's identity and static metadata, but apply the already-hydrated
-// scoreboard result so a stale `completed: false` cannot keep a finished game
-// in the live drilldown phase.
+// Keep the historical team cache as a fallback. The current season's published
+// matchup supplies kickoff, and any hydrated result supplies settlement data.
 export function mergeSeasonScheduleResultsIntoMap(scheduleMap, seasonSchedule, season = null) {
-  if (!scheduleMap || !seasonSchedule || (season != null && Number(seasonSchedule.season) !== Number(season))) {
+  if (!seasonSchedule || season == null || Number(seasonSchedule.season) !== Number(season)) {
     return scheduleMap;
   }
-
+  const baseMap = scheduleMap ?? {};
   let mergedMap = scheduleMap;
   let mapChanged = false;
 
@@ -122,24 +151,25 @@ export function mergeSeasonScheduleResultsIntoMap(scheduleMap, seasonSchedule, s
     const weekNumber = Number(week?.week);
     if (!Number.isInteger(weekNumber)) continue;
 
-    const weekKey = Object.prototype.hasOwnProperty.call(scheduleMap, weekNumber)
-      ? weekNumber
-      : String(weekNumber);
-    const baseWeek = scheduleMap[weekKey];
-    if (!baseWeek || typeof baseWeek !== 'object') continue;
+    const weekKey = String(weekNumber);
+    const baseWeek = baseMap[weekKey] ?? {};
 
     let mergedWeek = baseWeek;
     let weekChanged = false;
 
     for (const game of week.games ?? []) {
-      if (!isHydratedGameResult(game)) continue;
-
       for (const side of ['away', 'home']) {
         const preview = getScheduleResultEntry(game, side, null);
         if (!preview) continue;
 
         const existing = baseWeek[preview.team] ?? null;
-        const nextEntry = getScheduleResultEntry(game, side, existing)?.entry;
+        // A schedule-only snapshot can move kickoff for a cached matchup,
+        // without downgrading its independently fetched score or status.
+        const nextEntry = existing && !isHydratedGameResult(game)
+          ? Number.isFinite(Date.parse(game.kickoff)) && Date.parse(game.kickoff) !== Date.parse(existing.kickoff)
+            ? { ...existing, kickoff: game.kickoff, date: String(game.kickoff).slice(0, 10) }
+            : existing
+          : getScheduleResultEntry(game, side, existing)?.entry;
         if (!nextEntry) continue;
 
         const keys = ['opp', 'home', 'kickoff', 'date', 'status', 'statusDetail', 'completed', 'ptsFor', 'ptsAgainst', 'espnEventId'];
@@ -156,7 +186,7 @@ export function mergeSeasonScheduleResultsIntoMap(scheduleMap, seasonSchedule, s
 
     if (!weekChanged) continue;
     if (!mapChanged) {
-      mergedMap = { ...scheduleMap };
+      mergedMap = { ...baseMap };
       mapChanged = true;
     }
     mergedMap[weekKey] = mergedWeek;
@@ -166,7 +196,7 @@ export function mergeSeasonScheduleResultsIntoMap(scheduleMap, seasonSchedule, s
 }
 
 // resultsByWeek: Map<weekNumber, rawEspnScoreboardPayload>
-export function mergeSeasonScheduleResults(schedule, resultsByWeek) {
+export function mergeSeasonScheduleResults(schedule, resultsByWeek, { mode = 'both' } = {}) {
   if (!schedule || !(resultsByWeek instanceof Map) || resultsByWeek.size === 0) return schedule;
 
   let changed = false;
@@ -179,7 +209,9 @@ export function mergeSeasonScheduleResults(schedule, resultsByWeek) {
 
     let weekChanged = false;
     const games = (week.games ?? []).map((game) => {
-      const merged = applyResult(game, findResult(index, game));
+      const result = findResult(index, game);
+      const scheduled = mode === 'results' ? game : applyScheduleMetadata(game, result);
+      const merged = mode === 'schedule' ? scheduled : applyResult(scheduled, result);
       if (merged !== game) weekChanged = true;
       return merged;
     });
@@ -208,8 +240,7 @@ function getWeekFirstKickoffMs(week) {
   return times.length ? Math.min(...times) : null;
 }
 
-// A week is worth fetching once its first kickoff has passed. Weeks that have
-// not started carry no results, so they are never requested.
+// Started weeks have live or historical results.
 export function getStartedScheduleWeeks(schedule, now = Date.now()) {
   return (schedule?.weeks ?? [])
     .filter((week) => (week.games ?? []).length > 0)
@@ -218,6 +249,26 @@ export function getStartedScheduleWeeks(schedule, now = Date.now()) {
       return first != null && first <= now;
     })
     .map((week) => week.week);
+}
+
+// Fetch flex changes ahead of kickoff. Week 18 can be entirely TBD in the
+// bundled schedule, so estimate when to start checking from the last dated week.
+export function getUpcomingScheduleWeeks(schedule, now = Date.now()) {
+  let lastDatedWeek = null;
+  const upcoming = [];
+  for (const entry of schedule?.weeks ?? []) {
+    const first = getWeekFirstKickoffMs(entry);
+    if (first != null) lastDatedWeek = { week: entry.week, first };
+    if (!(entry.games ?? []).some((game) => game?.completed !== true)) continue;
+    const expected = first ?? (lastDatedWeek
+      ? lastDatedWeek.first + (entry.week - lastDatedWeek.week) * WEEK_MS
+      : null);
+    if (expected == null || expected > now + FLEX_LOOKAHEAD_MS) continue;
+    if (first != null ? first > now : expected >= now - FLEX_LOOKAHEAD_MS) {
+      upcoming.push(entry.week);
+    }
+  }
+  return upcoming;
 }
 
 // Started weeks that still hold a game without a final result. While any exist,

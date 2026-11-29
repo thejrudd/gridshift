@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NFL_SEASON_PHASES,
+  applyPublishedScheduleToScoreWeeks,
   fetchEspnRegularSeason,
   fetchEspnScoreboardWeek,
   normalizeEspnScoreboardEvent,
@@ -10,6 +11,23 @@ import {
   overlayEspnScoreboardWeek,
   replaceEspnScoreboardWeek,
 } from '../../src/utils/espnNflScoreboard.js';
+
+test('the published kickoff updates the Scores label without replacing clock or status data', () => {
+  const game = {
+    id: 'bdl:42', kickoff: '2026-11-29T18:00Z', awayTeam: 'WSH', homeTeam: 'JAX',
+    status: 'live', live: { period: '1', clock: '10:00' },
+  };
+  const schedule = { weeks: [{ week: 12, games: [{
+    kickoff: '2026-11-30T01:20Z', awayTeam: 'WAS', homeTeam: 'JAC',
+    network: 'NBC', broadcasts: [{ name: 'NBC' }],
+  }] }] };
+  const [{ games: [updated] }] = applyPublishedScheduleToScoreWeeks([{ week: 12, games: [game] }], schedule);
+  assert.equal(updated.kickoffLabel, '8:20 PM');
+  assert.equal(updated.network, 'NBC');
+  assert.equal(updated.id, game.id);
+  assert.equal(updated.status, game.status);
+  assert.equal(updated.live, game.live);
+});
 
 function makeEvent({
   id = '401873271',

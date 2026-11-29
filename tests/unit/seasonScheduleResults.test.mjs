@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createScheduleFingerprint } from '../../src/utils/predictionSnapshot.js';
 import {
   getStartedScheduleWeeks,
+  getUpcomingScheduleWeeks,
   getUnsettledScheduleWeeks,
   mergeSeasonScheduleResults,
   mergeSeasonScheduleResultsIntoMap,
@@ -78,6 +80,56 @@ test('carries in-progress games without marking them final', () => {
   assert.equal(game.awayScore, 7);
 });
 
+test('applies a pregame flex without changing prediction identity or retaining the old broadcaster logo', () => {
+  const schedule = baseSchedule();
+  Object.assign(schedule.weeks[0].games[0], {
+    network: 'FOX',
+    broadcasts: [{ name: 'FOX', logo: 'fox.png' }],
+  });
+  const event = espnEvent({ id: '401872656', away: 'NE', home: 'SEA', completed: false, state: 'pre' });
+  event.date = '2026-09-14T00:20Z';
+  event.competitions[0].broadcasts = [{ names: ['NBC'] }];
+  const results = new Map([[1, scoreboard([event])]]);
+  const merged = mergeSeasonScheduleResults(schedule, results);
+  const [game] = merged.weeks[0].games;
+
+  assert.equal(game.kickoff, event.date);
+  assert.equal(game.network, 'NBC');
+  assert.deepEqual(game.broadcasts, [{ name: 'NBC' }]);
+  assert.equal(game.awayScore, null);
+  assert.equal(game.completed, false);
+  assert.equal(createScheduleFingerprint(merged), createScheduleFingerprint(schedule));
+  assert.equal(mergeSeasonScheduleResults(merged, results), merged);
+});
+
+test('keeps bundled kickoff and broadcast data when the scoreboard fields are TBD', () => {
+  const schedule = baseSchedule();
+  const original = schedule.weeks[0].games[0];
+  Object.assign(original, { network: 'FOX', broadcasts: [{ name: 'FOX', logo: 'fox.png' }] });
+  const event = espnEvent({ id: original.espnEventId, away: 'NE', home: 'SEA', completed: false, state: 'pre' });
+  event.date = '2026-09-14T00:00Z';
+  event.competitions[0].timeValid = false;
+  const [game] = mergeSeasonScheduleResults(schedule, new Map([[1, scoreboard([event])]])).weeks[0].games;
+
+  assert.equal(game.kickoff, original.kickoff);
+  assert.equal(game.network, original.network);
+  assert.equal(game.broadcasts, original.broadcasts);
+});
+
+test('live score hydration preserves the server-published kickoff and broadcast', () => {
+  const schedule = baseSchedule();
+  const original = schedule.weeks[0].games[0];
+  Object.assign(original, { kickoff: '2026-09-14T00:20Z', network: 'NBC', broadcasts: [{ name: 'NBC' }] });
+  const event = espnEvent({ id: original.espnEventId, away: 'NE', home: 'SEA', completed: true, awayScore: 10, homeScore: 13 });
+  event.competitions[0].broadcasts = [{ names: ['FOX'] }];
+  const results = new Map([[1, scoreboard([event])]]);
+  const [game] = mergeSeasonScheduleResults(schedule, results, { mode: 'results' }).weeks[0].games;
+  assert.equal(game.kickoff, original.kickoff);
+  assert.equal(game.network, 'NBC');
+  assert.equal(game.completed, true);
+  assert.equal(game.homeScore, 13);
+});
+
 test('overlays hydrated game results into the separately cached matchup schedule', () => {
   const scheduleMap = {
     1: {
@@ -113,8 +165,10 @@ test('overlays hydrated game results into the separately cached matchup schedule
   assert.equal(merged[1].CLE.ptsAgainst, 13);
 });
 
-test('does not overwrite a matchup schedule with an unhydrated scheduled game', () => {
-  const scheduleMap = { 1: { JAX: { kickoff: '2026-09-10T00:20:00.000Z', completed: false, opp: 'CLE' } } };
+test('updates fantasy kickoff from a schedule-only flex and preserves known results', () => {
+  const scheduleMap = { 1: { JAX: {
+    kickoff: '2026-09-09T17:00:00.000Z', completed: true, status: 'final', opp: 'CLE', ptsFor: 20,
+  } } };
   const schedule = {
     season: 2026,
     weeks: [{
@@ -131,7 +185,12 @@ test('does not overwrite a matchup schedule with an unhydrated scheduled game', 
     }],
   };
 
-  assert.equal(mergeSeasonScheduleResultsIntoMap(scheduleMap, schedule, 2026), scheduleMap);
+  const merged = mergeSeasonScheduleResultsIntoMap(scheduleMap, schedule, 2026);
+  assert.equal(merged[1].JAX.kickoff, '2026-09-10T00:20:00.000Z');
+  assert.equal(merged[1].CLE.kickoff, merged[1].JAX.kickoff);
+  assert.equal(merged[1].JAX.completed, true);
+  assert.equal(merged[1].JAX.ptsFor, 20);
+  assert.equal(mergeSeasonScheduleResultsIntoMap(scheduleMap, schedule, 2025), scheduleMap);
 });
 
 test('returns the identical schedule reference when nothing changed', () => {
@@ -155,6 +214,14 @@ test('only reports weeks whose first kickoff has passed', () => {
   const now = Date.parse('2026-09-13T09:00:00.000Z');
   assert.deepEqual(getStartedScheduleWeeks(baseSchedule(), now), [1]);
   assert.deepEqual(getStartedScheduleWeeks(baseSchedule(), Date.parse('2026-09-01T00:00:00.000Z')), []);
+});
+
+test('checks near-term unstarted weeks, including an undated last week', () => {
+  const schedule = baseSchedule();
+  schedule.weeks.push({ week: 3, games: [{ id: 'undated', completed: false }] });
+  assert.deepEqual(getUpcomingScheduleWeeks(schedule, Date.parse('2026-09-01T00:00Z')), [1]);
+  assert.deepEqual(getUpcomingScheduleWeeks(schedule, Date.parse('2026-09-13T09:00Z')), [2, 3]);
+  assert.deepEqual(getUpcomingScheduleWeeks(schedule, Date.parse('2026-12-01T00:00Z')), []);
 });
 
 test('reports a started week as unsettled until every game is final', () => {

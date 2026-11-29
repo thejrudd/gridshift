@@ -46,7 +46,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.4.14 — Declined penalties in the play-by-play, timeout bars in step with the plays, and corrected plays re-scored in Matchups.** See the [changelog](CHANGELOG.md) for details and history.
+- **v9.4.15 — NFL kickoff and broadcast changes now reach GridShift automatically, including the Week 12 Sunday Night Football flex.** See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

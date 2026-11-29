@@ -381,6 +381,34 @@ function sameNflMatchup(left, right) {
       === normalizeCrosswalkTeamId(right?.home?.id ?? right?.homeTeam);
 }
 
+export function applyPublishedScheduleToScoreWeeks(weeks, schedule) {
+  return weeks.map((week) => {
+    const slate = schedule.weeks.find((entry) => entry.week === week.week);
+    if (!slate?.games.length) return week;
+    let changed = false;
+    const games = week.games.map((game) => {
+      const scheduled = slate.games.find((candidate) => sameNflMatchup(candidate, game));
+      if (!scheduled) return game;
+      const kickoff = Number.isFinite(Date.parse(scheduled.kickoff)) ? scheduled.kickoff : game.kickoff;
+      const network = scheduled.network ?? game.network;
+      const broadcasts = scheduled.broadcasts.length ? scheduled.broadcasts : game.broadcasts;
+      if (Date.parse(kickoff) === Date.parse(game.kickoff) && network === game.network && broadcasts === game.broadcasts) return game;
+      changed = true;
+      return {
+        ...game,
+        kickoff,
+        network,
+        broadcasts,
+        slot: kickoff ? kickoff.slice(0, 10) : game.slot,
+        slotLabel: kickoff ? formatDate(kickoff, { weekday: 'long' }) : game.slotLabel,
+        dateLabel: kickoff ? formatDate(kickoff, { weekday: 'short', month: 'short', day: 'numeric' }) : game.dateLabel,
+        kickoffLabel: kickoff ? formatDate(kickoff, { hour: 'numeric', minute: '2-digit' }) : game.kickoffLabel,
+      };
+    });
+    return changed ? { ...week, games } : week;
+  });
+}
+
 function overlayEspnSnapshot(baseGame, espnGame, options = {}) {
   const live = espnGame.live
     ? { ...espnGame.live, possession: normalizeCrosswalkTeamId(espnGame.live.possession) || null }

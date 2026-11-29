@@ -1,3 +1,4 @@
+import { usePublishedSchedule } from '../../../context/PublishedScheduleContext.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getStatisticsScoresEspnWeek,
@@ -12,6 +13,7 @@ import SeasonPhaseToggle from '../SeasonPhaseToggle';
 import { useFantasyLeague } from '../../../context/SleeperContext.jsx';
 import {
   NFL_SEASON_PHASES,
+  applyPublishedScheduleToScoreWeeks,
   fetchEspnPreseason,
   fetchEspnRegularSeason,
   normalizeCrosswalkTeamId,
@@ -326,17 +328,21 @@ export default function StatisticsScores({
     ? developerSource
     : sourceState.provider ?? STATISTICS_SCORES_PROVIDERS.ESPN;
   const activeState = seasonPhase === NFL_SEASON_PHASES.PRESEASON ? preseasonState : regularState;
-  const weeks = useMemo(
-    () => {
-      const data = activeState.data;
-      if (activeProvider === STATISTICS_SCORES_PROVIDERS.BALLDONTLIE
-        && espnMetadata?.season === season && espnMetadata.phase === seasonPhase) {
-        return overlayEspnGameMetadataWeek(data, espnMetadata.scoreboard, espnMetadata.week).weeks;
-      }
-      return data?.weeks ?? [];
-    },
-    [activeProvider, activeState.data, espnMetadata, season, seasonPhase],
-  );
+  const publishedSchedule = usePublishedSchedule();
+  const weeks = useMemo(() => {
+    let data = activeState.data;
+    if (activeProvider === STATISTICS_SCORES_PROVIDERS.BALLDONTLIE
+      && espnMetadata?.season === season && espnMetadata.phase === seasonPhase) {
+      data = overlayEspnGameMetadataWeek(data, espnMetadata.scoreboard, espnMetadata.week);
+    }
+    const scoreWeeks = data?.weeks ?? [];
+    if (seasonPhase !== NFL_SEASON_PHASES.REGULAR
+      || activeProvider === STATISTICS_SCORES_PROVIDERS.FIXTURE
+      || !publishedSchedule?.publishedByServer || Number(season) !== publishedSchedule.season) {
+      return scoreWeeks;
+    }
+    return applyPublishedScheduleToScoreWeeks(scoreWeeks, publishedSchedule);
+  }, [activeProvider, activeState.data, espnMetadata, publishedSchedule, season, seasonPhase]);
   const sharedFantasyCurrentWeekId = useMemo(() => {
     if (
       seasonPhase !== NFL_SEASON_PHASES.REGULAR

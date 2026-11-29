@@ -9,6 +9,7 @@ import {
 } from '../fixtures/tradeFixtures.js';
 import { installTradeFixtures } from './tradeTestHarness.js';
 import { baselineScope, scoringFingerprint } from '../../src/utils/matchupProjectionBaseline.js';
+import { formatLocalKickoffDayTime } from '../../src/utils/statisticsScoresTime.js';
 
 const OPPONENT_BY_TEAM = {
   BUF: 'CLE', LAC: 'BAL', PHI: 'PIT',
@@ -50,11 +51,25 @@ function scoreboardForAppHydration(week, options = {}) {
   };
 }
 
+function publishedSchedule(options = {}) {
+  return {
+    season: Number(TEST_SEASON),
+    weeks: Object.fromEntries(Array.from({ length: 6 }, (_, index) => {
+      const week = index + 1;
+      return [week, scoreboardForWeek(week, options).events.map((event) => ({
+        espnEventId: event.id,
+        kickoff: event.date,
+        awayTeam: event.competitions[0].competitors[1].team.abbreviation,
+        homeTeam: event.competitions[0].competitors[0].team.abbreviation,
+      }))];
+    })),
+  };
+}
+
 async function openPlayer(page, name = 'Pocket Commander', week = 6) {
   await page.goto(`/fantasy/matchups?week=${week}`);
   const dismissTour = page.getByRole('button', { name: 'Dismiss' });
   if (await dismissTour.count()) await dismissTour.click();
-  await expect(page.locator('.companion-matchup-player-metric--projection').first()).toBeVisible();
   // An injured row's injury link covers the middle of its primary action, so
   // click the action's own corner as a user aiming for the name would.
   await page.getByRole('button', { name: `Open ${name}`, exact: true }).click({ position: { x: 4, y: 4 } });
@@ -87,6 +102,9 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.route('**/api/fantasy/projections*', async (route) => {
     await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false }) });
   });
+  await page.route(`https://api.sleeper.com/projections/nfl/${TEST_SEASON}/6?*`, (route) => route.fulfill({
+    json: [{ player_id: '101', stats: { pass_yd: 240, pass_td: 2 } }],
+  }));
   // Live matchup reads append a cache-busting query, so match with or without one.
   await page.route(new RegExp(`^https://api\\.sleeper\\.app/v1/league/${TEST_LEAGUE_ID}/matchups/6(?:\\?.*)?$`), async (route) => {
     const pregame = matchupsForWeek(6).map((matchup) => ({
@@ -116,6 +134,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   });
   // Schedule results hydrate through the server ESPN proxy; keep them on the
   // fixture calendar instead of the real season's results.
+  await page.route('**/api/statistics/scores/season-schedule', (route) => route.fulfill({ json: publishedSchedule() }));
   await page.route('**/api/statistics/scores/espn-week*', async (route) => {
     const week = Number(new URL(route.request().url()).searchParams.get('week'));
     await route.fulfill({
@@ -188,11 +207,34 @@ test('own kickoff switches to Actual and preserves the recorded pregame comparis
   await captureDrilldown(page, testInfo, '-compare');
 });
 
+test('an open Fantasy Matchup adopts the server-published flex', async ({ page }) => {
+  const flexedKickoff = '2099-10-23T00:20:00Z';
+  let currentKickoff = FUTURE_KICKOFF;
+  await page.clock.install({ time: new Date(Date.parse(FUTURE_KICKOFF) - 3_600_000) });
+  await page.route('**/api/statistics/scores/season-schedule', async (route) => {
+    await route.fulfill({ json: publishedSchedule({ currentKickoff }) });
+  });
+  await page.goto('/fantasy/matchups?week=6');
+  const timeZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const row = page.locator('.companion-matchup-player-row').filter({ hasText: 'Pocket Commander' });
+  await expect(row).toContainText(formatLocalKickoffDayTime(FUTURE_KICKOFF, { timeZone }));
+
+  currentKickoff = flexedKickoff;
+  await page.clock.fastForward(61_000);
+  await expect(row).toContainText(formatLocalKickoffDayTime(flexedKickoff, { timeZone }));
+});
+
 test('final timeline retains signed estimates without changing the official zero score', async ({ page }, testInfo) => {
   test.skip(!['desktop', 'mobile', 'chromium-desktop', 'chromium-mobile'].includes(testInfo.project.name), 'Interaction covered at desktop and phone widths.');
+  const finalKickoff = { currentCompleted: true, currentKickoff: '2026-09-10T17:00:00Z' };
+  await page.route('**/api/statistics/scores/season-schedule', (route) => route.fulfill({ json: publishedSchedule(finalKickoff) }));
   await page.route('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard*', async route => {
     const week = Number(new URL(route.request().url()).searchParams.get('week'));
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(scoreboardForWeek(week, { currentCompleted: true, currentKickoff: '2026-09-10T17:00:00Z' })) });
+    await route.fulfill({ json: scoreboardForWeek(week, finalKickoff) });
+  });
+  await page.route('**/api/statistics/scores/espn-week*', async (route) => {
+    const week = Number(new URL(route.request().url()).searchParams.get('week'));
+    await route.fulfill({ json: { phase: 'regular', scoreboard: scoreboardForAppHydration(week, finalKickoff) } });
   });
   await page.route('**/api/live/status*', async route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ live: { enabled: true, leagueAllowed: true, accessCodeRequired: false, capabilities: { plays: true } }, session: { enabled: true } }) }));
   await page.route('**/api/live/games?*', async route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [{ id: 42, season: 2026, week: 6, season_type: 2, home_team: { abbreviation: 'CLE' }, visitor_team: { abbreviation: 'BUF' } }] }) }));

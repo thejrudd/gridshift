@@ -1,7 +1,8 @@
 import FantasyTabPanel from './components/companion/FantasyTabPanel.jsx';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef, useTransition } from 'react';
 import { loadScheduleData } from './utils/scheduleParser';
-import { loadSeasonSchedule } from './utils/seasonSchedule';
+import PublishedScheduleProvider from './context/PublishedScheduleProvider.jsx';
+import { usePublishedSchedule } from './context/PublishedScheduleContext.js';
 import { usePredictions } from './context/PredictionContext';
 import { PredictionProvider } from './context/PredictionContext.jsx';
 import { useTheme } from './context/ThemeContext';
@@ -481,7 +482,7 @@ function prunePlayoffPicksAfterChange(previous, matchupId) {
 
 function AppInner() {
   const [scheduleData, setScheduleData] = useState(null);
-  const [seasonSchedule, setSeasonSchedule] = useState(null);
+  const seasonSchedule = usePublishedSchedule();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [appRoute, setAppRoute] = useState(() => parseAppRoute(window.location.pathname, window.location.search));
@@ -543,7 +544,7 @@ function AppInner() {
     recents: searchRecents,
     recordSearch,
     clearRecents: clearSearchRecents,
-  } = useGlobalSearch({ league: searchLeague, sleeperPlayers, espnIdOverrides });
+  } = useGlobalSearch({ league: searchLeague, sleeperPlayers, espnIdOverrides, seasonSchedule });
   const [searchNotice, setSearchNotice] = useState(null);
   const [searchResolvingId, setSearchResolvingId] = useState(null);
 
@@ -1757,10 +1758,9 @@ function AppInner() {
   }, [activeTab, statisticsView, statisticsPlayerId, buildStatsBackContext, readHistoryState]);
 
   useEffect(() => {
-    Promise.all([loadScheduleData(), loadSeasonSchedule()])
-      .then(([data, loadedSeasonSchedule]) => {
+    loadScheduleData()
+      .then((data) => {
         setScheduleData(data);
-        setSeasonSchedule(loadedSeasonSchedule);
         setLoading(false);
       })
       .catch(err => { setError(err.message); setLoading(false); });
@@ -2122,7 +2122,7 @@ function AppInner() {
     applyPageShareMetadata(pageShareMetadata);
   }, [pageShareMetadata]);
 
-  if (loading) {
+  if (loading || !seasonSchedule) {
     return (
       <div className="flex items-center justify-center min-h-screen" style={{ background: 'var(--color-bg)' }}>
         <span className="text-sm" style={{ color: 'var(--color-label-secondary)' }}>Loading…</span>
@@ -3212,13 +3212,15 @@ function AppInner() {
 
 function App() {
   return (
-    <FantasyProvider>
-      <DraftSyncProvider>
-        <PredictionProvider>
-          <AppInner />
-        </PredictionProvider>
-      </DraftSyncProvider>
-    </FantasyProvider>
+    <PublishedScheduleProvider>
+      <FantasyProvider>
+        <DraftSyncProvider>
+          <PredictionProvider>
+            <AppInner />
+          </PredictionProvider>
+        </DraftSyncProvider>
+      </FantasyProvider>
+    </PublishedScheduleProvider>
   );
 }
 

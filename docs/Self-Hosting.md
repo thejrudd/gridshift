@@ -6,6 +6,15 @@ This guide supplements the [README](../README.md). GridShift needs an internet c
 
 The included `docker-compose.yml` describes a deployment behind a Cloudflare tunnel, not a ready-made local port 80 setup. It requires `GRIDSHIFT_SESSION_SECRET`, `GRIDSHIFT_LIVE_COOKIE_SECRET`, and `CLOUDFLARE_TUNNEL_TOKEN` in the Compose environment. Review the file and `.env.example`, provide your own secrets and tunnel configuration, and then run `docker compose up -d --build`. The Compose file does not publish a host port; a direct-access deployment needs an appropriate port mapping and reverse-proxy configuration. Do not commit secrets.
 
+### NFL schedule storage
+
+The API container checks for NFL kickoff and broadcast updates on startup and
+every 15 minutes. It keeps its last published schedule on the existing
+`gridshift_api_data` volume under `/data`. If you override
+`GRIDSHIFT_SCHEDULE_DATA_DIR`, point it at a writable directory on a
+persistent volume. The bundled schedule seeds a fresh install, and the saved
+schedule survives API restarts and upstream outages.
+
 ### Down page
 
 When the host or tunnel is down, Cloudflare shows its own error page (error 1033, HTTP 530; or 502 when `cloudflared` cannot reach the app). The optional Worker in `cloudflare/down-page-worker/` serves a GridShift page instead. It works on Cloudflare's Free plan.

@@ -84,6 +84,7 @@ export default function useGlobalSearch({
   league = null,
   sleeperPlayers = null,
   espnIdOverrides = null,
+  seasonSchedule = null,
 } = {}) {
   const [open, setOpen] = useState(false);
   const [base, setBase] = useState(null);
@@ -168,12 +169,18 @@ export default function useGlobalSearch({
 
   const index = useMemo(() => {
     if (!base) return null;
+    const scheduleGames = new Map((seasonSchedule?.games ?? []).map((game) => [game.id, game]));
+    const staticRecords = filterStaticRecordsForLeague(base.staticRecords, Boolean(league)).map((record) => {
+      const game = record.kind === 'game' ? scheduleGames.get(record.id) : null;
+      if (!game || (game.kickoff === record.meta?.kickoff && game.network === record.meta?.network)) return record;
+      return { ...record, meta: { ...record.meta, kickoff: game.kickoff, network: game.network } };
+    });
     return composeIndex({
-      staticRecords: filterStaticRecordsForLeague(base.staticRecords, Boolean(league)),
+      staticRecords,
       playerRecords: livePlayerRecords ?? base.playerRecords,
       leagueRecords,
     });
-  }, [base, league, livePlayerRecords, leagueRecords]);
+  }, [base, league, livePlayerRecords, leagueRecords, seasonSchedule]);
 
   // ── Recents ───────────────────────────────────────────────────────────────
   // Recorded when a result or answer is opened, never per keystroke. Writes are

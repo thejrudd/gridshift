@@ -1,26 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getStatisticsScoresEspnWeek } from '../api/statisticsScoresApi';
+import { getStatisticsScoresEspnWeek } from '../api/statisticsScoresApi.js';
 import { cachedPlayerData } from '../utils/playerDataCache.js';
 import {
   getStartedScheduleWeeks,
   getUnsettledScheduleWeeks,
   mergeSeasonScheduleResults,
-} from '../utils/seasonScheduleResults';
+} from '../utils/seasonScheduleResults.js';
 import {
   getScheduleResultsRefreshMs,
   getScheduleScoreboardFingerprint,
   isSettledScheduleScoreboard,
   SCHEDULE_LIVE_REFRESH_MS,
 } from '../utils/scheduleResultsPolling.js';
-import { createVisiblePoller } from '../utils/visiblePolling.js';
+import { createVisiblePoller, isPageActive } from '../utils/visiblePolling.js';
 
 // A settled week (every game final) is fetched once and kept on this device
 // (IndexedDB, as a permanent playerDataCache entry), so later visits read it
 // without a request. Only started weeks that still hold an unfinished game are
 // polled: every 60s around a game's kickoff window, a slow keep-alive
 // otherwise, and a timer to the next week's first kickoff when every started
-// week is settled. Nothing is requested while the tab is hidden or offline;
-// returning refreshes once (visiblePolling.js). Rules: scheduleResultsPolling.js.
+// week is settled. Kickoff and broadcast metadata come from the published schedule.
 
 const EMPTY_RESULTS = new Map();
 
@@ -36,12 +35,9 @@ export default function useSeasonScheduleResults(schedule) {
   const resultsByWeek = results.season === season ? results.byWeek : EMPTY_RESULTS;
 
   const hydrated = useMemo(
-    () => mergeSeasonScheduleResults(schedule, resultsByWeek),
+    () => mergeSeasonScheduleResults(schedule, resultsByWeek, { mode: 'results' }),
     [schedule, resultsByWeek],
   );
-
-  const startedWeeks = useMemo(() => getStartedScheduleWeeks(schedule), [schedule]);
-  const startedWeeksKey = startedWeeks.join(',');
 
   // The poller reads the latest schedule and results when it ticks, so a
   // landing result only re-times the next tick and never restarts the load.
@@ -60,11 +56,15 @@ export default function useSeasonScheduleResults(schedule) {
     if (!season) return undefined;
 
     const fingerprints = new Map();
+    const loadingWeeks = new Set();
+    let initialLoad = true;
     let cancelled = false;
 
     const load = async (weeks) => {
-      if (!weeks.length) return;
-      const settled = await Promise.all(weeks.map(async (week) => {
+      const pending = weeks.filter((week) => !loadingWeeks.has(week));
+      if (!pending.length) return;
+      pending.forEach((week) => loadingWeeks.add(week));
+      const settled = await Promise.all(pending.map(async (week) => {
         const expectedGames = weekGameCount(latestRef.current.schedule, week);
         try {
           const scoreboard = await cachedPlayerData(
@@ -85,6 +85,7 @@ export default function useSeasonScheduleResults(schedule) {
           return null;
         }
       }));
+      pending.forEach((week) => loadingWeeks.delete(week));
 
       if (cancelled) return;
       // Only weeks whose results actually moved replace their entry, so an
@@ -104,13 +105,19 @@ export default function useSeasonScheduleResults(schedule) {
       });
     };
 
-    const weeks = startedWeeksKey ? startedWeeksKey.split(',').map(Number).filter(Number.isFinite) : [];
-    void load(weeks);
+    const refresh = () => {
+      const { hydrated: latest } = latestRef.current;
+      const now = Date.now();
+      // A week that kicks off while the app is open enters the live cadence.
+      const weeks = initialLoad
+        ? getStartedScheduleWeeks(latest, now)
+        : getUnsettledScheduleWeeks(latest, now);
+      initialLoad = false;
+      return load(weeks);
+    };
 
     const poller = createVisiblePoller({
-      // Re-evaluated at each tick, so a week that kicks off while the app is
-      // open is picked up without reloading the schedule.
-      run: () => load(getUnsettledScheduleWeeks(latestRef.current.hydrated, Date.now())),
+      run: refresh,
       getDelay: () => {
         const { hydrated: latest, resultsByWeek: loaded } = latestRef.current;
         const now = Date.now();
@@ -124,6 +131,7 @@ export default function useSeasonScheduleResults(schedule) {
       rescheduleFrom: 'now',
     });
     pollerRef.current = poller;
+    if (isPageActive()) void refresh();
     poller.start();
 
     return () => {
@@ -133,7 +141,7 @@ export default function useSeasonScheduleResults(schedule) {
       poller.stop();
       if (pollerRef.current === poller) pollerRef.current = null;
     };
-  }, [season, startedWeeksKey]);
+  }, [season]);
 
   return hydrated;
 }
