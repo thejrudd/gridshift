@@ -3091,7 +3091,7 @@ function ByeWeekMatchup({ teamName, week, points, onOpenBreakdown }) {
             </span>
             <span
               className="mt-1 block tabular-nums"
-              style={{ color: 'var(--color-signature)', fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif", fontSize: 34, fontWeight: 800, lineHeight: 0.95 }}
+              style={{ color: 'var(--color-signature)', fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif", fontSize: 'clamp(26px, 8vw, 34px)', fontWeight: 800, lineHeight: 0.95 }}
             >
               {numericPoints.toFixed(2)}
             </span>
@@ -3624,7 +3624,7 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAncho
             style={{
               color: posColor,
               fontFamily: '"Barlow Condensed", sans-serif',
-              fontSize: isCompactPhone ? '9px' : '11px',
+              fontSize: 'var(--type-micro)',
               // Phones draw a small chip over the seam; .is-compact sizes it
               // and its ::before keeps a 44px hit area.
               minWidth: isCompactPhone ? 0 : 44,

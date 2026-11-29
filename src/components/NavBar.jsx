@@ -3,10 +3,9 @@ export default function NavBar({ darkMode, onToggleDarkMode, onMenuOpen, onSearc
   return (
     <header
       className={`nav-bar${scrolled ? ' scrolled' : ''}`}
-      style={{ justifyContent: 'space-between' }}
     >
       {/* Left: theme toggle + search */}
-      <div className="flex items-center gap-1">
+      <div className="nav-bar-group flex items-center gap-1">
         <button
           type="button"
           onClick={onToggleDarkMode}
@@ -51,21 +50,21 @@ export default function NavBar({ darkMode, onToggleDarkMode, onMenuOpen, onSearc
         )}
       </div>
 
-      {/* Center: wordmark — absolutely centered so the right-side controls
-          (season selector, menu) never push it off balance */}
-      <div className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5">
+      {/* Center: wordmark — occupies the middle grid track so it centers between
+          controls without colliding on narrow 360-375px screens */}
+      <div className="nav-bar-wordmark pointer-events-none flex min-w-0 items-center justify-center gap-1.5 overflow-hidden">
         <span
-          className="font-display font-bold text-sm"
+          className="nav-bar-wordmark__brand font-display font-bold text-sm"
           style={{ color: 'var(--color-label)', letterSpacing: '0.12em' }}
         >
           GRID
         </span>
         <span
-          className="w-px h-3"
+          className="w-px h-3 shrink-0"
           style={{ background: 'var(--color-separator)' }}
         />
         <span
-          className="font-display text-sm"
+          className="nav-bar-wordmark__brand font-display text-sm"
           style={{ color: 'var(--color-label-secondary)', letterSpacing: '0.10em' }}
         >
           SHIFT
@@ -73,7 +72,7 @@ export default function NavBar({ darkMode, onToggleDarkMode, onMenuOpen, onSearc
       </div>
 
       {/* Right: league-year selector (when connected) + overflow menu */}
-      <div className="flex items-center gap-1">
+      <div className="nav-bar-group flex items-center justify-end gap-1">
         {seasonSelector}
         {onConnectLeague && (
           <button
@@ -84,7 +83,7 @@ export default function NavBar({ darkMode, onToggleDarkMode, onMenuOpen, onSearc
             className="inline-flex h-11 shrink-0 items-center active:opacity-70"
           >
             <span
-              className="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold"
+              className="nav-bar-connect-pill inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold"
               style={{ background: 'var(--color-fill)', color: 'var(--color-label)', border: '1px solid var(--color-separator)' }}
             >
               Connect<span className="hidden min-[480px]:inline">&nbsp;League</span>

@@ -1,7 +1,5 @@
 import StatusBadge from './ui/StatusBadge';
 
-const TAB_BADGE_OVERLAY = { position: 'absolute', top: '-5px', right: '-15px' };
-
 export default function BottomTabBar({ activeTab, onTabChange, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available for the connected platform.', tradeUnreadCount = 0, leagueDisabled = false, hiddenTabs = [] }) {
   const numericTradeUnreadCount = Number(tradeUnreadCount);
   const normalizedTradeUnreadCount = Number.isFinite(numericTradeUnreadCount)
@@ -11,16 +9,16 @@ export default function BottomTabBar({ activeTab, onTabChange, tradeDisabled = f
   const tabs = [
     { id: 'fantasy',     label: 'Fantasy',      renderIcon: (active) => <CompanionIcon active={active} />, dataTour: 'tab-companion' },
     { id: 'league',      label: 'League',       renderIcon: (active) => <LeagueIcon active={active} />, disabled: leagueDisabled, disabledTitle: 'League history is available for connected Sleeper leagues.' },
-    { id: 'statistics',  label: 'Statistics',  renderIcon: (active) => <PlayersIcon active={active} /> },
-    { id: 'trade',       label: 'Trade',       renderIcon: (active) => <TradeIcon active={active} />, disabled: tradeDisabled, disabledTitle: tradeDisabledTitle, notificationCount: normalizedTradeUnreadCount },
-    { id: 'draft',       label: 'Draft',       renderIcon: (active) => <DraftIcon active={active} />, beta: true },
-    { id: 'predictions', label: 'Predict', renderIcon: (active) => <SeasonIcon active={active} />, beta: true },
+    { id: 'statistics',  label: 'Statistics',   shortLabel: 'Stats', renderIcon: (active) => <PlayersIcon active={active} /> },
+    { id: 'trade',       label: 'Trade',        renderIcon: (active) => <TradeIcon active={active} />, disabled: tradeDisabled, disabledTitle: tradeDisabledTitle, notificationCount: normalizedTradeUnreadCount },
+    { id: 'draft',       label: 'Draft',        renderIcon: (active) => <DraftIcon active={active} />, beta: true },
+    { id: 'predictions', label: 'Predict',      renderIcon: (active) => <SeasonIcon active={active} />, beta: true },
   ].filter((tab) => !hiddenTabs.includes(tab.id));
 
   return (
     <nav className="tab-bar" aria-label="Main navigation">
       <div className="tab-bar-inner">
-        {tabs.map(({ id, label, renderIcon, beta, alpha, disabled, disabledTitle, dataTour, notificationCount = 0 }) => {
+        {tabs.map(({ id, label, shortLabel, renderIcon, beta, alpha, disabled, disabledTitle, dataTour, notificationCount = 0 }) => {
           const active = activeTab === id;
           const hasNotification = !disabled && notificationCount > 0;
           const accessibleLabel = hasNotification
@@ -38,10 +36,10 @@ export default function BottomTabBar({ activeTab, onTabChange, tradeDisabled = f
               disabled={disabled}
               title={disabled ? disabledTitle : undefined}
             >
-              <span style={{ position: 'relative', display: 'inline-flex', justifyContent: 'center' }}>
+              <span className="tab-item-icon-wrap" style={{ position: 'relative', display: 'inline-flex', justifyContent: 'center' }}>
                 {renderIcon(active)}
-                {beta && <StatusBadge kind="beta" size="sm" style={TAB_BADGE_OVERLAY} />}
-                {alpha && <StatusBadge kind="alpha" size="sm" style={TAB_BADGE_OVERLAY} />}
+                {beta && <StatusBadge kind="beta" size="sm" className="tab-item-badge" />}
+                {alpha && <StatusBadge kind="alpha" size="sm" className="tab-item-badge" />}
                 {hasNotification && (
                   <span
                     className="tab-item-notification"
@@ -52,7 +50,14 @@ export default function BottomTabBar({ activeTab, onTabChange, tradeDisabled = f
                   </span>
                 )}
               </span>
-              <span className="tab-label">{label}</span>
+              <span className="tab-label">
+                {shortLabel ? (
+                  <>
+                    <span className="tab-label-full">{label}</span>
+                    <span className="tab-label-short" aria-hidden="true">{shortLabel}</span>
+                  </>
+                ) : label}
+              </span>
             </button>
           );
         })}

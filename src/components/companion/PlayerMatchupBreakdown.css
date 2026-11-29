@@ -209,7 +209,7 @@
   width: 26px;
   height: 26px;
   color: var(--color-label-secondary);
-  font-size: 9px;
+  font-size: var(--type-micro);
   font-weight: 800;
 }
 
@@ -602,7 +602,7 @@
 /* Gold marks the stronger comparison value; side bars retain team identity so
    a lower-performing side remains visible without competing with the winner. */
 .pmd-cmp-v.is-leading .pmd-cmp-n { color: var(--color-signature); font-weight: 800; }
-.pmd-cmp-tick { font-size: 10px; color: var(--color-signature); }
+.pmd-cmp-tick { font-size: var(--type-micro); color: var(--color-signature); }
 .pmd-cmp-s { margin-top: 3px; font-size: var(--type-label); font-weight: 600; color: var(--color-label-secondary); }
 
 .pmd-cmp-l {
@@ -838,7 +838,7 @@
 
 .pmd-big {
   font-family: var(--font-display, 'Barlow Condensed', sans-serif);
-  font-size: 64px;
+  font-size: clamp(44px, 13cqw, 64px);
   line-height: 0.85;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -926,7 +926,7 @@
   text-transform: uppercase;
 }
 .pdd-sec__m { font-family: var(--font-body, 'Figtree', sans-serif); font-size: var(--type-meta); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--color-label-tertiary); }
-.pdd-tag { display: inline-block; margin-left: 8px; padding: 2px 6px; border: 1px dashed var(--color-label-tertiary); border-radius: 4px; font-size: 10px; letter-spacing: 0.1em; color: var(--color-label-secondary); vertical-align: 2px; }
+.pdd-tag { display: inline-block; margin-left: 8px; padding: 2px 6px; border: 1px dashed var(--color-label-tertiary); border-radius: 4px; font-size: var(--type-micro); letter-spacing: 0.1em; color: var(--color-label-secondary); vertical-align: 2px; }
 .pdd-sec .pmd-swap__b { border-radius: 10px; background: var(--color-fill-secondary); min-height: 64px; }
 .pdd-sec .pmd-swap__b:hover { background: var(--color-fill); }
 
@@ -1115,7 +1115,7 @@
   .pdd-cols > .pdd-sec:not(.is-span):nth-child(even) { padding-left: 32px; border-left: 1px solid var(--color-separator); }
   .pdd-cols > .is-span { grid-column: 1 / -1; }
   [data-game-phase="pregame"] .pdd-cols > [data-slot="form"] { order: 0; }
-  .pmd-big { font-size: 76px; }
+  .pmd-big { font-size: clamp(56px, 9cqw, 76px); }
 }
 
 
@@ -1146,7 +1146,7 @@
   .pdd-sec .matchup-performance-note { margin: 0; line-height: 1.4; }
   .pdd-ds { gap: 4px; }
 
-  .pmd-big { font-size: 56px; }
+  .pmd-big { font-size: clamp(42px, 13cqw, 56px); }
   .pdd-k { grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; }
   .pdd-k > * { grid-column: 1; }
   .pdd-k > .pmd-eyebrow,
@@ -1185,4 +1185,19 @@
   .pdd-hb__v { grid-area: v; }
   .pdd-hb__t { grid-area: t; height: 8px; }
   .pdd-hb.is-total { grid-column: 1 / -1; grid-template-columns: minmax(0, 5em) 1fr 3.2em; grid-template-areas: 'l t v'; gap: 12px; }
+}
+
+@container (max-width: 420px) {
+  .pdd-hbs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pmd-cmp-row {
+    grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr);
+  }
+
+  .pmd-cmp-lrow {
+    grid-template-columns: 32px minmax(0, 1fr) 44px minmax(0, 1fr) 32px;
+    gap: 5px;
+  }
 }

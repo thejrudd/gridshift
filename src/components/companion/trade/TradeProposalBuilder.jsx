@@ -299,7 +299,7 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
 
   return (
     <div className="trade-scoreboard" data-tour="trade-proposal-builder" style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-label)', borderBottom: '1px solid var(--color-separator)', padding: '8px 20px 12px', flexShrink: 0, position: 'relative' }}>
-      <div style={{ minHeight: 24, marginBottom: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <div style={{ minHeight: 24, marginBottom: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         {hasItems ? (
           <button type="button" onClick={onClear} style={{ fontFamily: df, fontSize: 'var(--type-label)', letterSpacing: '0.12em', color: 'var(--color-accent)', background: 'none', border: 0, cursor: 'pointer', fontWeight: 700, padding: '4px 0', textTransform: 'uppercase' }}>
             CLEAR

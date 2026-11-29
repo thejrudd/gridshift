@@ -1484,7 +1484,7 @@ function TradeIntelligenceManagerSelector({
               onClick={() => onPartnerChange?.(rosterId)}
               data-testid={`trade-intelligence-partner-${rosterId}`}
               aria-pressed={selected}
-              className="flex min-w-[13.5rem] items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors xl:min-w-0"
+              className="flex min-w-[11.5rem] items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors xl:min-w-0"
               style={{
                 background: selected ? 'var(--color-fill)' : 'var(--color-bg)',
                 borderColor: selected ? 'var(--color-signature)' : 'var(--color-separator)',
