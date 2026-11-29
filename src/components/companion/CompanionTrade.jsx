@@ -830,9 +830,6 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   ]);
   const {
     rankMap,
-    positionalAvgPPG,
-    positionalValuePerPPG,
-    leagueAvgMult,
     hasIDP,
     hasDST,
     mergedIDPMap,
@@ -852,6 +849,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         adjustedKtcPlayers,
         adjustedDynastyKtcPlayers,
         leagueType,
+        format,
         seasonStats: valuationSeasonStats,
         scoringSettings,
         rankMap,
@@ -873,6 +871,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     adjustedKtcPlayers,
     adjustedDynastyKtcPlayers,
     leagueType,
+    format,
     valuationSeasonStats,
     scoringSettings,
     rankMap,
@@ -1222,6 +1221,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         adjustedKtcPlayers,
         adjustedDynastyKtcPlayers,
         leagueType,
+        format,
         seasonStats: valuationSeasonStats,
         scoringSettings,
         rankMap,
@@ -1259,14 +1259,14 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     const side = valueSide(yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers ?? [], leagueType, rosters, pickValueMap, season, adjustedDynastyKtcPlayers, mergedIDPMap, playerTradeValueDetailsMap, league, leagueDrafts);
     return enrichItems(side);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTradeBuilder, yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, rosters, pickValueMap, season, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, positionalAvgPPG, positionalValuePerPPG, leagueAvgMult, rankMap]);
+  }, [showTradeBuilder, yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
 
   const theirSide = useMemo(() => {
     if (!showTradeBuilder || !sleeperPlayers) return { total: 0, partialTotal: 0, unvaluedCount: 0, items: [] };
     const side = valueSide(theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers ?? [], leagueType, rosters, pickValueMap, season, adjustedDynastyKtcPlayers, mergedIDPMap, playerTradeValueDetailsMap, league, leagueDrafts);
     return enrichItems(side);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTradeBuilder, theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, rosters, pickValueMap, season, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, positionalAvgPPG, positionalValuePerPPG, leagueAvgMult, rankMap]);
+  }, [showTradeBuilder, theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
 
   const verdict = useMemo(
     () => evaluateTrade(yourSide.total, theirSide.total),
@@ -1410,6 +1410,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
       playerTradeValueDetailsMap,
       league,
       drafts: leagueDrafts,
+      format,
     };
 
     return {
@@ -1707,8 +1708,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
           rosters={rosters}
           ownerNameByRosterId={ownerNameByRosterId}
           rankMap={rankMap}
-          positionalAvgPPG={positionalAvgPPG}
-          positionalValuePerPPG={positionalValuePerPPG}
+          format={format}
           playerTradeValueDetailsMap={playerTradeValueDetailsMap}
           onSelectPlayer={(playerId) => {
             setUpgradeTargetId(playerId);
@@ -1911,6 +1911,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
           ktcPlayers={adjustedKtcPlayers}
           dynastyKtcPlayers={adjustedDynastyKtcPlayers}
           leagueType={leagueType}
+          format={format}
           excludeIds={pickerOpen.allRosters
             ? [...yourPlayers, ...theirPlayers]
             : (pickerOpen.side === 'yours' ? yourPlayers : theirPlayers)}
@@ -1962,6 +1963,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
           adjustedKtcPlayers={adjustedKtcPlayers}
           adjustedDynastyKtcPlayers={adjustedDynastyKtcPlayers}
           leagueType={leagueType}
+          format={format}
           rosterPicks={rosterPicks}
           slots={slots}
           season={season}

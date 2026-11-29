@@ -44,6 +44,8 @@ export function computeTradePlayerValueDetail({
   adjustedKtcPlayers,
   adjustedDynastyKtcPlayers,
   leagueType,
+  format = 'redraft',
+  isDynasty = false,
   seasonStats,
   weeklyStats,
   scoringSettings,
@@ -94,7 +96,9 @@ export function computeTradePlayerValueDetail({
     : (directMarketScore ?? (Number.isFinite(dynastyMarketScore)
       ? Math.round(dynastyMarketScore * DYNASTY_FALLBACK_MULT)
       : null));
-  const value = combineTradeValueSignals(localUtilityScore, marketScore);
+  const value = combineTradeValueSignals(localUtilityScore, marketScore, {
+    isDynasty: Boolean(isDynasty || format === 'dynasty'),
+  });
   if (value == null) return null;
   const isEstimated = !Number.isFinite(localUtilityScore) || !Number.isFinite(marketScore);
   if (usesGeneratedValue && Number.isFinite(localUtilityScore)) rawVal = localUtilityScore;

@@ -580,7 +580,7 @@ export function suggestPackage({ gap, deficitSide, deficitCandidates, deficitIte
 export function buildCandidatePool(
   rosterId, rosters, excludeIds, excludePickKeys,
   sleeperPlayers, ktcPlayers, leagueType, rosterPicks, slots, pickValueMap, currentSeason,
-  { dynastyKtcPlayers, seasonStats, scoringSettings, rankMap, idpValueMap, playerTradeValueDetailsMap, league = null, drafts = [] } = {},
+  { dynastyKtcPlayers, seasonStats, scoringSettings, rankMap, idpValueMap, playerTradeValueDetailsMap, league = null, drafts = [], format = 'redraft' } = {},
 ) {
   const candidates = [];
   const roster = rosters.find(r => String(r.roster_id) === String(rosterId));
@@ -599,6 +599,7 @@ export function buildCandidatePool(
       adjustedKtcPlayers: ktcPlayers,
       adjustedDynastyKtcPlayers: dynastyKtcPlayers,
       leagueType,
+      format,
       seasonStats,
       scoringSettings,
       rankMap,

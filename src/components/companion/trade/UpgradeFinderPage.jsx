@@ -42,8 +42,7 @@ const UpgradeFinderPage = memo(function UpgradeFinderPage({
   mergedIDPMap,
   playerValueMap,
   rankMap,
-  positionalAvgPPG,
-  positionalValuePerPPG,
+  format = 'redraft',
   playerTradeValueDetailsMap,
   getUserDisplayName,
   rosters,
@@ -323,8 +322,7 @@ const UpgradeFinderPage = memo(function UpgradeFinderPage({
           activeRosterId={myRosterId}
           mergedIDPMap={mergedIDPMap}
           sharedRankMap={rankMap}
-          sharedPositionalAvgPPG={positionalAvgPPG}
-          sharedPositionalValuePerPPG={positionalValuePerPPG}
+          format={format}
           sharedPlayerTradeValueDetailsMap={playerTradeValueDetailsMap}
           onSelect={(result) => {
             const nextId = typeof result === 'object' ? result.id : result;
@@ -343,6 +341,7 @@ const UpgradeFinderPage = memo(function UpgradeFinderPage({
           ktcPlayers={ktcPlayers}
           dynastyKtcPlayers={dynastyKtcPlayers}
           leagueType={leagueType}
+          format={format}
           excludeIds={selectedOutgoingPlayerIds}
           allowedIds={offerPickerAllowedIds}
           seasonStats={seasonStats}
@@ -354,8 +353,6 @@ const UpgradeFinderPage = memo(function UpgradeFinderPage({
           activeRosterId={myRosterId}
           mergedIDPMap={mergedIDPMap}
           sharedRankMap={rankMap}
-          sharedPositionalAvgPPG={positionalAvgPPG}
-          sharedPositionalValuePerPPG={positionalValuePerPPG}
           sharedPlayerTradeValueDetailsMap={playerTradeValueDetailsMap}
           onSelect={(result) => {
             const nextId = typeof result === 'object' ? result.id : result;

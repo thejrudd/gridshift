@@ -1,12 +1,6 @@
-import {
-  computePositionalRanks,
-  computePositionalAvgPPG,
-  computePositionalValuePerPPG,
-  computeLeagueAvgMult,
-} from './projectionEngine';
+import { computePositionalRanks } from './projectionEngine';
 import { detectLeagueDefensiveType } from './idpEngine';
 import { buildRosterOpportunityLayer } from './opportunityEngine';
-import { findKtcPlayerFromSleeper, getKtcValue, productionAdjustedValue } from './ktcApi';
 import { computeTradePlayerValueDetail } from './tradeValue';
 import {
   computeFantasyViabilityTradeValues,
@@ -94,25 +88,6 @@ export function buildTradeAnalyticsSnapshot({
   // Both formats start each player from the prior completed season and let
   // current-season games move that starting point; dynasty weighs it more.
   const rankMap = computePositionalRanks(seasonStats, players, scoringSettings);
-  const positionalAvgPPG = computePositionalAvgPPG(rosters, seasonStats, players, scoringSettings);
-  const positionalValuePerPPG = computePositionalValuePerPPG(
-    rosters,
-    players,
-    adjustedKtcPlayers,
-    leagueType,
-    seasonStats,
-    scoringSettings,
-    findKtcPlayerFromSleeper,
-    getKtcValue,
-    productionAdjustedValue,
-  );
-  const leagueAvgMult = computeLeagueAvgMult(
-    rosters,
-    seasonStats,
-    players,
-    scoringSettings,
-    productionAdjustedValue,
-  );
 
   const { hasIDP, hasDST } = detectLeagueDefensiveType(league?.roster_positions);
   const currentUtilityMap = computeFantasyViabilityTradeValues({
@@ -154,8 +129,6 @@ export function buildTradeAnalyticsSnapshot({
         priorWeeklyStats,
         format,
         scoringSettings,
-        positionalAvgPPG,
-        positionalValuePerPPG,
         rankMap,
         mergedIDPMap,
         leagueUtilityValueMap,
@@ -189,9 +162,6 @@ export function buildTradeAnalyticsSnapshot({
 
   return {
     rankMap,
-    positionalAvgPPG,
-    positionalValuePerPPG,
-    leagueAvgMult,
     hasIDP,
     hasDST,
     mergedIDPMap,
@@ -207,9 +177,6 @@ export function buildTradeAnalyticsSnapshot({
 
 export const EMPTY_TRADE_ANALYTICS_SNAPSHOT = Object.freeze({
   rankMap: null,
-  positionalAvgPPG: null,
-  positionalValuePerPPG: null,
-  leagueAvgMult: 1,
   hasIDP: false,
   hasDST: false,
   mergedIDPMap: null,

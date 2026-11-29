@@ -440,8 +440,8 @@ export default function CompareTradePanel({ playerA, playerB, sleeperPlayerA, sl
   const utilityScoreB = detailB?.utilityScore ?? leagueUtilityValueMap.get(String(sleeperPlayerB?.player_id ?? '')) ?? null;
   const marketScoreA = detailA?.marketScore ?? ktcMarketValueMap.get(ktcA) ?? null;
   const marketScoreB = detailB?.marketScore ?? ktcMarketValueMap.get(ktcB) ?? null;
-  const valA = detailA?.value ?? combineTradeValueSignals(utilityScoreA, marketScoreA);
-  const valB = detailB?.value ?? combineTradeValueSignals(utilityScoreB, marketScoreB);
+  const valA = detailA?.value ?? combineTradeValueSignals(utilityScoreA, marketScoreA, { isDynasty: format === 'dynasty' });
+  const valB = detailB?.value ?? combineTradeValueSignals(utilityScoreB, marketScoreB, { isDynasty: format === 'dynasty' });
 
   const candidateTradeValues = useMemo(() => {
     const result = new Map();

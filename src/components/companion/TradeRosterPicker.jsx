@@ -204,6 +204,7 @@ export default function TradeRosterPicker({
   ktcPlayers,
   dynastyKtcPlayers,     // fallback for players absent from the primary (redraft) list
   leagueType,
+  format = 'redraft',
   excludeIds,
   allowedIds,
   seasonStats,
@@ -376,6 +377,7 @@ export default function TradeRosterPicker({
       adjustedKtcPlayers: ktcPlayers,
       adjustedDynastyKtcPlayers: dynastyKtcPlayers,
       leagueType,
+      format,
       seasonStats,
       scoringSettings,
       rankMap,
@@ -392,6 +394,7 @@ export default function TradeRosterPicker({
     ktcPlayers,
     dynastyKtcPlayers,
     leagueType,
+    format,
     sharedPlayerTradeValueDetailsMap,
     mergedIDPMap,
     leagueUtilityValueMap,

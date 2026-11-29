@@ -1,16 +1,7 @@
-import { after, before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'vite';
 import { DEFAULT_SCORING, importLeagueScoring } from '../../src/utils/scoringEngine.js';
-
-let server;
-let scale;
-
-before(async () => {
-  server = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
-  scale = await server.ssrLoadModule('/src/utils/tradeValueScale.js');
-});
-after(async () => { await server?.close(); });
+import * as scale from '../../src/utils/tradeValueScale.js';
 
 function makePool(position, points, statKey = 'rec_yd') {
   const players = {};
@@ -103,7 +94,7 @@ describe('fantasy viability trade value scale', () => {
     assert.equal(scale.computeLeagueUtilityTradeValues({ ...data, league, rosters: [] , scoringSettings: DEFAULT_SCORING }).size, 0);
   });
 
-  it('maps KTC to rank percentiles, bounds its influence, and supports local-only or market-only scores', () => {
+  it('maps KTC with value-proportional convex scaling, bounds its influence, and supports redraft/dynasty blends', () => {
     const ktcPlayers = [0, 10, 40, 100].map((value, index) => ({
       playerName: `P${index}`,
       position: 'WR',
@@ -113,18 +104,22 @@ describe('fantasy viability trade value scale', () => {
     const market = scale.normalizeKtcMarketValues(ktcPlayers, '1qb');
     assert.equal(scale.normalizeKtcMarketValues([ktcPlayers[1]], '1qb').size, 0);
     assert.equal(market.has(ktcPlayers[0]), false);
-    assert.equal(market.get(ktcPlayers[1]), 1);
+    assert.equal(market.get(ktcPlayers[1]), 8);
+    assert.equal(market.get(ktcPlayers[2]), 36);
     assert.equal(market.get(ktcPlayers[3]), 100);
     assert.equal(scale.combineTradeValueSignals(60, 1), 45);
     assert.equal(scale.combineTradeValueSignals(60, 100), 70);
+    assert.equal(scale.combineTradeValueSignals(60, 100, { isDynasty: true }), 80);
+    assert.equal(scale.combineTradeValueSignals(60, 100, { format: 'dynasty' }), 80);
     assert.equal(scale.combineTradeValueSignals(0, 100), 25);
+    assert.equal(scale.combineTradeValueSignals(0, 100, { isDynasty: true }), 50);
     assert.equal(scale.combineTradeValueSignals(null, 75), 75);
     assert.equal(scale.combineTradeValueSignals(null, null), null);
     assert.equal(scale.combineTradeValueSignals(250, 200), 100);
     assert.equal(scale.normalizeKtcMarketValue(null, ktcPlayers), null);
     assert.equal(scale.normalizeKtcMarketValue(0, ktcPlayers), null);
     // A pick valued below or above every player still lands on the 1–100 scale.
-    assert.equal(scale.normalizeKtcMarketValue(5, ktcPlayers), 1);
+    assert.equal(scale.normalizeKtcMarketValue(5, ktcPlayers), 4);
     assert.equal(scale.normalizeKtcMarketValue(500, ktcPlayers), 100);
   });
 

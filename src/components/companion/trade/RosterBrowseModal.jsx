@@ -19,7 +19,7 @@ const TRADE_LOGO_SIDE_THEME_OPTIONS = { logoSide: 'end' };
 
 export default function RosterBrowseModal({
   roster, partnerName,
-  sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, leagueType,
+  sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, leagueType, format = 'redraft',
   rosterPicks, slots, season, league, drafts, pickValueMap, rosters, ownerNameByRosterId,
   seasonStats, scoringSettings, rankMap, playerTradeValueDetailsMap,
   theirPlayers, theirPicks, theirSideItems,
@@ -80,6 +80,7 @@ export default function RosterBrowseModal({
         adjustedKtcPlayers,
         adjustedDynastyKtcPlayers,
         leagueType,
+        format,
         seasonStats,
         scoringSettings,
         rankMap,
