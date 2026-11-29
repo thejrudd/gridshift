@@ -88,6 +88,41 @@ export async function setSeasonStats(key, pkg) {
   } catch { /* ignore — cache is best-effort */ }
 }
 
+const PLAYERS_DB_KEY = 'sleeper:players:nfl';
+
+/**
+ * True when a cached entry is either the self-revalidating Sleeper players DB
+ * (24h TTL) or a season package whose recorded weeks are all final. These
+ * entries survive routine app-version bumps so patch releases don't force
+ * multi-MB re-downloads on mobile or desktop.
+ */
+export function isCompletedStatsEntry(key, entry) {
+  if (!entry || entry.schemaVersion !== STATS_CACHE_SCHEMA_VERSION) return false;
+  if (key === PLAYERS_DB_KEY) return Boolean(entry.players && typeof entry.players === 'object');
+  const weekEntries = entry.weeks && typeof entry.weeks === 'object' ? Object.values(entry.weeks) : [];
+  return weekEntries.length > 0 && weekEntries.every((weekMeta) => weekMeta?.final === true);
+}
+
+export async function clearVolatileStatsCache() {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const cursorRequest = store.openCursor();
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) return;
+      if (!isCompletedStatsEntry(cursor.key, cursor.value)) cursor.delete();
+      cursor.continue();
+    };
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch { /* ignore */ }
+}
+
 export async function clearStatsCache() {
   try {
     const db = await openDb();
@@ -102,16 +137,16 @@ export async function clearStatsCache() {
 }
 
 /**
- * Called once at app startup, next to checkAndBustCacheIfNeeded(). Wipes the
- * stats store when the app version changes so a build with different scoring
- * or enhancement logic never serves stale packages.
+ * Called once at app startup, next to checkAndBustCacheIfNeeded(). Evicts
+ * volatile current-season and outdated-schema entries on release while keeping
+ * completed historical seasons and the self-revalidating players directory.
  */
 export function checkAndBustStatsCacheIfNeeded() {
   try {
     const stored = localStorage.getItem(VERSION_KEY);
     const current = __APP_VERSION__;
     if (stored !== current) {
-      void clearStatsCache();
+      void clearVolatileStatsCache();
       localStorage.setItem(VERSION_KEY, current);
     }
   } catch { /* ignore — Safari private mode, quota errors, etc. */ }

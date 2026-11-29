@@ -93,18 +93,29 @@ export default function useTradeProposals({ enabled = true } = {}) {
     return () => { cancelled = true; };
   }, [enabled, establishSession, platform, sessionToken, storageKey]);
 
-  const refresh = useCallback(async () => {
+  const lastInboxSignatureRef = useRef('');
+
+  const refresh = useCallback(async ({ silent = false } = {}) => {
     if (!enabled) return null;
     const token = await ensureSession();
     if (!token) return null;
     const version = requestVersionRef.current + 1;
     requestVersionRef.current = version;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const response = await getTradeInbox({ token });
       if (requestVersionRef.current === version) {
-        setInbox({ proposals: response?.proposals ?? [], events: response?.events ?? [], unreadCount: Number(response?.unreadCount ?? 0) });
-        setError(null);
+        const nextInbox = {
+          proposals: response?.proposals ?? [],
+          events: response?.events ?? [],
+          unreadCount: Number(response?.unreadCount ?? 0),
+        };
+        const signature = JSON.stringify(nextInbox);
+        if (signature !== lastInboxSignatureRef.current) {
+          lastInboxSignatureRef.current = signature;
+          setInbox(nextInbox);
+        }
+        setError((prev) => (prev === null ? prev : null));
       }
       return response;
     } catch (requestError) {
@@ -115,7 +126,7 @@ export default function useTradeProposals({ enabled = true } = {}) {
       if (requestVersionRef.current === version) setError(requestError);
       return null;
     } finally {
-      if (requestVersionRef.current === version) setLoading(false);
+      if (!silent && requestVersionRef.current === version) setLoading(false);
     }
   }, [enabled, ensureSession, storageKey]);
 
@@ -136,15 +147,23 @@ export default function useTradeProposals({ enabled = true } = {}) {
   useEffect(() => {
     if (!enabled || platform !== 'sleeper' || !sessionToken) return undefined;
     let cancelled = false;
-    const run = () => { if (!cancelled) void refresh(); };
-    run();
-    const interval = window.setInterval(run, POLL_INTERVAL_MS);
-    const onFocus = () => run();
+    const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+    const run = (silent) => {
+      if (!cancelled && isVisible()) void refresh({ silent });
+    };
+    run(false);
+    const interval = window.setInterval(() => run(true), POLL_INTERVAL_MS);
+    const onFocus = () => run(true);
+    const onVisibilityChange = () => {
+      if (isVisible()) run(true);
+    };
     window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
       window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [enabled, platform, refresh, sessionToken]);
 
