@@ -48,6 +48,8 @@ export function computeTradePlayerValueDetail({
   isDynasty = false,
   seasonStats,
   weeklyStats,
+  priorSeasonStats = null,
+  priorWeeklyStats = null,
   scoringSettings,
   rankMap,
   mergedIDPMap,
@@ -89,6 +91,10 @@ export function computeTradePlayerValueDetail({
   const pts = stats ? calcPointsFromTotals(stats, scoringSettings, player.position) : null;
   const gp = Number(stats?.gp ?? stats?.games_played ?? weeklyStats?.[id]?.length ?? 0);
   const avgPPG = pts != null && gp ? pts / gp : null;
+  const priorStats = priorSeasonStats?.[id];
+  const priorPts = priorStats ? calcPointsFromTotals(priorStats, scoringSettings, player.position) : null;
+  const priorGp = Number(priorStats?.gp ?? priorStats?.games_played ?? priorWeeklyStats?.[id]?.length ?? 0);
+  const priorAvgPPG = priorPts != null && priorGp > 0 ? priorPts / priorGp : null;
   const rankInfo = rankMap?.[id] ?? null;
   const localUtilityScore = leagueUtilityValueMap?.get(id) ?? mergedIDPMap?.get(id) ?? null;
   const ktcOptions = positionCeilings ? { positionCeilings } : undefined;
@@ -129,7 +135,9 @@ export function computeTradePlayerValueDetail({
     utilityScore: Number.isFinite(localUtilityScore) ? localUtilityScore : null,
     valueScale: TRADE_VALUE_SCALE_ID,
     pts,
+    gp,
     avgPPG,
+    priorAvgPPG,
     rankInfo,
     dynastyFallback,
     isEstimated,

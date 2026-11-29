@@ -210,8 +210,32 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   } = useSleeperLeague();
   const {
     players: sleeperPlayers, seasonStats, weeklyStats,
-    statsBySeason, loadPlayers, loadSeasonStats, loadStatsForSeason, statsLoading, espnIdOverrides,
+    statsBySeason, scheduleMap, loadPlayers, loadSeasonStats, loadStatsForSeason, statsLoading, espnIdOverrides,
   } = useSleeperStats();
+  const byeWeekByTeam = useMemo(() => {
+    const map = new Map();
+    if (!scheduleMap || typeof scheduleMap !== 'object') return map;
+    const teamWeeks = new Map();
+    for (let week = 1; week <= 18; week += 1) {
+      const games = scheduleMap[week] ?? scheduleMap[String(week)];
+      if (!games || typeof games !== 'object') continue;
+      for (const team of Object.keys(games)) {
+        const key = normalizeProviderTeam(team) ?? String(team).toUpperCase();
+        if (!teamWeeks.has(key)) teamWeeks.set(key, new Set());
+        teamWeeks.get(key).add(week);
+      }
+    }
+    for (const [team, weeks] of teamWeeks) {
+      if (weeks.size < 16) continue;
+      for (let week = 1; week <= 18; week += 1) {
+        if (!weeks.has(week)) {
+          map.set(team, week);
+          break;
+        }
+      }
+    }
+    return map;
+  }, [scheduleMap]);
   const { darkMode } = useTheme();
 
   const myRosterData = myRoster();
@@ -1217,6 +1241,9 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         leagueType,
         format,
         seasonStats: valuationSeasonStats,
+        weeklyStats: valuationWeeklyStats,
+        priorSeasonStats,
+        priorWeeklyStats,
         scoringSettings,
         rankMap,
         mergedIDPMap,
@@ -1225,16 +1252,33 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         dynastyMarketValueMap,
         currentContextMap: tradeCurrentContextMap,
       });
+      const playerObj = sleeperPlayers?.[it.id] ?? null;
       const adjVal = fallbackTradeValueDetail?.value ?? playerTradeValueMap?.get(it.id) ?? it.val;
       const avgPPG = fallbackTradeValueDetail?.avgPPG != null
         ? Math.round(fallbackTradeValueDetail.avgPPG * 10) / 10
         : null;
+      const totalPts = fallbackTradeValueDetail?.pts != null
+        ? Math.round(fallbackTradeValueDetail.pts * 10) / 10
+        : null;
+      const priorAvgPPG = fallbackTradeValueDetail?.priorAvgPPG != null
+        ? Math.round(fallbackTradeValueDetail.priorAvgPPG * 10) / 10
+        : null;
+      const rawAge = Number(playerObj?.age ?? ktcEntry?.age);
+      const age = Number.isFinite(rawAge) && rawAge > 0 ? Math.round(rawAge) : null;
+      const teamKey = normalizeProviderTeam(playerObj?.team ?? it.team) ?? String(playerObj?.team ?? it.team ?? '').toUpperCase();
+      const rawBye = (teamKey ? byeWeekByTeam.get(teamKey) : null) ?? Number(playerObj?.bye_week ?? playerObj?.metadata?.bye_week);
+      const byeWeek = Number.isInteger(rawBye) && rawBye >= 1 && rawBye <= 18 ? rawBye : null;
       const rankInfo = fallbackTradeValueDetail?.rankInfo ?? null;
 
       return {
         ...it,
         adjVal,
         avgPPG,
+        totalPts,
+        priorAvgPPG,
+        priorSeasonShort: previousSeasonKey ? String(previousSeasonKey).slice(-2) : null,
+        age,
+        byeWeek,
         rankInfo,
         ktcEntry,
         dynastyFallback: fallbackTradeValueDetail?.dynastyFallback ?? it.dynastyFallback ?? false,
@@ -1253,14 +1297,14 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     const side = valueSide(yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers ?? [], leagueType, rosters, pickValueMap, season, adjustedDynastyKtcPlayers, mergedIDPMap, playerTradeValueDetailsMap, league, leagueDrafts);
     return enrichItems(side);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTradeBuilder, yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
+  }, [showTradeBuilder, yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, previousSeasonKey, byeWeekByTeam, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
 
   const theirSide = useMemo(() => {
     if (!showTradeBuilder || !sleeperPlayers) return { total: 0, partialTotal: 0, unvaluedCount: 0, items: [] };
     const side = valueSide(theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers ?? [], leagueType, rosters, pickValueMap, season, adjustedDynastyKtcPlayers, mergedIDPMap, playerTradeValueDetailsMap, league, leagueDrafts);
     return enrichItems(side);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTradeBuilder, theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
+  }, [showTradeBuilder, theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, previousSeasonKey, byeWeekByTeam, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
 
   const verdict = useMemo(
     () => evaluateTrade(yourSide.total, theirSide.total),

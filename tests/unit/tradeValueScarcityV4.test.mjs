@@ -366,6 +366,8 @@ describe('Trade Valuation v4 — Positional Drop-Off & Scarcity Recalibration', 
       adjustedDynastyKtcPlayers: dynastyKtc,
       leagueType: '1qb',
       format: 'keeper',
+      seasonStats: { p1: { gp: 8, rec: 40, rec_yd: 600, rec_td: 4 } },
+      priorSeasonStats: { p1: { gp: 16, rec: 90, rec_yd: 1200, rec_td: 8 } },
       scoringSettings: SCORING,
       leagueUtilityValueMap: new Map([['p1', 70]]),
       ktcMarketValueMap: redraftMarket,
@@ -374,5 +376,8 @@ describe('Trade Valuation v4 — Positional Drop-Off & Scarcity Recalibration', 
 
     assert.equal(detail.marketScore, expectedKeeperMarket);
     assert.equal(detail.value, Math.round(70 * 0.65 + expectedKeeperMarket * 0.35));
+    assert.equal(detail.gp, 8);
+    assert.ok(detail.pts > 0);
+    assert.ok(detail.priorAvgPPG > 0);
   });
 });

@@ -17,11 +17,22 @@ function getTradeAssetMetaSegments(item) {
     return [];
   }
 
-  // Average and estimate state stay in the fixed value block, so the identity
-  // line only carries team and rank context and cannot grow into a third line.
+  const rankSegment = item.rankInfo
+    ? (item.totalPts != null
+      ? `#${item.rankInfo.rank} ${item.rankInfo.posLabel} (${item.totalPts.toFixed(1)} pts)`
+      : `#${item.rankInfo.rank} ${item.rankInfo.posLabel}`)
+    : (item.totalPts != null ? `${item.totalPts.toFixed(1)} pts` : null);
+
+  const priorSegment = item.priorAvgPPG != null
+    ? `${item.priorSeasonShort ? `'${item.priorSeasonShort}` : 'Prev'} ${item.priorAvgPPG.toFixed(1)} avg`
+    : null;
+
   const segments = [
     [item.position, item.team].filter(Boolean).join(' · '),
-    item.rankInfo ? `#${item.rankInfo.rank} ${item.rankInfo.posLabel}` : null,
+    item.age != null ? `Age ${item.age}` : null,
+    item.byeWeek != null ? `Bye Wk ${item.byeWeek}` : null,
+    rankSegment,
+    priorSegment,
     ...getTradeCurrentContextLabels(item.currentContext),
   ];
   return segments.filter(Boolean);
