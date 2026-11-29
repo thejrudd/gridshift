@@ -399,7 +399,7 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
             lineHeight: 1.35,
           }}
         >
-          Scores reflect objective value — an uneven deal can still make sense if it's a net improvement for your team.
+          Scores reflect objective value — an uneven deal can still make sense if it's a net improvement for both teams.
         </div>
       )}
     </div>
