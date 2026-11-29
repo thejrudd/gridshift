@@ -461,14 +461,53 @@ function valueOverWaivers(points, starterLine, waiverLine, benchWeight = MAX_BEN
 }
 
 // One convex-above-replacement curve for every position: the waiver line
-// scores 15, elite 98.5th-percentile starter VOW anchors 100, and the convex
-// exponent (1.38) separates steep positional cliffs from flat-slope positions
-// without arbitrary position caps so two average starters cannot outscore an
-// elite RB1/WR1. Negative VOW decays smoothly from 15 toward 0.
-const WAIVER_SCORE = 15;
-const TOP_STARTER_QUANTILE = 0.985;
-const PRODUCTION_CURVE_EXPONENT = 1.38;
+// scores 12, the top-tier starter pool (96th percentile VOW) anchors 100, and
+// the balanced convex exponent (1.15) lifts weekly starters into a clear
+// 48–82 tradable range above waivers while preserving elite separation.
+// Uneven multi-player trades pair this with a league-relative Open Roster Spot
+// adjustment rather than over-compressing individual starter scores.
+const WAIVER_SCORE = 12;
+const TOP_STARTER_QUANTILE = 0.96;
+const PRODUCTION_CURVE_EXPONENT = 1.15;
 const MIN_CURVE_SPREAD = 0.25;
+
+/**
+ * Compute the league-relative value of one open roster spot on uneven trades
+ * (2-for-1, 3-for-1, etc.). Shallow leagues (8–10 teams) have stronger waiver
+ * wires (~15–18), while deep leagues (16+ teams) have thinner waivers (~8–11).
+ * Uses actual unrostered players' local values when rosters are populated,
+ * falling back to a smooth league-size baseline otherwise.
+ */
+export function computeLeagueRosterSpotValue({ leagueUtilityValueMap = null, rosters = [], league = null } = {}) {
+  const teams = Array.isArray(rosters) && rosters.length > 0
+    ? rosters.length
+    : Number(league?.total_rosters) || 12;
+  const sizeBaseline = Math.max(7, Math.min(18, Math.round(24 - teams * 0.9)));
+
+  if (!(leagueUtilityValueMap instanceof Map) || !leagueUtilityValueMap.size || !Array.isArray(rosters) || !rosters.length) {
+    return sizeBaseline;
+  }
+
+  const rostered = rosteredPlayerIds(rosters);
+  if (!rostered.size) return sizeBaseline;
+
+  const freeAgentScores = [];
+  for (const [id, score] of leagueUtilityValueMap) {
+    if (rostered.has(String(id)) || !Number.isFinite(score) || score <= 0) continue;
+    freeAgentScores.push(score);
+  }
+  if (freeAgentScores.length < 3) return sizeBaseline;
+
+  freeAgentScores.sort((a, b) => b - a);
+  const topSample = freeAgentScores.slice(0, 6);
+  const sampleMedian = quantile(topSample, 0.5);
+  if (!Number.isFinite(sampleMedian)) return sizeBaseline;
+
+  // Blend observed waiver wire quality with league-size depth baseline and keep
+  // bounded within [6, 18] so outliers never distort uneven trades.
+  const blended = Math.round(sampleMedian * 0.65 + sizeBaseline * 0.35);
+  return Math.max(6, Math.min(18, blended));
+}
 
 function buildProductionCurve(starterValues) {
   const topVow = Math.max(MIN_CURVE_SPREAD, quantile(starterValues, TOP_STARTER_QUANTILE) ?? MIN_CURVE_SPREAD);

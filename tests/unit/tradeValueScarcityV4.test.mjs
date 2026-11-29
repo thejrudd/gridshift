@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { DEFAULT_SCORING, importLeagueScoring } from '../../src/utils/scoringEngine.js';
 import { productionAdjustedValue } from '../../src/utils/ktcApi.js';
 import { computeTradePlayerValueDetail } from '../../src/utils/tradeValue.js';
-import { detectLeagueFormat, detectLeagueType } from '../../src/utils/tradeEngine.js';
+import { computeRosterSpotAdjustment, detectLeagueFormat, detectLeagueType } from '../../src/utils/tradeEngine.js';
 import {
   TRADE_VALUE_SCALE_ID,
   LEGACY_TRADE_VALUE_SCALE_IDS,
   resolveTradeSlotGroups,
   computePositionLocalCeilings,
+  computeLeagueRosterSpotValue,
   computeFantasyViabilityTradeValues,
   getTradeAvailabilityFactor,
   getPositionAgeWindow,
@@ -446,5 +447,38 @@ describe('Trade Valuation v4 — Positional Drop-Off & Scarcity Recalibration', 
 
     // Offensive positions stay 1.0 here (KTC handles offensive age pricing).
     assert.equal(getIdpAgeFactor('RB', 28, 'dynasty'), 1);
+  });
+
+  it('computes league-relative Open Roster Spot values (shallow > standard > deep) and applies them on uneven trades', () => {
+    const shallow10 = computeLeagueRosterSpotValue({ league: { total_rosters: 10 } });
+    const standard12 = computeLeagueRosterSpotValue({ league: { total_rosters: 12 } });
+    const deep16 = computeLeagueRosterSpotValue({ league: { total_rosters: 16 } });
+    assert.ok(shallow10 > standard12, `10-team spot (${shallow10}) should exceed 12-team (${standard12})`);
+    assert.ok(standard12 > deep16, `12-team spot (${standard12}) should exceed 16-team (${deep16})`);
+
+    // Observed free agents on waivers move the spot value dynamically.
+    const richWaivers = computeLeagueRosterSpotValue({
+      leagueUtilityValueMap: new Map([['r1', 90], ['fa1', 20], ['fa2', 19], ['fa3', 18], ['fa4', 17]]),
+      rosters: [{ roster_id: 1, players: ['r1'] }, { roster_id: 2, players: [] }, { roster_id: 3, players: [] }, { roster_id: 4, players: [] }, { roster_id: 5, players: [] }, { roster_id: 6, players: [] }, { roster_id: 7, players: [] }, { roster_id: 8, players: [] }, { roster_id: 9, players: [] }, { roster_id: 10, players: [] }],
+    });
+    const thinWaivers = computeLeagueRosterSpotValue({
+      leagueUtilityValueMap: new Map([['r1', 90], ['fa1', 9], ['fa2', 8], ['fa3', 7], ['fa4', 6]]),
+      rosters: Array.from({ length: 16 }, (_, idx) => ({ roster_id: idx + 1, players: idx === 0 ? ['r1'] : [] })),
+    });
+    assert.ok(richWaivers > thinWaivers, `Rich waivers (${richWaivers}) should exceed thin waivers (${thinWaivers})`);
+
+    // 2-for-1 awards 1 open roster spot to the 1-player side; equal counts or 0-player sides award 0.
+    assert.deepEqual(computeRosterSpotAdjustment(1, 2, 10), {
+      yourBonus: 10, theirBonus: 0, yourExtraSpots: 1, theirExtraSpots: 0, spotValue: 10,
+    });
+    assert.deepEqual(computeRosterSpotAdjustment(3, 1, 10), {
+      yourBonus: 0, theirBonus: 20, yourExtraSpots: 0, theirExtraSpots: 2, spotValue: 10,
+    });
+    assert.deepEqual(computeRosterSpotAdjustment(2, 2, 10), {
+      yourBonus: 0, theirBonus: 0, yourExtraSpots: 0, theirExtraSpots: 0, spotValue: 10,
+    });
+    assert.deepEqual(computeRosterSpotAdjustment(0, 2, 10), {
+      yourBonus: 0, theirBonus: 0, yourExtraSpots: 0, theirExtraSpots: 0, spotValue: 10,
+    });
   });
 });

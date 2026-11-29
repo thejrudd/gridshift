@@ -125,10 +125,11 @@ export default function ValuationInfoSheet({ format, leagueType, scoringSettings
             </h3>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--color-label)' }}>
               GridShift values players by how hard they are to replace in your league: points per game above what the
-              waiver wire offers at their position, with full credit for outscoring the last starter. About 15 is
-              waiver-wire level, average starters sit around 35–40, and elite difference-makers reach 95–100 so two
-              average starters do not outweigh a true star. Offense and defense compete on the same scale with no
-              artificial position caps. Trade-side totals can exceed 100.
+              waiver wire offers at their position, with full credit for outscoring the last starter. About 12 is
+              waiver-wire level, solid weekly starters sit around 50–75, and elite difference-makers reach 95–100.
+              On uneven trades (like 2-for-1), an explicit Open Roster Spot adjustment scaled to your league's waiver
+              wire accounts for the extra spot without changing individual player values. Offense and defense compete
+              on the same scale with no artificial position caps.
             </p>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--color-label-secondary)' }}>
               Production drives the score, with snap share distinguishing workhorse vs. committee roles for RBs, WRs,

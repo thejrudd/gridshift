@@ -402,6 +402,27 @@ export function valueSide(playerIds, pickItems, sleeperPlayers, ktcPlayers, leag
  * Evaluate a trade's fairness.
  * @returns {{ verdict: 'fair'|'favors_you'|'favors_them', gap: number, pct: number }}
  */
+/**
+ * Compute the open-roster-spot adjustment for uneven multi-player trades
+ * (e.g., 2-for-1 or 3-for-1). Draft picks are excluded because they do not
+ * occupy an active in-season roster spot. When both sides include at least one
+ * player and counts differ, the side giving fewer players receives
+ * `extraSpots * spotValue` to reflect the open roster spot / waiver add.
+ */
+export function computeRosterSpotAdjustment(yourPlayerCount, theirPlayerCount, spotValue = 12) {
+  const yours = Math.max(0, Math.floor(Number(yourPlayerCount) || 0));
+  const theirs = Math.max(0, Math.floor(Number(theirPlayerCount) || 0));
+  const unit = Math.max(0, Math.round(Number(spotValue) || 0));
+  if (yours === 0 || theirs === 0 || yours === theirs || unit === 0) {
+    return { yourBonus: 0, theirBonus: 0, yourExtraSpots: 0, theirExtraSpots: 0, spotValue: unit };
+  }
+  const diff = Math.abs(yours - theirs);
+  if (yours < theirs) {
+    return { yourBonus: diff * unit, theirBonus: 0, yourExtraSpots: diff, theirExtraSpots: 0, spotValue: unit };
+  }
+  return { yourBonus: 0, theirBonus: diff * unit, yourExtraSpots: 0, theirExtraSpots: diff, spotValue: unit };
+}
+
 export function evaluateTrade(yourTotal, theirTotal) {
   if (!Number.isFinite(yourTotal) || !Number.isFinite(theirTotal)) {
     return { verdict: 'unavailable', gap: null, pct: null };

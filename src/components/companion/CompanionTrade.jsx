@@ -21,11 +21,12 @@ import { getFantasyRankingsDataMode } from '../../utils/seasonAvailability';
 import { mapFantasyProjectionsToSleeperPlayers } from '../../utils/fantasyProjections.js';
 import { normalizeProviderTeam } from '../../utils/providerPlayerIdentity.js';
 import { calcPoints } from '../../utils/scoringEngine';
-import { buildTradeCurrentContextMap } from '../../utils/tradeValueScale.js';
+import { buildTradeCurrentContextMap, computeLeagueRosterSpotValue } from '../../utils/tradeValueScale.js';
 import {
   buildRosterPicks,
   isSeasonDraftComplete,
   valueSide,
+  computeRosterSpotAdjustment,
   evaluateTrade,
   suggestPackage,
   buildCandidatePool,
@@ -1305,21 +1306,55 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     return { ...side, items: enriched, total, partialTotal, unvaluedCount };
   }
 
+  const rosterSpotValue = useMemo(
+    () => computeLeagueRosterSpotValue({ leagueUtilityValueMap, rosters, league }),
+    [leagueUtilityValueMap, rosters, league],
+  );
+
   // Value calculations — show player cards immediately once sleeperPlayers is loaded,
   // even if KTC hasn't resolved yet (local utility values remain available).
-  const yourSide = useMemo(() => {
+  const yourSideRaw = useMemo(() => {
     if (!showTradeBuilder || !sleeperPlayers) return { total: 0, partialTotal: 0, unvaluedCount: 0, items: [] };
     const side = valueSide(yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers ?? [], leagueType, rosters, pickValueMap, season, adjustedDynastyKtcPlayers, mergedIDPMap, playerTradeValueDetailsMap, league, leagueDrafts);
     return enrichItems(side);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showTradeBuilder, yourPlayers, yourPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, previousSeasonKey, byeWeekByTeam, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
 
-  const theirSide = useMemo(() => {
+  const theirSideRaw = useMemo(() => {
     if (!showTradeBuilder || !sleeperPlayers) return { total: 0, partialTotal: 0, unvaluedCount: 0, items: [] };
     const side = valueSide(theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers ?? [], leagueType, rosters, pickValueMap, season, adjustedDynastyKtcPlayers, mergedIDPMap, playerTradeValueDetailsMap, league, leagueDrafts);
     return enrichItems(side);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showTradeBuilder, theirPlayers, theirPicks, sleeperPlayers, adjustedKtcPlayers, adjustedDynastyKtcPlayers, mergedIDPMap, leagueType, format, rosters, pickValueMap, season, previousSeasonKey, byeWeekByTeam, league, leagueDrafts, playerTradeValueDetailsMap, playerTradeValueMap, rankMap]);
+
+  const rosterSpotAdjustment = useMemo(
+    () => computeRosterSpotAdjustment(yourPlayers.length, theirPlayers.length, rosterSpotValue),
+    [yourPlayers.length, theirPlayers.length, rosterSpotValue],
+  );
+
+  const yourSide = useMemo(() => {
+    const bonus = rosterSpotAdjustment.yourBonus;
+    return {
+      ...yourSideRaw,
+      total: yourSideRaw.total != null ? yourSideRaw.total + bonus : null,
+      partialTotal: (yourSideRaw.partialTotal ?? 0) + bonus,
+      rosterSpotBonus: bonus,
+      rosterSpotCount: rosterSpotAdjustment.yourExtraSpots,
+      leagueSize: rosters?.length ?? null,
+    };
+  }, [yourSideRaw, rosterSpotAdjustment, rosters?.length]);
+
+  const theirSide = useMemo(() => {
+    const bonus = rosterSpotAdjustment.theirBonus;
+    return {
+      ...theirSideRaw,
+      total: theirSideRaw.total != null ? theirSideRaw.total + bonus : null,
+      partialTotal: (theirSideRaw.partialTotal ?? 0) + bonus,
+      rosterSpotBonus: bonus,
+      rosterSpotCount: rosterSpotAdjustment.theirExtraSpots,
+      leagueSize: rosters?.length ?? null,
+    };
+  }, [theirSideRaw, rosterSpotAdjustment, rosters?.length]);
 
   const verdict = useMemo(
     () => evaluateTrade(yourSide.total, theirSide.total),

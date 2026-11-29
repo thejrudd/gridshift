@@ -394,7 +394,7 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
 }
 
 // ── TradePlate ─────────────────────────────────────────────────────────────────
-function TradePlate({ side, items, onRemovePlayer, onRemovePick, onAddPlayer, onAddPick, onOpenPlayer, shelfDragRef, onDropFromShelf }) {
+function TradePlate({ side, items, rosterSpotBonus = 0, rosterSpotCount = 0, leagueSize = null, onRemovePlayer, onRemovePick, onAddPlayer, onAddPick, onOpenPlayer, shelfDragRef, onDropFromShelf }) {
   const { darkMode } = useTheme();
   // null | 'valid' | 'invalid'
   const [dragState, setDragState] = useState(null);
@@ -452,6 +452,38 @@ function TradePlate({ side, items, onRemovePlayer, onRemovePick, onAddPlayer, on
       {items.map((item) => (
         <TradeSideAssetRow key={item.id} item={item} darkMode={darkMode} onOpenPlayer={onOpenPlayer} onRemove={() => item.type === 'player' ? onRemovePlayer(item.id) : onRemovePick(item.id)} />
       ))}
+      {rosterSpotBonus > 0 && rosterSpotCount > 0 && (
+        <div
+          data-testid={`trade-open-roster-spot-${side}`}
+          className="flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5"
+          style={{
+            border: '1px dashed var(--color-separator)',
+            background: 'var(--color-fill)',
+            color: 'var(--color-label-secondary)',
+          }}
+        >
+          <div className="min-w-0">
+            <div style={{ fontSize: 'var(--type-meta)', fontWeight: 700, color: 'var(--color-label)', lineHeight: 1.2 }}>
+              {rosterSpotCount === 1 ? 'Open Roster Spot' : `${rosterSpotCount} Open Roster Spots`}
+            </div>
+            <div style={{ fontSize: 'var(--type-label)', fontWeight: 600, color: 'var(--color-label-tertiary)', marginTop: 2 }}>
+              {leagueSize ? `${leagueSize}-team waiver wire adjustment` : 'League waiver wire adjustment'}
+            </div>
+          </div>
+          <span
+            style={{
+              fontFamily: df,
+              fontSize: 'var(--type-heading-sm)',
+              fontWeight: 800,
+              color: 'var(--color-label)',
+              fontVariantNumeric: 'tabular-nums',
+              flexShrink: 0,
+            }}
+          >
+            +{rosterSpotBonus}
+          </span>
+        </div>
+      )}
       {items.length === 0 && (
         <div
           className="hidden lg:flex flex-1 min-h-[92px] items-center justify-center text-center rounded-lg"
@@ -1064,6 +1096,9 @@ export default function TradeProposalBuilder({
                             side="yours"
                             items={yourSide.items}
                             total={yourSide.total}
+                            rosterSpotBonus={yourSide.rosterSpotBonus}
+                            rosterSpotCount={yourSide.rosterSpotCount}
+                            leagueSize={yourSide.leagueSize}
                             onRemovePlayer={id => removePlayer('yours', id)}
                             onRemovePick={key => removePick('yours', key)}
                             onAddPlayer={() => setPickerOpen({ side: 'yours', type: 'player' })}
@@ -1075,6 +1110,9 @@ export default function TradeProposalBuilder({
                             side="theirs"
                             items={theirSide.items}
                             total={theirSide.total}
+                            rosterSpotBonus={theirSide.rosterSpotBonus}
+                            rosterSpotCount={theirSide.rosterSpotCount}
+                            leagueSize={theirSide.leagueSize}
                             onRemovePlayer={id => removePlayer('theirs', id)}
                             onRemovePick={key => removePick('theirs', key)}
                             onAddPlayer={partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'player' }) : null}
@@ -1118,6 +1156,9 @@ export default function TradeProposalBuilder({
                         side="yours"
                         items={yourSide.items}
                         total={yourSide.total}
+                        rosterSpotBonus={yourSide.rosterSpotBonus}
+                        rosterSpotCount={yourSide.rosterSpotCount}
+                        leagueSize={yourSide.leagueSize}
                         onRemovePlayer={id => removePlayer('yours', id)}
                         onRemovePick={key => removePick('yours', key)}
                         onAddPlayer={() => setPickerOpen({ side: 'yours', type: 'player' })}
@@ -1129,6 +1170,9 @@ export default function TradeProposalBuilder({
                         side="theirs"
                         items={theirSide.items}
                         total={theirSide.total}
+                        rosterSpotBonus={theirSide.rosterSpotBonus}
+                        rosterSpotCount={theirSide.rosterSpotCount}
+                        leagueSize={theirSide.leagueSize}
                         onRemovePlayer={id => removePlayer('theirs', id)}
                         onRemovePick={key => removePick('theirs', key)}
                         onAddPlayer={partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'player' }) : null}
