@@ -12,6 +12,7 @@ import { detectLeagueFormat, detectLeagueType } from '../../utils/tradeEngine';
 import {
   combineTradeValueSignals,
   fmtTradeValue,
+  getPositionAgeWindow,
   normalizeKtcMarketValue,
   normalizeKtcMarketValues,
 } from '../../utils/tradeValueScale';
@@ -25,17 +26,8 @@ function fairnessTier(pct) {
   return          { label: 'Significant Overpay', color: 'var(--color-accent-red)' };
 }
 
-// Position-specific career window thresholds
-const POS_WINDOWS = {
-  QB:  { emerging: 25, primeEnd: 35, latePrimeEnd: 39 },
-  RB:  { emerging: 22, primeEnd: 26, latePrimeEnd: 29 },
-  WR:  { emerging: 23, primeEnd: 29, latePrimeEnd: 32 },
-  TE:  { emerging: 24, primeEnd: 30, latePrimeEnd: 33 },
-};
-const DEFAULT_WINDOW = { emerging: 23, primeEnd: 29, latePrimeEnd: 32 };
-
 function getWindow(position) {
-  return POS_WINDOWS[(position ?? '').toUpperCase()] ?? DEFAULT_WINDOW;
+  return getPositionAgeWindow(position);
 }
 
 function dynastyWindow(age, position) {

@@ -533,6 +533,56 @@ const IDP_ROLE_MAX_MULT = 1.05;
 const IDP_ROLE_MIN_MULT = 0.82;
 const IDP_ROLE_FLOOR_SHARE = 0.35;
 
+/**
+ * Canonical position-specific NFL career windows used by both CompareTradePanel
+ * career-phase labels and Keeper/Dynasty IDP age adjustments.
+ * DL holds prime longer (~31) than LB (~29), DB (~29), or RB (~26).
+ */
+export const POSITION_AGE_WINDOWS = Object.freeze({
+  QB: Object.freeze({ emerging: 25, primeEnd: 35, latePrimeEnd: 39 }),
+  RB: Object.freeze({ emerging: 22, primeEnd: 26, latePrimeEnd: 29 }),
+  WR: Object.freeze({ emerging: 23, primeEnd: 29, latePrimeEnd: 32 }),
+  TE: Object.freeze({ emerging: 24, primeEnd: 30, latePrimeEnd: 33 }),
+  DL: Object.freeze({ emerging: 24, primeEnd: 31, latePrimeEnd: 34 }),
+  LB: Object.freeze({ emerging: 23, primeEnd: 29, latePrimeEnd: 32 }),
+  DB: Object.freeze({ emerging: 23, primeEnd: 29, latePrimeEnd: 32 }),
+  K:  Object.freeze({ emerging: 25, primeEnd: 36, latePrimeEnd: 40 }),
+});
+const DEFAULT_AGE_WINDOW = Object.freeze({ emerging: 23, primeEnd: 29, latePrimeEnd: 32 });
+
+export function getPositionAgeWindow(position) {
+  const group = normalizeTradePositionGroup(position);
+  return (group && POSITION_AGE_WINDOWS[group]) || DEFAULT_AGE_WINDOW;
+}
+
+/**
+ * Position-specific age multiplier for IDP (DL/LB/DB) in Keeper and Dynasty
+ * leagues, where KTC provides no market age signal. Redraft is always 1.0.
+ * Players inside their position's prime window (e.g., DL ages 24–31) receive
+ * 1.0 (zero penalty). Young breakouts get a mild lift; gradual decline starts
+ * only past each position's real primeEnd.
+ */
+export function getIdpAgeFactor(position, age, format = 'redraft') {
+  if (format !== 'keeper' && format !== 'dynasty') return 1;
+  const group = normalizeTradePositionGroup(position);
+  if (!group || !IDP_GROUPS.has(group)) return 1;
+  const numericAge = Number(age);
+  if (!Number.isFinite(numericAge) || numericAge <= 0) return 1;
+
+  const { emerging, primeEnd } = getPositionAgeWindow(group);
+  const formatScale = format === 'dynasty' ? 1 : 0.55;
+
+  if (numericAge < emerging) {
+    const yearsUnder = Math.min(3, emerging - numericAge);
+    return 1 + yearsUnder * 0.03 * formatScale;
+  }
+  if (numericAge <= primeEnd) return 1;
+
+  const yearsPast = numericAge - primeEnd;
+  const drop = Math.min(0.25, yearsPast * 0.05) * formatScale;
+  return 1 - drop;
+}
+
 function computeIdpRoleMultiplier(share, shareNorm, roleConfidence) {
   if (!Number.isFinite(share) || !(shareNorm > 0)) return 1;
   const relShare = share / shareNorm;
@@ -645,6 +695,7 @@ export function computeFantasyViabilityTradeValues({
       currentVolume,
       priorVolume,
       availability: getTradeAvailabilityFactor(player, currentContextMap?.get(String(id)), format),
+      ageFactor: getIdpAgeFactor(group, player?.age, format),
       canPlayNow: getTradeAvailabilityFactor(player, currentContextMap?.get(String(id))) >= WAIVER_MIN_AVAILABILITY,
     });
   }
@@ -758,7 +809,7 @@ export function computeFantasyViabilityTradeValues({
       : 1;
     const score = Number.isFinite(baseScore) ? baseScore * idpRoleMultiplier : null;
     if (Number.isFinite(score)) {
-      result.set(id, Math.max(1, Math.min(100, Math.round(score * evidence.availability))));
+      result.set(id, Math.max(1, Math.min(100, Math.round(score * evidence.availability * (evidence.ageFactor ?? 1)))));
     }
   }
 

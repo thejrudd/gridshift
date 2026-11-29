@@ -11,6 +11,8 @@ import {
   computePositionLocalCeilings,
   computeFantasyViabilityTradeValues,
   getTradeAvailabilityFactor,
+  getPositionAgeWindow,
+  getIdpAgeFactor,
   normalizeKtcMarketValues,
   normalizeKtcMarketValue,
   combineTradeValueSignals,
@@ -413,5 +415,36 @@ describe('Trade Valuation v4 — Positional Drop-Off & Scarcity Recalibration', 
       earlyWithLowPrior.get('RB-3') < earlyNoPrior.get('RB-3'),
       `At 2 games played, low prior season should temper RB-3 (${earlyWithLowPrior.get('RB-3')} < ${earlyNoPrior.get('RB-3')})`,
     );
+  });
+
+  it('applies position-specific IDP age curves in keeper and dynasty with zero penalty for a 28yo DL', () => {
+    assert.equal(getPositionAgeWindow('DL').primeEnd, 31);
+    assert.equal(getPositionAgeWindow('DE').primeEnd, 31);
+    assert.equal(getPositionAgeWindow('LB').primeEnd, 29);
+    assert.equal(getPositionAgeWindow('DB').primeEnd, 29);
+    assert.equal(getPositionAgeWindow('RB').primeEnd, 26);
+
+    // Redraft is always 100% age-neutral.
+    assert.equal(getIdpAgeFactor('DL', 22, 'redraft'), 1);
+    assert.equal(getIdpAgeFactor('DL', 28, 'redraft'), 1);
+    assert.equal(getIdpAgeFactor('DL', 34, 'redraft'), 1);
+
+    // A 28-year-old DL is squarely in prime (24-31): zero penalty in keeper & dynasty.
+    assert.equal(getIdpAgeFactor('DL', 28, 'keeper'), 1);
+    assert.equal(getIdpAgeFactor('DL', 28, 'dynasty'), 1);
+
+    // A 30-year-old DL is still in prime (1.0), whereas a 30-year-old LB/DB has just begun gradual decline.
+    assert.equal(getIdpAgeFactor('DL', 30, 'dynasty'), 1);
+    assert.ok(getIdpAgeFactor('LB', 30, 'dynasty') < 1);
+    assert.ok(getIdpAgeFactor('DB', 30, 'dynasty') < 1);
+
+    // Young emerging DL gets a mild lift; post-prime 33yo DL gets a gentle discount (stronger in dynasty than keeper).
+    assert.ok(getIdpAgeFactor('DL', 22, 'keeper') > 1);
+    assert.ok(getIdpAgeFactor('DL', 22, 'dynasty') > getIdpAgeFactor('DL', 22, 'keeper'));
+    assert.ok(getIdpAgeFactor('DL', 33, 'keeper') < 1);
+    assert.ok(getIdpAgeFactor('DL', 33, 'dynasty') < getIdpAgeFactor('DL', 33, 'keeper'));
+
+    // Offensive positions stay 1.0 here (KTC handles offensive age pricing).
+    assert.equal(getIdpAgeFactor('RB', 28, 'dynasty'), 1);
   });
 });
