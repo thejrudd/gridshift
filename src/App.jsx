@@ -2845,10 +2845,11 @@ function AppInner() {
                       companionView: 'schedule',
                       scheduleRosterId: rosterId,
                     }, { replace: true })}
-                    onOpenWeek={(week) => applyRoute({
+                    onOpenWeek={(week, rosterId = null) => applyRoute({
                       activeTab: 'fantasy',
                       companionView: 'matchups',
                       matchupWeek: week,
+                      matchupRosterId: rosterId != null ? String(rosterId) : null,
                     })}
                   />
                 </Suspense>
