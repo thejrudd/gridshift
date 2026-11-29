@@ -389,6 +389,19 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
         </div>
         <TeamBlock name={partnerName || 'Select Partner'} total={theirTotal} partial={theirPartial} avatar={partnerAvatar} align="right" />
       </div>
+      {hasItems && !valuesUnavailable && (v === 'favors_you' || v === 'favors_them') && (
+        <div
+          style={{
+            marginTop: 10,
+            textAlign: 'center',
+            fontSize: 'var(--type-label)',
+            color: 'var(--color-label-tertiary)',
+            lineHeight: 1.35,
+          }}
+        >
+          Scores reflect objective value — an uneven deal can still work when trading from a surplus into a position of need.
+        </div>
+      )}
     </div>
   );
 }
