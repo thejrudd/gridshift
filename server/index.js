@@ -11,6 +11,7 @@ import { createUpstreamClient } from './playerDataUpstream.js';
 import { createLiveGameSnapshotStore } from './liveGameSnapshots.js';
 import { createLivePlaysArchive, getLivePlaysArchiveConfig } from './livePlaysArchive.js';
 import { createLiveRouter, getLiveConfigStatus } from './liveHandlers.js';
+import { createSeasonScheduleService } from './seasonScheduleService.js';
 import { createStatisticsScoresRouter } from './statisticsScoresHandlers.js';
 import { createFinishedGameDetailStore } from './finishedGameDetails.js';
 import { createPlayerSeasonRouter } from './playerSeasonHandlers.js';
@@ -21,6 +22,7 @@ import { createPredictionsSyncRouter } from './predictionsSyncHandlers.js';
 import { createTradeProposalRouter, createTradeShareApiRouter, createTradeShareRouter } from './tradeProposalHandlers.js';
 
 const app = express();
+const seasonSchedule = createSeasonScheduleService();
 const port = Number(process.env.PORT ?? process.env.GRIDSHIFT_API_PORT ?? 3001);
 const host = process.env.HOST ?? process.env.GRIDSHIFT_API_HOST ?? '0.0.0.0';
 const trustProxyHops = Math.max(0, Number.parseInt(process.env.GRIDSHIFT_TRUST_PROXY_HOPS ?? '0', 10) || 0);
@@ -74,7 +76,10 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.get('/api/statistics/scores/season-schedule', seasonSchedule.send);
+
 app.use('/api/live', createLiveRouter({
+  applyScheduleKickoffs: seasonSchedule.applyKickoffs,
   gateway: balldontlieGateway,
   snapshotStore: liveGameSnapshotStore,
   // Also escrows finished weeks' game lists and finished games' player stats.
@@ -83,6 +88,7 @@ app.use('/api/live', createLiveRouter({
 // Mounted before the Scores router so `/team-stats` never reaches its handlers.
 app.use('/api/statistics/scores/team-stats', createNflTeamStatsRouter());
 app.use('/api/statistics/scores', createStatisticsScoresRouter({
+  applyScheduleKickoffs: seasonSchedule.applyKickoffs,
   gateway: balldontlieGateway,
   snapshotStore: liveGameSnapshotStore,
   // Escrows finished games' detail (game, player stats, team stats).
@@ -115,5 +121,6 @@ if (playerDataService) {
 }
 
 app.listen(port, host, () => {
+  seasonSchedule.start();
   console.log(`GridShift API listening on ${host}:${port}`);
 });

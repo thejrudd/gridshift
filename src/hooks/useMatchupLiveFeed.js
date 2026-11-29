@@ -300,6 +300,7 @@ export default function useMatchupLiveFeed({
   week: requestedWeek = null,
   allowSandbox = true,
   projectionTables = null,
+  matchupScheduleMap = null,
 } = {}) {
   // Dev-only. Returns null in production, where the whole module is dropped.
   const sandboxState = useLiveSandbox();
@@ -580,7 +581,7 @@ export default function useMatchupLiveFeed({
     const rows = matchups.filter((row) => Number(row?.matchup_id) === wanted).slice(0, 2);
     return rows.length ? { matchupId: wanted, rows } : null;
   }, [matchupId, matchups, week]);
-  const activeScheduleMapForContext = scheduleMap ?? localScheduleMap;
+  const activeScheduleMapForContext = (sandbox ? scheduleMap : matchupScheduleMap ?? scheduleMap) ?? localScheduleMap;
 
   // Keyed by content: every live refresh replaces the matchup rows, and a new
   // array here would re-create the fetch callback and refetch in a loop.

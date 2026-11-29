@@ -2,6 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getWeeklyStats } from '../api/sleeperApi';
 import { useSleeperLeague, useSleeperStats } from '../context/SleeperContext';
+import { usePublishedSchedule } from '../context/PublishedScheduleContext.js';
+import { mergeSeasonScheduleResultsIntoMap } from '../utils/seasonScheduleResults.js';
 import { useTheme } from '../context/ThemeContext';
 import { getNflTeamLogoUrl } from '../utils/companionAssetVisuals';
 import { fetchSeasonSchedule } from '../utils/playerApi';
@@ -547,9 +549,11 @@ const PlayerStatsVisual = ({
   const selectedWeeklyStats = shouldUseContextStats
     ? weeklyStats
     : weeklyStatsBySeason[selectedSeasonKey];
-  const selectedScheduleMap = shouldUseContextStats
+  const publishedSchedule = usePublishedSchedule();
+  const selectedScheduleMap = useMemo(() => (shouldUseContextStats
     ? scheduleMap
-    : scheduleMapBySeason[selectedSeasonKey];
+    : mergeSeasonScheduleResultsIntoMap(scheduleMapBySeason[selectedSeasonKey], publishedSchedule, selectedSeasonKey)
+  ), [publishedSchedule, scheduleMap, scheduleMapBySeason, selectedSeasonKey, shouldUseContextStats]);
   const selectedStatsLoading = shouldUseContextStats
     ? statsLoading
     : Boolean(weeklyStatsLoadingBySeason[selectedSeasonKey] || scheduleLoadingBySeason[selectedSeasonKey]);

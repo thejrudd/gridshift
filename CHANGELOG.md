@@ -1682,3 +1682,9 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Timeout bars** - The Scores header counts timeouts from the play feed, so a bar goes away when the timeout appears in the plays instead of before.
 - **Corrected plays in Matchups** - When a play's description is rewritten after the fact, its fantasy points are re-scored everywhere the original counted, and finished games are rechecked for corrections every 15 minutes.
 - **Live game clock** - The clock runs for 50 seconds without a new play before it holds and shows Waiting for update.
+
+## v9.4.15 - NFL Schedule Flex Fix
+*2026-11-28*
+
+- **Week 12 Sunday Night Football** - Corrected Raiders at Browns to 8:20 p.m. ET on NBC, Patriots at Chargers to 4:05 p.m. ET on CBS, and Titans at Jaguars to 1:00 p.m. ET on FOX.
+- **Schedule updates** - GridShift saves revised NFL kickoffs and broadcasts on the server and checks for flexes every 15 minutes. Open Statistics, Fantasy Matchups, Fantasy Live, Predictions, and Search views pick up the published schedule. Saved game picks and live scores remain intact.

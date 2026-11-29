@@ -390,6 +390,7 @@ function sendLiveError(res, error, fallbackMessage) {
 export function createLiveRouter({
   gateway: injectedGateway,
   snapshotStore: injectedSnapshotStore,
+  applyScheduleKickoffs = (games) => games,
   // The on-disk archive of finished games (livePlaysArchive.js). Finished
   // weeks' game lists and finished games' player stats are escrowed there, so
   // a finished game is read from the provider a bounded number of times ever.
@@ -562,7 +563,12 @@ export function createLiveRouter({
         key: `games:${new URLSearchParams([...params].sort(([a, x], [b, y]) => a.localeCompare(b) || x.localeCompare(y))).toString()}`,
         fetchFresh: () => fetchCachedBdl('/nfl/v1/games', params, 'games'),
       });
-      return res.set('Cache-Control', 'no-store').json(buildLiveResponse(payload, cacheInfo, session, gateway.getStatus()));
+      // Keep the provider cache/archive raw. The current shared schedule owns
+      // kickoff while game ids, scores and clock anchors remain provider data.
+      const data = params.get('season_type[]') === '1' ? payload.data : applyScheduleKickoffs(payload.data, {
+        season: req.query.season, week: req.query.week,
+      });
+      return res.set('Cache-Control', 'no-store').json(buildLiveResponse({ ...payload, data }, cacheInfo, session, gateway.getStatus()));
     } catch (error) {
       return sendLiveError(res, error, 'Could not load live games.');
     }

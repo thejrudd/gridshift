@@ -1315,6 +1315,11 @@ function CompanionMatchupView({
   const liveEnrichedMyReserve = useMemo(() => myReserve.map(addProjection), [addProjection, myReserve]);
   const liveEnrichedOppReserve = useMemo(() => oppReserve.map(addProjection), [addProjection, oppReserve]);
   const reserveAssignmentKey = useRosterReserve ? JSON.stringify([myReserveGroups.reserve, oppReserveGroups.reserve]) : '';
+  // A flex must invalidate the retained lineup even when its players and
+  // scoring inputs are identical. Live status and score ticks keep their cadence.
+  const kickoffKey = useMemo(() => JSON.stringify(
+    Object.keys(matchupWeekSchedule ?? {}).sort().map((team) => [team, matchupWeekSchedule[team]?.kickoff ?? null]),
+  ), [matchupWeekSchedule]);
 
   const matchupSnapshotKey = useMemo(() => [
     selectedLeagueId ?? '',
@@ -1325,7 +1330,8 @@ function CompanionMatchupView({
     matchupSnapshotRevision,
     projectionLoadKey,
     reserveAssignmentKey,
-  ].join('|'), [matchupRefreshTick, matchupSnapshotRevision, projectionLoadKey, reserveAssignmentKey, season, selectedLeagueId, selectedMatchupGroup?.key, week]);
+    kickoffKey,
+  ].join('|'), [kickoffKey, matchupRefreshTick, matchupSnapshotRevision, projectionLoadKey, reserveAssignmentKey, season, selectedLeagueId, selectedMatchupGroup?.key, week]);
   const snapshotWeatherKeys = useMemo(() => [...new Set(
     starterSlots
       .flatMap((slot) => [slot.mine, slot.opp])
@@ -1849,6 +1855,7 @@ function CompanionMatchupView({
     week: isLiveLayerWeek ? Number(week) : null,
     allowSandbox: liveSandboxStandsIn,
     projectionTables: liveProjectionTables,
+    matchupScheduleMap: scheduleMap,
   });
   // Before any starter in this matchup kicks off there is no progress to show:
   // the page keeps the plain masthead and its estimated win chance bar.

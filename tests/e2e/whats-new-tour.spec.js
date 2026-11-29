@@ -61,6 +61,12 @@ test.beforeEach(async ({ page }, testInfo) => {
     ...([HISTORICAL_TOUR_TEST, HISTORICAL_WAR_ROOM_TEST].some((title) => testInfo.title.includes(title)) ? historicalTourOverrides() : {}),
   });
 
+  // Live score hydration is unrelated to the tour. Avoid holding browser
+  // connections open for every past week while a tour view loads its modules.
+  await page.route('**/api/statistics/scores/espn-week?*', (route) => route.fulfill({
+    json: { ok: true, phase: 'regular', scoreboard: { events: [] } },
+  }));
+
   // The historical Player dashboard step targets Patrick Mahomes. Resolve the
   // profile locally so its tabs exist even when ESPN is unavailable to tests.
   await page.route('https://sports.core.api.espn.com/**', async (route) => {

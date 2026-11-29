@@ -1,3 +1,5 @@
+import { usePublishedSchedule } from './PublishedScheduleContext.js';
+import { mergeSeasonScheduleResultsIntoMap } from '../utils/seasonScheduleResults.js';
 import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo, startTransition } from 'react';
 import {
   getUserByUsername,
@@ -1540,11 +1542,16 @@ export function FantasyProvider({ children }) {
     myRoster,
     getUserDisplayName,
   ]);
+  const publishedSchedule = usePublishedSchedule();
+  const currentScheduleMap = useMemo(
+    () => mergeSeasonScheduleResultsIntoMap(scheduleMap, publishedSchedule, season),
+    [scheduleMap, publishedSchedule, season],
+  );
   const statsValue = useMemo(() => ({
     players,
     weeklyStats,
     seasonStats,
-    scheduleMap,
+    scheduleMap: currentScheduleMap,
     statsBySeason,
     statsLoading,
     espnIdOverrides,
@@ -1556,7 +1563,7 @@ export function FantasyProvider({ children }) {
     players,
     weeklyStats,
     seasonStats,
-    scheduleMap,
+    currentScheduleMap,
     statsBySeason,
     statsLoading,
     espnIdOverrides,

@@ -949,6 +949,7 @@ export function createStatisticsScoresRouter({
   env = process.env,
   gateway: injectedGateway,
   snapshotStore: injectedSnapshotStore,
+  applyScheduleKickoffs = (games) => games,
   // The on-disk archive of finished games (livePlaysArchive.js): finished
   // games' detail (game, player stats, team stats) is escrowed there.
   archive = null,
@@ -996,7 +997,10 @@ export function createStatisticsScoresRouter({
         gateway,
         snapshotStore,
       });
-      return res.set('Cache-Control', 'no-store').json({ ok: true, ...payload });
+      const games = payload.phase === STATISTICS_SCORES_PHASES.REGULAR && payload.provider === STATISTICS_SCORES_SOURCES.BALLDONTLIE
+        ? applyScheduleKickoffs(payload.games, payload)
+        : payload.games;
+      return res.set('Cache-Control', 'no-store').json({ ok: true, ...payload, ...(games ? { games } : {}) });
     } catch (error) {
       return sendScoresError(res, error);
     }
@@ -1013,7 +1017,10 @@ export function createStatisticsScoresRouter({
         gateway,
         snapshotStore,
       });
-      return res.set('Cache-Control', 'no-store').json({ ok: true, ...payload });
+      const games = payload.phase === STATISTICS_SCORES_PHASES.REGULAR && payload.provider === STATISTICS_SCORES_SOURCES.BALLDONTLIE
+        ? applyScheduleKickoffs(payload.games, payload)
+        : payload.games;
+      return res.set('Cache-Control', 'no-store').json({ ok: true, ...payload, ...(games ? { games } : {}) });
     } catch (error) {
       return sendScoresError(res, error);
     }
