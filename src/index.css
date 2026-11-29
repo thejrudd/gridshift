@@ -24161,7 +24161,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   max-width: calc(100vw - 24px);
   padding: 12px 14px;
   border: 1px solid var(--color-separator);
-  border-top: 3px solid var(--trade-hover-accent, var(--color-accent));
   border-radius: 10px;
   background: var(--color-bg-secondary);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
@@ -24284,50 +24283,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   stroke: var(--color-label-secondary);
   stroke-dasharray: 3 3;
   stroke-width: 1;
-}
-
-.trade-value-hover-card__bars {
-  display: grid;
-  gap: 6px;
-}
-
-.trade-value-hover-card__bar-row {
-  display: grid;
-  gap: 3px;
-}
-
-.trade-value-hover-card__bar-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--type-label);
-  color: var(--color-label-secondary);
-  font-weight: 600;
-}
-
-.trade-value-hover-card__bar-meta strong {
-  color: var(--color-label);
-  font-variant-numeric: tabular-nums;
-}
-
-.trade-value-hover-card__track {
-  height: 5px;
-  border-radius: 999px;
-  background: var(--color-fill);
-  overflow: hidden;
-}
-
-.trade-value-hover-card__fill {
-  height: 100%;
-  border-radius: 999px;
-}
-
-.trade-value-hover-card__fill--local {
-  background: var(--trade-hover-accent, var(--color-accent));
-}
-
-.trade-value-hover-card__fill--market {
-  background: var(--color-label-secondary);
 }
 
 .trade-value-hover-card__stats {

@@ -609,17 +609,18 @@ export function computeFantasyViabilityTradeValues({
     const hasProjection = Number.isFinite(projection) && projection > 0;
     const currentEvidence = currentGames + (hasProjection ? PROJECTION_GAMES : 0);
     const currentPpg = weightedMean([[currentPoints, currentGames], [projection, hasProjection ? PROJECTION_GAMES : 0]]);
-    // Dynasty's multi-year view weighs last season at least as much as this one;
-    // keeper splits the difference between redraft and dynasty.
+    // Prior season acts as an early-season anchor (Weeks 0–4) while current
+    // samples are small, then fades out by 6 games played so a new team/role
+    // is never held back by last year's stats in mid/late season.
+    const PRIOR_FADE_GAMES = 6;
     const hasPrior = Number.isFinite(priorPoints) && priorGames >= MIN_PRIOR_GAMES;
-    const redraftPriorWeight = hasPrior ? Math.min(PRIOR_WORTH_GAMES[group], priorGames) : 0;
+    const basePriorWeight = hasPrior ? Math.min(PRIOR_WORTH_GAMES[group], priorGames) : 0;
+    const earlyFade = Math.max(0, 1 - currentGames / PRIOR_FADE_GAMES);
     const priorWeight = !hasPrior
       ? 0
       : format === 'dynasty'
-        ? Math.max(redraftPriorWeight, currentEvidence)
-        : format === 'keeper'
-          ? Math.max(redraftPriorWeight, currentEvidence * 0.5)
-          : redraftPriorWeight;
+        ? basePriorWeight * Math.max(0.2, earlyFade)
+        : basePriorWeight * earlyFade;
 
     const currentSnaps = snapShare(player.position, currentWeeks, currentStats);
     const priorSnaps = snapShare(player.position, priorWeeks, priorStats);
@@ -657,7 +658,7 @@ export function computeFantasyViabilityTradeValues({
       [evidence.priorPoints, evidence.priorCounts ? evidence.priorWeight : 0],
       [evidence.currentPpg, evidence.currentEvidence],
     ]);
-    const priorRole = priorCounts ? 1 : 0;
+    const priorRole = evidence.priorCounts ? 1 : 0;
     evidence.share = weightedMean([[evidence.currentSnaps?.share, 1], [evidence.priorSnaps?.share, priorRole]]);
     evidence.volume = weightedMean([[evidence.currentVolume, 1], [evidence.priorVolume, priorRole]]);
     const roleGames = Math.max(evidence.currentSnaps?.games ?? 0, priorRole ? evidence.priorSnaps?.games ?? 0 : 0, evidence.sampleGames);

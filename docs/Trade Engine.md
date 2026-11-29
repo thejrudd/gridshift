@@ -107,7 +107,7 @@ Sleeper is the supported fantasy provider for players and draft picks.
 - position-family snap share: additive workhorse/committee role for RB/WR/TE, production-anchored durability multiplier (`0.82×`–`1.05×`) for IDP (`DL`/`LB`/`DB`), and fallback-only for full-phase positions (`QB`/`K`/`DEF`)
 - a format-aware availability discount from current injury status (full in redraft, 75% in keeper, 50% in dynasty)
 - a value-proportional, within-position re-anchored KTC peer signal (each player's within-position KTC standing is projected onto that position's league-scored ceiling from `computePositionLocalCeilings(...)`, so custom positional scoring and league size set cross-position ceilings while KTC ranks talent/age within each position), weighted at 25% in redraft, 35% in keeper (50/50 blend of redraft + dynasty KTC), and 50% in dynasty when available
-- current-season production and role for redraft, plus intermediate prior-season weight for keeper and full prior-season weight for dynasty
+- prior-season production acts as an early-season anchor during the first ~4–5 games and smoothly decays to zero by 6 games played in redraft and keeper (with a light 20% multi-year stabilizer in dynasty) so mid/late-season breakouts are never artificially held back by last year's stats
 
 This shared value is what reduced earlier drift between Agent, Intelligence, and Upgrade surfaces.
 

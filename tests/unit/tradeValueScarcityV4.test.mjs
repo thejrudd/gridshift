@@ -380,4 +380,38 @@ describe('Trade Valuation v4 — Positional Drop-Off & Scarcity Recalibration', 
     assert.ok(detail.pts > 0);
     assert.ok(detail.priorAvgPPG > 0);
   });
+
+  it('uses prior season as an early-season anchor (<=4 games) and fades it out by 6+ games in redraft and keeper', () => {
+    const pool = buildRealisticLeaguePool();
+    // Create a low prior-season stat line for RB-3 (8 PPG last year vs 18 PPG this year).
+    const lowPriorSeasonStats = {
+      'RB-3': { gp: 16, rush_yd: 8 * 16 * 10, off_snp: 16 * 40, tm_off_snp: 16 * 65 },
+    };
+
+    // At 12 games played (mid/late season), low prior season should NOT drag RB-3 down in keeper/redraft.
+    const lateNoPrior = computeFantasyViabilityTradeValues({
+      ...pool, scoringSettings: SCORING, league: LEAGUE_1QB, rosters: ROSTERS_12, format: 'keeper',
+    });
+    const lateWithLowPrior = computeFantasyViabilityTradeValues({
+      ...pool, priorSeasonStats: lowPriorSeasonStats, scoringSettings: SCORING, league: LEAGUE_1QB, rosters: ROSTERS_12, format: 'keeper',
+    });
+    assert.equal(
+      lateWithLowPrior.get('RB-3'),
+      lateNoPrior.get('RB-3'),
+      `At 12 games played, last year should not drag RB-3 down (${lateWithLowPrior.get('RB-3')} vs ${lateNoPrior.get('RB-3')})`,
+    );
+
+    // At 2 games played (early season), low prior season SHOULD temper RB-3's early spike.
+    const earlyStats = { ...pool.seasonStats, 'RB-3': { gp: 2, rush_yd: 18 * 2 * 10, off_snp: 2 * 60, tm_off_snp: 2 * 65 } };
+    const earlyNoPrior = computeFantasyViabilityTradeValues({
+      ...pool, seasonStats: earlyStats, scoringSettings: SCORING, league: LEAGUE_1QB, rosters: ROSTERS_12, format: 'keeper',
+    });
+    const earlyWithLowPrior = computeFantasyViabilityTradeValues({
+      ...pool, seasonStats: earlyStats, priorSeasonStats: lowPriorSeasonStats, scoringSettings: SCORING, league: LEAGUE_1QB, rosters: ROSTERS_12, format: 'keeper',
+    });
+    assert.ok(
+      earlyWithLowPrior.get('RB-3') < earlyNoPrior.get('RB-3'),
+      `At 2 games played, low prior season should temper RB-3 (${earlyWithLowPrior.get('RB-3')} < ${earlyNoPrior.get('RB-3')})`,
+    );
+  });
 });

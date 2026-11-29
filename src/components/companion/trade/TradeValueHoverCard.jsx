@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { getCompanionPositionColor, getPositionTextColor } from '../../../utils/companionAssetVisuals.js';
 import { fmtTradeValue } from '../../../utils/tradeValueScale.js';
 
-function getFormatWeights(format) {
-  if (format === 'dynasty') return { localPct: 50, marketPct: 50, label: 'Dynasty' };
-  if (format === 'keeper') return { localPct: 65, marketPct: 35, label: 'Keeper' };
-  return { localPct: 75, marketPct: 25, label: 'Redraft' };
+function getFormatLabel(format) {
+  if (format === 'dynasty') return 'Dynasty';
+  if (format === 'keeper') return 'Keeper';
+  return 'Redraft';
 }
 
 /**
@@ -21,6 +21,7 @@ export function buildTradeValuePlainSummary(item) {
   const hasUtility = Number.isFinite(Number(item.utilityScore));
   const hasMarket = Number.isFinite(Number(item.marketScore));
   const gp = Number(item.gp);
+  const isEarlySeason = !Number.isFinite(gp) || gp < 6;
 
   if (hasAvg) {
     const gamesText = Number.isFinite(gp) && gp > 0 ? ` across ${gp} ${gp === 1 ? 'game' : 'games'}` : '';
@@ -34,12 +35,18 @@ export function buildTradeValuePlainSummary(item) {
   if (hasAvg && hasPrior) {
     const diff = Number(item.avgPPG) - Number(item.priorAvgPPG);
     const yr = item.priorSeasonShort ? `'${item.priorSeasonShort}` : 'last year';
-    if (diff >= 2.5) {
-      parts.push(`Up sharply from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG), so the model blends in some caution until a full season proves it.`);
+    if (isEarlySeason) {
+      if (diff >= 2.5) {
+        parts.push(`Up from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG); early-season value still blends in last year's baseline until ~6 games are played.`);
+      } else if (diff <= -2.5) {
+        parts.push(`Down from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG); early-season value still leans partly on last year's track record.`);
+      } else {
+        parts.push(`Tracking right in line with ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG).`);
+      }
+    } else if (diff >= 2.5) {
+      parts.push(`Up +${diff.toFixed(1)} PPG from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG) on a full current-season sample.`);
     } else if (diff <= -2.5) {
-      parts.push(`Down from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG), with prior track record softening the drop.`);
-    } else {
-      parts.push(`Consistent with ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG), reinforcing a reliable baseline.`);
+      parts.push(`Down ${diff.toFixed(1)} PPG from ${yr} (${Number(item.priorAvgPPG).toFixed(1)} PPG) this season.`);
     }
   }
 
@@ -47,7 +54,7 @@ export function buildTradeValuePlainSummary(item) {
     const gap = Number(item.marketScore) - Number(item.utilityScore);
     const ageNote = item.age != null ? ` at age ${item.age}` : '';
     if (gap >= 12) {
-      parts.push(`Market demand${ageNote} lifts this value above current production alone.`);
+      parts.push(`Stronger market demand${ageNote} lifts this value above current scoring alone.`);
     } else if (gap <= -12) {
       parts.push(`Lower market demand${ageNote} pulls this value down relative to current scoring.`);
     }
@@ -123,11 +130,7 @@ export default function TradeValueHoverCard({
   if (!open || !item || item.type !== 'player' || typeof document === 'undefined') return null;
 
   const value = item.adjVal ?? item.val;
-  const hasUtility = Number.isFinite(Number(item.utilityScore));
-  const hasMarket = Number.isFinite(Number(item.marketScore));
-  const { localPct, marketPct, label: formatLabel } = getFormatWeights(item.format);
-  const effectiveLocalPct = hasUtility ? (hasMarket ? localPct : 100) : 0;
-  const effectiveMarketPct = hasMarket ? (hasUtility ? marketPct : 100) : 0;
+  const formatLabel = getFormatLabel(item.format);
   const posColor = getCompanionPositionColor(item.position);
   const posText = posColor ? getPositionTextColor(posColor) : 'var(--color-label)';
   const summary = buildTradeValuePlainSummary(item);
@@ -147,7 +150,6 @@ export default function TradeValueHoverCard({
       aria-label={`${item.label} trade value breakdown`}
       className={`trade-value-hover-card${interactive ? ' is-interactive' : ''}`}
       style={{
-        '--trade-hover-accent': posColor ?? 'var(--color-accent)',
         left: coords ? coords.left : -9999,
         top: coords ? coords.top : 0,
         visibility: coords ? 'visible' : 'hidden',
@@ -225,37 +227,6 @@ export default function TradeValueHoverCard({
           </svg>
         </div>
       )}
-
-      <div className="trade-value-hover-card__bars">
-        {hasUtility && (
-          <div className="trade-value-hover-card__bar-row">
-            <div className="trade-value-hover-card__bar-meta">
-              <span>Your League ({effectiveLocalPct}%)</span>
-              <strong>{Math.round(Number(item.utilityScore))}</strong>
-            </div>
-            <div className="trade-value-hover-card__track" aria-hidden="true">
-              <div
-                className="trade-value-hover-card__fill trade-value-hover-card__fill--local"
-                style={{ width: `${Math.max(2, Math.min(100, Number(item.utilityScore)))}%` }}
-              />
-            </div>
-          </div>
-        )}
-        {hasMarket && (
-          <div className="trade-value-hover-card__bar-row">
-            <div className="trade-value-hover-card__bar-meta">
-              <span>Market ({effectiveMarketPct}%)</span>
-              <strong>{Math.round(Number(item.marketScore))}</strong>
-            </div>
-            <div className="trade-value-hover-card__track" aria-hidden="true">
-              <div
-                className="trade-value-hover-card__fill trade-value-hover-card__fill--market"
-                style={{ width: `${Math.max(2, Math.min(100, Number(item.marketScore)))}%` }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
 
       <div className="trade-value-hover-card__stats">
         <div className="trade-value-hover-card__stat">
