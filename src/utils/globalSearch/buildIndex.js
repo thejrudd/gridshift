@@ -73,7 +73,12 @@ export function filterStaticRecordsForLeague(records = [], hasLeague = false) {
  * Slices are kept separate by the caller so one can be replaced — the live
  * player slice superseding the static one — without rebuilding the others.
  */
-export function composeIndex({ staticRecords = [], playerRecords = [], leagueRecords = [] } = {}) {
+export function composeIndex({
+  staticRecords = [],
+  playerRecords = [],
+  leagueRecords = [],
+  prospectRecords = [],
+} = {}) {
   const teams = new Map(staticRecords.filter((record) => record.kind === KIND_NFL_TEAM)
     .map((record) => [normalizeCrosswalkTeamId(record.meta.teamId), record]));
   const players = playerRecords.map((record) => {
@@ -92,5 +97,5 @@ export function composeIndex({ staticRecords = [], playerRecords = [], leagueRec
       position: 'DEF',
     }]),
   ));
-  return createIndex([...staticRecords, ...players, ...missingDefenses, ...leagueRecords]);
+  return createIndex([...staticRecords, ...players, ...missingDefenses, ...prospectRecords, ...leagueRecords]);
 }

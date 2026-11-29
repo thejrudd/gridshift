@@ -10,6 +10,11 @@ import {
 import { cachedFetch, peekCached } from './playerCache.js';
 import { getNflRegularSeasonStartTimestamp } from './nflSeason.js';
 import { getOfficialMatchupRowPoints } from './liveScoringFeed.js';
+import {
+  computeLeagueMedianScore,
+  evaluateScoreAgainstMedian,
+  hasLeagueMedianMatch,
+} from './leagueMedian.js';
 
 export const LEAGUE_HISTORY_WEEKS = Array.from({ length: 18 }, (_, index) => index + 1);
 export const LEAGUE_HISTORY_TRANSACTION_ROUNDS = Array.from({ length: 19 }, (_, index) => index);
@@ -161,6 +166,12 @@ function blankStanding(identity) {
     wins: 0,
     losses: 0,
     ties: 0,
+    h2hWins: 0,
+    h2hLosses: 0,
+    h2hTies: 0,
+    medianWins: 0,
+    medianLosses: 0,
+    medianTies: 0,
     pointsFor: 0,
     pointsAgainst: 0,
     recentForm: [],
@@ -184,7 +195,9 @@ export function buildSeasonStandings(snapshot, { historical = false } = {}) {
   const throughWeek = historical && playoffStart > 1
     ? Math.min(latestFinalizedWeek, playoffStart - 1)
     : latestFinalizedWeek;
+  const leagueMedianEnabled = hasLeagueMedianMatch(snapshot?.league);
   const rowsById = new Map([...identities.values()].map((identity) => [identity.id, blankStanding(identity)]));
+  const scoresByWeek = new Map();
   buildWeekGames(snapshot, throughWeek).forEach((game) => {
     const left = rowsById.get(game.left.identity.id);
     const right = rowsById.get(game.right.identity.id);
@@ -193,23 +206,59 @@ export function buildSeasonStandings(snapshot, { historical = false } = {}) {
     left.pointsAgainst += game.right.points;
     right.pointsFor += game.right.points;
     right.pointsAgainst += game.left.points;
+    if (!scoresByWeek.has(game.week)) scoresByWeek.set(game.week, new Map());
+    const weekMap = scoresByWeek.get(game.week);
+    weekMap.set(left.participantId, game.left.points);
+    weekMap.set(right.participantId, game.right.points);
     if (game.tied) {
       left.ties += 1;
       right.ties += 1;
+      left.h2hTies += 1;
+      right.h2hTies += 1;
       left.recentForm.push('T');
       right.recentForm.push('T');
     } else if (game.winnerId === left.participantId) {
       left.wins += 1;
       right.losses += 1;
+      left.h2hWins += 1;
+      right.h2hLosses += 1;
       left.recentForm.push('W');
       right.recentForm.push('L');
     } else {
       right.wins += 1;
       left.losses += 1;
+      right.h2hWins += 1;
+      left.h2hLosses += 1;
       right.recentForm.push('W');
       left.recentForm.push('L');
     }
   });
+
+  const weeklyMedians = [];
+  if (leagueMedianEnabled) {
+    const sortedWeeks = [...scoresByWeek.keys()].sort((a, b) => a - b);
+    for (const week of sortedWeeks) {
+      const weekMap = scoresByWeek.get(week);
+      const median = computeLeagueMedianScore([...weekMap.values()]);
+      if (median == null) continue;
+      weeklyMedians.push({ week, median, teamCount: weekMap.size });
+      for (const [participantId, points] of weekMap.entries()) {
+        const row = rowsById.get(participantId);
+        if (!row) continue;
+        const outcome = evaluateScoreAgainstMedian(points, median);
+        if (outcome === 'W') {
+          row.wins += 1;
+          row.medianWins += 1;
+        } else if (outcome === 'L') {
+          row.losses += 1;
+          row.medianLosses += 1;
+        } else if (outcome === 'T') {
+          row.ties += 1;
+          row.medianTies += 1;
+        }
+      }
+    }
+  }
 
   const rows = [...rowsById.values()].map((row) => ({
     ...row,
@@ -227,6 +276,9 @@ export function buildSeasonStandings(snapshot, { historical = false } = {}) {
     season: String(snapshot?.season ?? ''),
     throughWeek,
     playoffTeamCount: Math.max(0, number(snapshot?.league?.settings?.playoff_teams, 0)),
+    leagueMedianEnabled,
+    weeklyMedians,
+    latestMedian: weeklyMedians.length ? weeklyMedians[weeklyMedians.length - 1] : null,
     rows,
     divisions: [...divisionGroups.entries()].sort(([left], [right]) => (
       number(left, Number.MAX_SAFE_INTEGER) - number(right, Number.MAX_SAFE_INTEGER)

@@ -6,6 +6,7 @@
 import { initialismOf, normalizeText, tokenizeText } from '../tokenIndex.js';
 
 export const KIND_PLAYER = 'player';
+export const KIND_PROSPECT = 'prospect';
 export const KIND_NFL_TEAM = 'nflTeam';
 export const KIND_GAME = 'game';
 export const KIND_FANTASY_TEAM = 'fantasyTeam';

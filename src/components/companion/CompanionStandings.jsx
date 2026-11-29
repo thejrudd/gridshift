@@ -28,7 +28,7 @@ function SectionHeading({ title, meta, icon, id }) {
   return <SectionHeader id={id} title={title} meta={meta} icon={icon && <LeagueHistoryIcon name={icon} size="sm" />} />;
 }
 
-function StandingRow({ row, playoffTeamCount, historical, divisionLeader, onOpenRoster }) {
+function StandingRow({ row, playoffTeamCount, historical, divisionLeader, leagueMedianEnabled, onOpenRoster }) {
   const inPlayoffs = playoffTeamCount > 0 && row.seed <= playoffTeamCount;
   const seedClass = `league-seed${inPlayoffs ? ' is-playoff-seed' : ''}${divisionLeader ? ' is-division-leader' : ''}`;
   const seedLabel = [divisionLeader && 'Division leader', inPlayoffs && (historical ? 'Made playoffs' : 'Playoff spot')].filter(Boolean).join(', ');
@@ -51,6 +51,11 @@ function StandingRow({ row, playoffTeamCount, historical, divisionLeader, onOpen
         )}
       </td>
       <td className="is-center league-standing-record"><b>{row.wins}</b><span>-</span><em>{row.losses}</em>{row.ties > 0 && <><span>-</span><i>{row.ties}</i></>}</td>
+      {leagueMedianEnabled && (
+        <td className="is-center is-desktop-only league-standing-record" title="Record vs. weekly league median">
+          <b>{row.medianWins ?? 0}</b><span>-</span><em>{row.medianLosses ?? 0}</em>{(row.medianTies ?? 0) > 0 && <><span>-</span><i>{row.medianTies}</i></>}
+        </td>
+      )}
       <td className="is-center is-desktop-only"><span className="league-standing-form" aria-label={`Recent form: ${row.recentForm.join(', ') || 'none'}`}>{row.recentForm.map((result, index) => <i key={`${result}-${index}`} className={`is-${result.toLowerCase()}`} title={result === 'W' ? 'Win' : result === 'L' ? 'Loss' : 'Tie'} />)}</span></td>
       <td>{formatScore(row.pointsFor)}</td>
       <td className="is-desktop-only">{formatScore(row.pointsAgainst)}</td>
@@ -58,9 +63,21 @@ function StandingRow({ row, playoffTeamCount, historical, divisionLeader, onOpen
   );
 }
 
-const STANDINGS_HEAD = (
-  <thead><tr><th className="is-center">Seed</th><th className="is-start">Team</th><th className="is-center">Record</th><th className="is-center is-desktop-only">Last 5</th><th>PF</th><th className="is-desktop-only">PA</th></tr></thead>
-);
+function StandingsHead({ leagueMedianEnabled }) {
+  return (
+    <thead>
+      <tr>
+        <th className="is-center">Seed</th>
+        <th className="is-start">Team</th>
+        <th className="is-center">Record</th>
+        {leagueMedianEnabled && <th className="is-center is-desktop-only" title="Record vs. weekly league median">vs Med</th>}
+        <th className="is-center is-desktop-only">Last 5</th>
+        <th>PF</th>
+        <th className="is-desktop-only">PA</th>
+      </tr>
+    </thead>
+  );
+}
 
 function divisionLeaderId(division, multipleDivisions) {
   if (!multipleDivisions || !division.rows.length) return null;
@@ -69,11 +86,11 @@ function divisionLeaderId(division, multipleDivisions) {
 
 /** One table for every division: a single sticky column header, with each
     division as a label row, so the header is never repeated down the page. */
-function StandingsTable({ divisions, historical, playoffTeamCount, onOpenRoster }) {
+function StandingsTable({ divisions, historical, playoffTeamCount, leagueMedianEnabled = false, onOpenRoster }) {
   const multipleDivisions = divisions.length > 1;
   return (
     <DataTable className="league-standings-table is-combined" scrollClassName="league-standings-table-scroll is-combined">
-      {STANDINGS_HEAD}
+      <StandingsHead leagueMedianEnabled={leagueMedianEnabled} />
       {divisions.map((division) => {
         const leaderId = divisionLeaderId(division, multipleDivisions);
         return (
@@ -83,7 +100,9 @@ function StandingsTable({ divisions, historical, playoffTeamCount, onOpenRoster 
                 {/* Same cell pattern as a data row, so the phone layout's
                     hidden desktop-only columns never widen this row. */}
                 <th colSpan={2} scope="rowgroup" className="is-start">{division.label}</th>
-                <td /><td className="is-desktop-only" /><td /><td className="is-desktop-only" />
+                <td />
+                {leagueMedianEnabled && <td className="is-desktop-only" />}
+                <td className="is-desktop-only" /><td /><td className="is-desktop-only" />
               </tr>
             )}
             {division.rows.map((row) => (
@@ -93,6 +112,7 @@ function StandingsTable({ divisions, historical, playoffTeamCount, onOpenRoster 
                 historical={historical}
                 playoffTeamCount={playoffTeamCount}
                 divisionLeader={row.participantId === leaderId}
+                leagueMedianEnabled={leagueMedianEnabled}
                 onOpenRoster={onOpenRoster}
               />
             ))}
@@ -103,11 +123,16 @@ function StandingsTable({ divisions, historical, playoffTeamCount, onOpenRoster 
   );
 }
 
-function StandingsLegend({ historical, showDivisionLeader }) {
+function StandingsLegend({ historical, showDivisionLeader, latestMedian = null }) {
   return (
-    <div className="league-standings-legend" aria-hidden="true">
-      <span><i className="league-seed is-playoff-seed" />{historical ? 'Made playoffs' : 'Playoff spot'}</span>
-      {showDivisionLeader && <span><i className="league-seed is-division-leader" />Division leader</span>}
+    <div className="league-standings-legend">
+      <span aria-hidden="true"><i className="league-seed is-playoff-seed" />{historical ? 'Made playoffs' : 'Playoff spot'}</span>
+      {showDivisionLeader && <span aria-hidden="true"><i className="league-seed is-division-leader" />Division leader</span>}
+      {latestMedian && (
+        <span className="gs-text-secondary">
+          Wk {latestMedian.week} median <strong>{formatScore(latestMedian.median)}</strong>
+        </span>
+      )}
     </div>
   );
 }
@@ -444,14 +469,24 @@ export default function CompanionStandings({ onOpenRoster = null }) {
       <PageHeader
         eyebrow={historical ? 'Final table' : 'Frozen live table'}
         title={`${history.season} Standings`}
-        description={<>Results through completed <strong>Week {standings.throughWeek}</strong>. In-progress scoring never changes this order.</>}
+        description={(
+          <>
+            Results through completed <strong>Week {standings.throughWeek}</strong>.
+            {standings.leagueMedianEnabled ? ' Includes extra weekly matchup vs. league median.' : ''} In-progress scoring never changes this order.
+          </>
+        )}
       />
       <div>
-        <StandingsLegend historical={historical} showDivisionLeader={standings.divisions.length > 1} />
+        <StandingsLegend
+          historical={historical}
+          showDivisionLeader={standings.divisions.length > 1}
+          latestMedian={standings.leagueMedianEnabled ? standings.latestMedian : null}
+        />
         <StandingsTable
           divisions={standings.divisions}
           historical={historical}
           playoffTeamCount={playoffTeamCount}
+          leagueMedianEnabled={Boolean(standings.leagueMedianEnabled)}
           onOpenRoster={historical ? null : onOpenRoster}
         />
       </div>

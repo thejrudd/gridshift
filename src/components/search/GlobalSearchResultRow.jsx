@@ -25,6 +25,7 @@ import {
   KIND_GAME,
   KIND_NFL_TEAM,
   KIND_PLAYER,
+  KIND_PROSPECT,
 } from '../../utils/globalSearch/entities/record.js';
 
 function TeamMark({ teamId, darkMode, className = '' }) {
@@ -129,6 +130,17 @@ function Avatar({ record, darkMode }) {
 
   if (record.kind === KIND_GAME && !meta.isWeekIndex) {
     return <GameMark record={record} darkMode={darkMode} />;
+  }
+
+  if (record.kind === KIND_PROSPECT) {
+    return (
+      <span
+        className="global-search-row__avatar global-search-row__avatar--prospect"
+        aria-hidden="true"
+      >
+        {meta.rank != null ? `#${meta.rank}` : initialismOf(record.label).slice(0, 2).toUpperCase()}
+      </span>
+    );
   }
 
   if (record.kind === KIND_APP_VIEW || record.kind === KIND_COMMAND) {

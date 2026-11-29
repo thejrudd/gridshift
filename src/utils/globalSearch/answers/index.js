@@ -14,6 +14,7 @@ import { resolveCompareAnswer } from './compare.js';
 import { resolveFantasyAnswer } from './fantasyLookup.js';
 import { resolveHistoryAnswer } from './history.js';
 import { resolveLeadersAnswer } from './leaders.js';
+import { resolveLiveMatchupAnswer, resolveLivePlayerStatAnswer } from './live.js';
 import { resolvePlayerStatAnswer } from './playerStat.js';
 import { resolveStandingsAnswer } from './standings.js';
 import { resolveTeamStatsAnswer } from './teamStats.js';
@@ -40,6 +41,10 @@ export function resolveAnswer(slots, groups = [], data = {}) {
   const history = resolveHistoryAnswer(slots, groups, data);
   if (history) return history;
 
+  // Connected-league current/live fantasy matchup card from already-loaded data.
+  const liveMatchup = resolveLiveMatchupAnswer(slots, groups, data);
+  if (liveMatchup) return liveMatchup;
+
   // Standings is a table about a competition, so it needs no result at all —
   // "afc standings" names nothing the index holds.
   const standings = resolveStandingsAnswer(slots, data, {
@@ -62,6 +67,7 @@ export function resolveAnswer(slots, groups = [], data = {}) {
 
   if (!topPlayer) return null;
 
-  return resolveFantasyAnswer(slots, topPlayer, data)
+  return resolveLivePlayerStatAnswer(slots, topPlayer, data)
+    ?? resolveFantasyAnswer(slots, topPlayer, data)
     ?? resolvePlayerStatAnswer(slots, topPlayer, data);
 }

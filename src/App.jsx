@@ -1906,7 +1906,7 @@ function AppInner() {
     nflTeams: predictionTeams.length ? predictionTeams : (scheduleData?.teams ?? []),
     nflSchedule: predictionSchedule,
     fantasyLeague: hasLeague
-      ? { rosters, leagueUsers, getUserDisplayName, myRosterId: myRoster()?.roster_id ?? null }
+      ? { league, rosters, leagueUsers, getUserDisplayName, myRosterId: myRoster()?.roster_id ?? null }
       : null,
     // The league's own active week, so "last week" means the most recently
     // completed one rather than a calendar guess.

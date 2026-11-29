@@ -18,6 +18,7 @@ import {
   buildPlayerRecords,
   unpackPlayerRecords,
 } from '../utils/globalSearch/entities/players.js';
+import { buildProspectRecords } from '../utils/globalSearch/entities/prospects.js';
 import {
   SLICE_PLAYERS,
   SLICE_STATIC,
@@ -167,6 +168,9 @@ export default function useGlobalSearch({
   // league rather than being cached.
   const leagueRecords = useMemo(() => (league ? buildLeagueRecords(league) : []), [league]);
 
+  // Scout prospects are local static board data (ROOKIES_2026), built once.
+  const prospectRecords = useMemo(() => buildProspectRecords(), []);
+
   const index = useMemo(() => {
     if (!base) return null;
     const scheduleGames = new Map((seasonSchedule?.games ?? []).map((game) => [game.id, game]));
@@ -178,9 +182,10 @@ export default function useGlobalSearch({
     return composeIndex({
       staticRecords,
       playerRecords: livePlayerRecords ?? base.playerRecords,
+      prospectRecords,
       leagueRecords,
     });
-  }, [base, league, livePlayerRecords, leagueRecords, seasonSchedule]);
+  }, [base, league, livePlayerRecords, prospectRecords, leagueRecords, seasonSchedule]);
 
   // ── Recents ───────────────────────────────────────────────────────────────
   // Recorded when a result or answer is opened, never per keystroke. Writes are

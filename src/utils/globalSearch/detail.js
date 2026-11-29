@@ -13,6 +13,7 @@ import {
   KIND_GAME,
   KIND_NFL_TEAM,
   KIND_PLAYER,
+  KIND_PROSPECT,
 } from './entities/record.js';
 import { resolvePlayerStatAnswer } from './answers/playerStat.js';
 import { getFantasyRosterSeasonSummary } from '../fantasySeasonSchedule.js';
@@ -304,6 +305,27 @@ export function actionOptionId(position) {
   return `global-search-action-${position}`;
 }
 
+function prospectDetail(record) {
+  const meta = record.meta ?? {};
+  const facts = [];
+  if (meta.position) facts.push({ key: 'position', label: 'Position', value: meta.position });
+  if (meta.school) facts.push({ key: 'school', label: 'School', value: meta.school });
+  if (meta.rank != null) facts.push({ key: 'rank', label: 'Board rank', value: `#${meta.rank}` });
+  if (meta.grade != null) facts.push({ key: 'grade', label: 'Scout grade', value: Number(meta.grade).toFixed(2) });
+  if (meta.draftRound != null && meta.draftPick != null) {
+    const teamSuffix = meta.draftTeamName ? ` · ${meta.draftTeamName}` : (meta.team ? ` · ${meta.team}` : '');
+    facts.push({ key: 'draft', label: 'Drafted', value: `Rd ${meta.draftRound}, Pick ${meta.draftPick}${teamSuffix}` });
+  }
+  return {
+    facts,
+    stats: null,
+    fantasy: null,
+    actions: record.route
+      ? [{ key: 'scout', label: 'Open in Scout', route: record.route }]
+      : [],
+  };
+}
+
 /**
  * Build the detail model for a result.
  *
@@ -317,6 +339,7 @@ export function buildResultDetail(record, { index = null, answerData = null } = 
 
   switch (record.kind) {
     case KIND_PLAYER: return playerDetail(record, index, answerData);
+    case KIND_PROSPECT: return prospectDetail(record);
     case KIND_NFL_TEAM: return nflTeamDetail(record, index);
     case KIND_GAME: return gameDetail(record, index);
     case KIND_FANTASY_TEAM: return fantasyTeamDetail(record, answerData);
