@@ -30,6 +30,7 @@ import {
   buildCandidatePool,
   computeRedraftPickValues,
   computeDynastyPickFallbackValues,
+  detectLeagueFormat,
   detectLeagueType,
 } from '../../utils/tradeEngine';
 import { buildPartnerTradeIntelligence, buildRosterOpportunityLayer, findLeagueWideUpgradeGroups } from '../../utils/opportunityEngine';
@@ -47,13 +48,6 @@ import TradeShareSheet from './trade/TradeShareSheet';
 import { buildTradeProposalSnapshot, buildTradeProposalSnapshotFromCurrentPerspective } from '../../utils/tradeProposal';
 import { getTradeDraftStorageKey, readTradeDraftState, writeTradeDraftState } from '../../utils/tradeDraftState';
 import { UPGRADE_TRADE_POSTURES, normalizeRosterId, scheduleDeferredTradeTask } from './trade/tradeUiHelpers';
-
-// Derive league format and type from Sleeper league settings
-function detectLeagueFormat(league) {
-  // Sleeper settings.type: 0 = redraft, 2 = dynasty/keeper
-  const isDynasty = league?.settings?.type === 2;
-  return isDynasty ? 'dynasty' : 'redraft';
-}
 
 const TRADE_OPPORTUNITY_LAYER_CACHE_LIMIT = 8;
 const TRADE_PICK_CALIBRATION_ROUNDS = 25;
@@ -430,7 +424,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   }, [getLeagueDraftsForLeague, getTradedPicksForLeague, selectedLeagueId]);
 
   useEffect(() => {
-    if (format !== 'redraft' || !league) {
+    if (format === 'dynasty' || !league) {
       setDraftPickMarketValues(new Map());
       return undefined;
     }
@@ -452,7 +446,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
 
   useEffect(() => {
     if (
-      format !== 'redraft'
+      format === 'dynasty'
       || !tradeAdpEligible
       || !sleeperPlayers
       || Object.keys(sleeperPlayers).length === 0
@@ -601,7 +595,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   ]);
 
   useEffect(() => {
-    if (format !== 'redraft' || !league || !sleeperPlayers) {
+    if (format === 'dynasty' || !league || !sleeperPlayers) {
       setDraftPickCalibrationCandidates(null);
       return undefined;
     }
@@ -897,7 +891,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
       const fallbackMap = computeDynastyPickFallbackValues(rookieValues, rosters.length);
       return Object.keys(fallbackMap).length ? fallbackMap : null;
     }
-    if (format !== 'redraft' || !rosters?.length || (!adjustedKtcPlayers?.length && !draftPickCalibrationPool?.length)) return null;
+    if (!rosters?.length || (!adjustedKtcPlayers?.length && !draftPickCalibrationPool?.length)) return null;
     return computeRedraftPickValues(adjustedKtcPlayers ?? [], rosters.length, leagueType, {
       calibrationPool: draftPickCalibrationPool,
     });
@@ -2021,7 +2015,7 @@ function TradeValueAttribution({ format, leagueType, isAdjusted, onInfoClick, on
       >
         Values from{' '}
         <span className="font-medium" style={{ color: onDark ? 'rgba(255,255,255,0.68)' : 'var(--color-label-tertiary)' }}>GridShift player value · 0–100</span>
-        {' · '}{format === 'dynasty' ? 'Dynasty' : 'Redraft'}
+        {' · '}{format === 'dynasty' ? 'Dynasty' : format === 'keeper' ? 'Keeper' : 'Redraft'}
         {' · '}{leagueType === 'sf' ? 'Superflex' : '1QB'}
         {isAdjusted && (
           <span style={{ color: 'var(--color-accent)' }}>{' · '}Market context adjusted</span>

@@ -5,17 +5,43 @@
 import { findKtcDraftPickBaseline, getKtcValue } from './ktcApi.js';
 import { getDraftPickDisplayInfo } from './draftPickDisplay.js';
 import { resolveTradePlayerValueDetail, summarizeTradeValues } from './tradeValue.js';
-import { normalizeKtcMarketValue, normalizeKtcMarketValues } from './tradeValueScale.js';
+import { normalizeKtcMarketValue, normalizeKtcMarketValues, resolveTradeSlotGroups } from './tradeValueScale.js';
 
 // ── Redraft pick valuation ────────────────────────────────────────────────────
 
 /**
+ * Detect league format ('redraft' | 'keeper' | 'dynasty') from Sleeper
+ * settings.type (0 = redraft, 1 = keeper, 2 = dynasty) or explicit string
+ * format (for GridShift Fantasy leagues).
+ */
+export function detectLeagueFormat(league) {
+  const explicit = String(league?.format ?? league?.settings?.format ?? '').trim().toLowerCase();
+  if (explicit === 'dynasty' || explicit === 'keeper' || explicit === 'redraft') return explicit;
+  const type = Number(league?.settings?.type);
+  if (type === 2) return 'dynasty';
+  if (type === 1) return 'keeper';
+  return 'redraft';
+}
+
+/**
  * Detect 1QB vs superflex league type from roster_positions.
  * Shared by Trade and Draft Results so both value picks/players the same way.
+ * Recognizes standard SUPER_FLEX/OP as well as custom QB flex slots (e.g.
+ * `QB/WR` or `{ eligible: ['QB', 'RB', 'WR'] }`) and 2QB lineups.
  */
 export function detectLeagueType(league) {
-  const hasSF = (league?.roster_positions ?? []).includes('SUPER_FLEX');
-  return hasSF ? 'sf' : '1qb';
+  const slots = Array.isArray(league?.roster_positions) ? league.roster_positions : [];
+  let dedicatedQbSlots = 0;
+  for (const rawSlot of slots) {
+    const groups = resolveTradeSlotGroups(rawSlot);
+    if (!groups?.length) continue;
+    if (groups.length === 1 && groups[0] === 'QB') {
+      dedicatedQbSlots += 1;
+    } else if (groups.length > 1 && groups.includes('QB')) {
+      return 'sf';
+    }
+  }
+  return dedicatedQbSlots >= 2 ? 'sf' : '1qb';
 }
 
 function median(values) {

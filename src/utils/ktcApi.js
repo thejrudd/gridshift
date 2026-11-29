@@ -83,13 +83,14 @@ export function extractPlayersArray(html) {
  * Results are cached for the session.
  */
 export async function fetchKtcPlayers(format = 'dynasty') {
-  if (CACHE[format]) return CACHE[format];
-  if (PENDING[format]) return PENDING[format];
+  const cacheKey = format === 'dynasty' ? 'dynasty' : 'redraft';
+  if (CACHE[cacheKey]) return CACHE[cacheKey];
+  if (PENDING[cacheKey]) return PENDING[cacheKey];
 
-  const route = format === 'dynasty' ? 'dynasty' : 'fantasy';
+  const route = cacheKey === 'dynasty' ? 'dynasty' : 'fantasy';
   const path = `/ktc-proxy/${route}-rankings`;
 
-  PENDING[format] = fetch(path, {
+  PENDING[cacheKey] = fetch(path, {
     headers: { Accept: 'text/html,application/xhtml+xml' },
   })
     .then(async (res) => {
@@ -102,16 +103,16 @@ export async function fetchKtcPlayers(format = 'dynasty') {
         players = await fetchKtcPlayerPool(route, extractPlayersVersion(html));
       }
       if (!players.length) throw new Error('KTC returned no player values');
-      CACHE[format] = players;
-      delete PENDING[format];
+      CACHE[cacheKey] = players;
+      delete PENDING[cacheKey];
       return players;
     })
     .catch((err) => {
-      delete PENDING[format];
+      delete PENDING[cacheKey];
       throw err;
     });
 
-  return PENDING[format];
+  return PENDING[cacheKey];
 }
 
 /** Reads the player-pool version KTC publishes in the rankings page. */

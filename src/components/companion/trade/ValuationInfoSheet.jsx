@@ -134,14 +134,15 @@ export default function ValuationInfoSheet({ format, leagueType, scoringSettings
               Production drives the score, with snap share distinguishing workhorse vs. committee roles for RBs, WRs,
               and TEs, rewarding every-down defenders over rotational situational players on IDP, and never
               double-counting full-time positions like QB, K, and D/ST. A mild discount applies for current injuries.
-              When local evidence exists, KTC adds a {format === 'dynasty' ? '50% dynasty market' : '25% market'} signal;
+              When local evidence exists, KTC ranks players within their own position against your league's positional
+              ceiling and adds a {format === 'dynasty' ? '50% dynasty market' : format === 'keeper' ? '35% keeper market (redraft + dynasty blend)' : '25% market'} signal;
               if local evidence is missing, KTC can provide an estimate. The local model still works without KTC. Last
-              season is each player's starting point, and this season's games move it; dynasty leans on last season
-              more. BDL projections can add optional evidence.
+              season is each player's starting point, and this season's games move it; keeper and dynasty lean on last
+              season more. BDL projections can add optional evidence.
             </p>
             <div className="rounded-xl px-3 py-2.5 flex gap-4"
               style={{ background: 'var(--color-fill)' }}>
-              <InfoPill label="Format" value={format === 'dynasty' ? 'Dynasty' : 'Redraft'} />
+              <InfoPill label="Format" value={format === 'dynasty' ? 'Dynasty' : format === 'keeper' ? 'Keeper' : 'Redraft'} />
               <InfoPill label="League type" value={leagueType === 'sf' ? 'Superflex' : '1QB'} />
             </div>
           </section>

@@ -103,11 +103,11 @@ Sleeper is the supported fantasy provider for players and draft picks.
 
 `tradeValue.js` computes a `value` for each player from:
 - fantasy production over each position's waiver line, with full credit above the league's starter line and demand-scaled replacement credit (`0.18`–`0.45`) between the two, trusted by sample size and position stability on one convex-above-replacement curve
-- league size, lineup slots, bench spots, position limits, and who is actually rostered, through the starter and waiver lines
+- dynamic league size, standard or custom flex slots (`resolveTradeSlotGroups` accepts standard slot names, arbitrary delimited combos like `RB/TE` or `QB_WR`, and structured `{ eligible: [...] }` slot definitions), bench spots, position limits, and who is actually rostered, through the starter and waiver lines
 - position-family snap share: additive workhorse/committee role for RB/WR/TE, production-anchored durability multiplier (`0.82×`–`1.05×`) for IDP (`DL`/`LB`/`DB`), and fallback-only for full-phase positions (`QB`/`K`/`DEF`)
-- a mild availability discount from current injury status
-- a value-proportional normalized KTC peer signal weighted at 25% in redraft and 50% in dynasty when available
-- current-season production and role for redraft, plus prior-season evidence for dynasty
+- a format-aware availability discount from current injury status (full in redraft, 75% in keeper, 50% in dynasty)
+- a value-proportional, within-position re-anchored KTC peer signal (each player's within-position KTC standing is projected onto that position's league-scored ceiling from `computePositionLocalCeilings(...)`, so custom positional scoring and league size set cross-position ceilings while KTC ranks talent/age within each position), weighted at 25% in redraft, 35% in keeper (50/50 blend of redraft + dynasty KTC), and 50% in dynasty when available
+- current-season production and role for redraft, plus intermediate prior-season weight for keeper and full prior-season weight for dynasty
 
 This shared value is what reduced earlier drift between Agent, Intelligence, and Upgrade surfaces.
 

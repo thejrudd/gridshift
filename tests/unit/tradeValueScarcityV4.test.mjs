@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import { DEFAULT_SCORING, importLeagueScoring } from '../../src/utils/scoringEngine.js';
 import { productionAdjustedValue } from '../../src/utils/ktcApi.js';
 import { computeTradePlayerValueDetail } from '../../src/utils/tradeValue.js';
+import { detectLeagueFormat, detectLeagueType } from '../../src/utils/tradeEngine.js';
 import {
   TRADE_VALUE_SCALE_ID,
   LEGACY_TRADE_VALUE_SCALE_IDS,
+  resolveTradeSlotGroups,
+  computePositionLocalCeilings,
   computeFantasyViabilityTradeValues,
+  getTradeAvailabilityFactor,
   normalizeKtcMarketValues,
   normalizeKtcMarketValue,
   combineTradeValueSignals,
@@ -240,5 +244,135 @@ describe('Trade Valuation v4 — Positional Drop-Off & Scarcity Recalibration', 
     assert.equal(productionAdjustedValue(5000, 15, null), 5000);
     assert.equal(productionAdjustedValue(5000, 15, 0), 5000);
     assert.ok(productionAdjustedValue(5000, 18, 12) > 5000);
+  });
+
+  it('resolves arbitrary custom flex strings and structured GridShift Fantasy slots dynamically', () => {
+    assert.deepEqual(resolveTradeSlotGroups('RB/TE'), ['RB', 'TE']);
+    assert.deepEqual(resolveTradeSlotGroups('QB_WR_FLEX'), ['QB', 'WR']);
+    assert.deepEqual(resolveTradeSlotGroups('DL-LB'), ['DL', 'LB']);
+    assert.deepEqual(resolveTradeSlotGroups({ label: 'Power Flex', eligible: ['RB', 'TE'] }), ['RB', 'TE']);
+    assert.deepEqual(resolveTradeSlotGroups({ positions: ['EDGE', 'ILB', 'CB'] }), ['DL', 'LB', 'DB']);
+    assert.deepEqual(resolveTradeSlotGroups(['WR', 'TE']), ['WR', 'TE']);
+    assert.equal(resolveTradeSlotGroups('BN'), null);
+    assert.equal(resolveTradeSlotGroups('IR'), null);
+    assert.equal(resolveTradeSlotGroups({ type: 'BN', isBench: true }), null);
+
+    // Custom QB flex and 2QB lineups are recognized as Superflex automatically.
+    assert.equal(detectLeagueType({ roster_positions: ['QB', 'RB', 'WR', 'TE', { label: 'Any Off', eligible: ['QB', 'WR', 'RB'] }] }), 'sf');
+    assert.equal(detectLeagueType({ roster_positions: ['QB', 'RB', 'WR', 'QB/TE'] }), 'sf');
+    assert.equal(detectLeagueType({ roster_positions: ['QB', 'QB', 'RB', 'WR'] }), 'sf');
+    assert.equal(detectLeagueType({ roster_positions: ['QB', 'RB', 'WR', 'TE', 'RB/TE'] }), '1qb');
+  });
+
+  it('uses custom flex slots in baseline demand without hardcoded slot names', () => {
+    const pool = buildRealisticLeaguePool();
+    const baseLeague = { roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'TE', 'BN', 'BN'] };
+    const customFlexLeague = {
+      roster_positions: [
+        'QB', 'RB', 'RB', 'WR', 'WR', 'TE',
+        { label: 'Heavy Flex', eligible: ['RB', 'TE'] },
+        { label: 'QB/TE Flex', eligible: ['QB', 'TE'] },
+        'BN', 'BN',
+      ],
+    };
+    const baseValues = computeFantasyViabilityTradeValues({
+      ...pool, scoringSettings: SCORING, league: baseLeague, rosters: ROSTERS_12,
+    });
+    const customValues = computeFantasyViabilityTradeValues({
+      ...pool, scoringSettings: SCORING, league: customFlexLeague, rosters: ROSTERS_12,
+    });
+
+    // Adding a custom QB/TE flex slot deepens QB starter demand and raises QB1 value.
+    assert.ok(
+      customValues.get('QB-1') > baseValues.get('QB-1'),
+      `Custom QB/TE flex should raise QB-1 (${customValues.get('QB-1')}) above 1QB (${baseValues.get('QB-1')})`,
+    );
+  });
+
+  it('re-anchors KTC within each position onto league-scored ceilings without custom scoring rules', () => {
+    const ktcPlayers = [
+      { playerName: 'WR1', position: 'WR', oneQBValues: { value: 9500 } },
+      { playerName: 'WR2', position: 'WR', oneQBValues: { value: 7500 } },
+      { playerName: 'TE1', position: 'TE', oneQBValues: { value: 6000 } },
+      { playerName: 'TE2', position: 'TE', oneQBValues: { value: 5100 } },
+      { playerName: 'QB1', position: 'QB', oneQBValues: { value: 5500 } },
+      { playerName: 'QB2', position: 'QB', oneQBValues: { value: 4200 } },
+    ];
+
+    // Standard PPR league where local TE ceiling is 70 and QB ceiling is 62
+    const standardMarket = normalizeKtcMarketValues(ktcPlayers, '1qb', {
+      positionCeilings: { WR: 100, TE: 70, QB: 62 },
+    });
+    // 2.0 TE-Premium + 16-team league where local TE ceiling is 96 and QB ceiling is 84
+    const tep16Market = normalizeKtcMarketValues(ktcPlayers, '1qb', {
+      positionCeilings: { WR: 100, TE: 96, QB: 84 },
+    });
+
+    // Top TE and top QB inherit the league's actual positional ceilings automatically.
+    assert.equal(standardMarket.get(ktcPlayers[2]), 70);
+    assert.equal(tep16Market.get(ktcPlayers[2]), 96);
+    assert.equal(standardMarket.get(ktcPlayers[4]), 62);
+    assert.equal(tep16Market.get(ktcPlayers[4]), 84);
+    // Within-position ranking is strictly preserved (WR1 > WR2, TE1 > TE2, QB1 > QB2).
+    assert.ok(tep16Market.get(ktcPlayers[0]) > tep16Market.get(ktcPlayers[1]));
+    assert.ok(tep16Market.get(ktcPlayers[2]) > tep16Market.get(ktcPlayers[3]));
+    assert.ok(tep16Market.get(ktcPlayers[4]) > tep16Market.get(ktcPlayers[5]));
+
+    // computePositionLocalCeilings derives ceilings directly from league utility map.
+    const ceilings = computePositionLocalCeilings(
+      new Map([['p-wr1', 98], ['p-wr2', 74], ['p-te1', 95], ['p-qb1', 82]]),
+      { 'p-wr1': { position: 'WR' }, 'p-wr2': { position: 'WR' }, 'p-te1': { position: 'TE' }, 'p-qb1': { position: 'QB' } },
+    );
+    assert.equal(ceilings.get('WR'), 98);
+    assert.equal(ceilings.get('TE'), 95);
+    assert.equal(ceilings.get('QB'), 82);
+  });
+
+  it('supports dedicated keeper league format (detection, 65/35 blend, 50/50 KTC blend, 0.75x injury factor)', () => {
+    assert.equal(detectLeagueFormat({ settings: { type: 0 } }), 'redraft');
+    assert.equal(detectLeagueFormat({ settings: { type: 1 } }), 'keeper');
+    assert.equal(detectLeagueFormat({ settings: { type: 2 } }), 'dynasty');
+    assert.equal(detectLeagueFormat({ format: 'keeper' }), 'keeper');
+
+    // Combine weights: 75/25 redraft, 65/35 keeper, 50/50 dynasty
+    assert.equal(combineTradeValueSignals(80, 40, { format: 'redraft' }), 70);
+    assert.equal(combineTradeValueSignals(80, 40, { format: 'keeper' }), 66);
+    assert.equal(combineTradeValueSignals(80, 40, { format: 'dynasty' }), 60);
+
+    // Injury discount for IR (0.70 in redraft -> 0.775 in keeper -> 0.85 in dynasty)
+    const irPlayer = { injury_status: 'IR' };
+    assert.equal(getTradeAvailabilityFactor(irPlayer, null, 'redraft'), 0.7);
+    assert.ok(Math.abs(getTradeAvailabilityFactor(irPlayer, null, 'keeper') - 0.775) < 1e-9);
+    assert.equal(getTradeAvailabilityFactor(irPlayer, null, 'dynasty'), 0.85);
+
+    // Keeper blends redraft KTC and dynasty KTC 50/50 before combining 65/35 with local utility.
+    const players = { p1: { full_name: 'Young Star', position: 'WR' } };
+    const redraftKtc = [
+      { playerName: 'Top WR', position: 'WR', oneQBValues: { value: 9000 } },
+      { playerName: 'Young Star', position: 'WR', oneQBValues: { value: 5400 } },
+    ];
+    const dynastyKtc = [
+      { playerName: 'Top WR', position: 'WR', oneQBValues: { value: 9000 } },
+      { playerName: 'Young Star', position: 'WR', oneQBValues: { value: 8100 } },
+    ];
+    const redraftMarket = normalizeKtcMarketValues(redraftKtc, '1qb', { positionCeilings: { WR: 100 } });
+    const dynastyMarket = normalizeKtcMarketValues(dynastyKtc, '1qb', { positionCeilings: { WR: 100 } });
+    const expectedKeeperMarket = Math.round((redraftMarket.get(redraftKtc[1]) + dynastyMarket.get(dynastyKtc[1])) / 2);
+
+    const detail = computeTradePlayerValueDetail({
+      id: 'p1',
+      players,
+      adjustedKtcPlayers: redraftKtc,
+      adjustedDynastyKtcPlayers: dynastyKtc,
+      leagueType: '1qb',
+      format: 'keeper',
+      scoringSettings: SCORING,
+      leagueUtilityValueMap: new Map([['p1', 70]]),
+      ktcMarketValueMap: redraftMarket,
+      dynastyMarketValueMap: dynastyMarket,
+    });
+
+    assert.equal(detail.marketScore, expectedKeeperMarket);
+    assert.equal(detail.value, Math.round(70 * 0.65 + expectedKeeperMarket * 0.35));
   });
 });

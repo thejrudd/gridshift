@@ -4,6 +4,7 @@ import { buildRosterOpportunityLayer } from './opportunityEngine';
 import { computeTradePlayerValueDetail } from './tradeValue';
 import {
   computeFantasyViabilityTradeValues,
+  computePositionLocalCeilings,
   normalizeKtcMarketValues,
   normalizeTradePositionGroup,
 } from './tradeValueScale';
@@ -102,8 +103,9 @@ export function buildTradeAnalyticsSnapshot({
     league,
     rosters,
   });
-  const ktcMarketValueMap = normalizeKtcMarketValues(adjustedKtcPlayers, leagueType);
-  const dynastyMarketValueMap = normalizeKtcMarketValues(adjustedDynastyKtcPlayers, leagueType);
+  const positionCeilings = computePositionLocalCeilings(currentUtilityMap, players);
+  const ktcMarketValueMap = normalizeKtcMarketValues(adjustedKtcPlayers, leagueType, { positionCeilings });
+  const dynastyMarketValueMap = normalizeKtcMarketValues(adjustedDynastyKtcPlayers, leagueType, { positionCeilings });
 
   // Keep the IDP/DST/kicker compatibility map on the same current-season
   // local values used by the canonical player detail map.
