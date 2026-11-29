@@ -639,6 +639,9 @@ function AppInner() {
   const { needRefresh, applyUpdate } = useServiceWorkerUpdate();
   const {
     pending: whatsNewPending,
+    tourEntries: whatsNewPendingTour,
+    tier: whatsNewTier,
+    baselineVersion: whatsNewBaseline,
     markSeen: markWhatsNewSeen,
     isFirstRun,
   } = useWhatsNew({ enabled: hasLeague });
@@ -646,14 +649,22 @@ function AppInner() {
     phase: onboardingPhase, begin: beginOnboarding, startManual: startManualOnboarding, complete: completeOnboarding,
     finishPreview: finishPreviewOnboarding,
   } = useOnboardingTour({ isFirstRun, hasLeague });
-  const whatsNewEntries = useMemo(() => whatsNewPending
+  const filterWhatsNewByCapability = useCallback((list) => list
     .map((entry) => ({
       ...entry,
       features: entry.features.filter((feature) => (
         feature.requiresCapability !== 'draftSync' || draftSyncEnabled
       )),
     }))
-    .filter((entry) => entry.features.length > 0), [draftSyncEnabled, whatsNewPending]);
+    .filter((entry) => entry.features.length > 0), [draftSyncEnabled]);
+  const whatsNewEntries = useMemo(
+    () => filterWhatsNewByCapability(whatsNewPending),
+    [filterWhatsNewByCapability, whatsNewPending],
+  );
+  const whatsNewTourEntries = useMemo(
+    () => filterWhatsNewByCapability(whatsNewPendingTour),
+    [filterWhatsNewByCapability, whatsNewPendingTour],
+  );
   const [teamPickerOpen, setTeamPickerOpen] = useState(false);
   const [draftSyncOpen, setDraftSyncOpen] = useState(false);
   const [leagueSwitcherOpen, setLeagueSwitcherOpen] = useState(false);
@@ -3085,6 +3096,9 @@ function AppInner() {
         <Suspense fallback={null}>
           <WhatsNewModal
             entries={whatsNewEntries}
+            tier={whatsNewTier}
+            baselineVersion={whatsNewBaseline}
+            hasTour={whatsNewTourEntries.length > 0}
             onStartTour={() => {
               setTourDemoMode(null);
               setTourActive(true);
@@ -3093,10 +3107,10 @@ function AppInner() {
           />
         </Suspense>
       )}
-      {hasLeague && !needRefresh && onboardingPhase === ONBOARDING_PHASE.idle && tourActive && whatsNewEntries.length > 0 && (
+      {hasLeague && !needRefresh && onboardingPhase === ONBOARDING_PHASE.idle && tourActive && whatsNewTourEntries.length > 0 && (
         <Suspense fallback={null}>
           <TourOverlay
-            entries={whatsNewEntries}
+            entries={whatsNewTourEntries}
             navigate={applyRoute}
             currentRoute={appRoute}
             context={{ draftPhase: draftResultsPresentation.phase, ...draftTourContext }}

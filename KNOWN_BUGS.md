@@ -6,10 +6,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 ## Open
 
-| Bug | Status |
-|-----|--------|
-| Fantasy Rosters and current-week Matchups do not show Sleeper injured-reserve assignments or empty IR slots separately. | Open |
-| Dynasty pick values for years KTC does not list can land on the Early baseline, so a later pick year can be worth more than an earlier one. | Open |
+*None currently tracked.*
 
 ---
 
@@ -17,6 +14,8 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Fantasy Rosters and current-week Matchups do not show Sleeper injured-reserve assignments or empty IR slots separately. | v9.4.16 |
+| Dynasty pick values for years KTC does not list can land on the Early baseline, so a later pick year can be worth more than an earlier one. | v9.4.16 |
 | The desktop Fantasy Matchups bye-week label was truncated. | v9.4.7 |
 | The average line in the Matchups player drilldown crossed Recent Form score labels. | v9.4.7 |
 | Sorting the Heatmap by a week on a phone scrolled the grid back to the first week, pushing the sorted week off screen. | v9.4.3 |

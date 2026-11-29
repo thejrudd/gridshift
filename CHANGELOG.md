@@ -1688,3 +1688,15 @@ All notable changes, oldest first. Add new entries at the bottom.
 
 - **Week 12 Sunday Night Football** - Corrected Raiders at Browns to 8:20 p.m. ET on NBC, Patriots at Chargers to 4:05 p.m. ET on CBS, and Titans at Jaguars to 1:00 p.m. ET on FOX.
 - **Schedule updates** - GridShift saves revised NFL kickoffs and broadcasts on the server and checks for flexes every 15 minutes. Open Statistics, Fantasy Matchups, Fantasy Live, Predictions, and Search views pick up the published schedule. Saved game picks and live scores remain intact.
+
+## v9.4.16 - Trade Valuation v4, Trade Visuals & Platform Polish
+*2026-11-29*
+
+- **Trade Valuation v4** - Recalibrated player trade values around positional drop-off and scarcity with no artificial position caps, balanced starter separation (waiver = 12, elite = 100), within-position KTC re-anchoring so custom positional scoring and league size set cross-position ceilings, early-season prior-year decay by Week 6, dynamic custom flex slot resolution, a dedicated **Keeper** league tier, and position-specific NFL aging curves for Keeper/Dynasty IDP.
+- **Trade Agent Visuals & Hover Cards** - Removed decorative accent stripes from Trade player cards, tightened card rows to focus on team, rank, and seasonal points, fixed the fairness meter in light and dark mode, added a Matchup-style **Trade Value Hover Card** (scannable bullets, weekly points bar chart, Low/Avg/High range visual, and touch toggle), and added an explicit league-relative **Open Roster Spot (+X)** row on uneven trades alongside a neutral note on unbalanced deals.
+- **Extra Matchup vs. League Median** - Standings, weekly records, and Matchups now reflect Sleeper's league-median win/loss/tie when enabled.
+- **Global Search Expansion** - Added instant zero-network answers for `my live matchup` and `<player> live`, plus searchable 2026 Scout rookie prospects.
+- **Dynamic What's New Upgrade Tours** - Scaled upgrade tours by version distance: full tour for 1 crossed release, latest-release tour capped at 6 steps for 2–3 crossed releases, and a Welcome Back digest without a forced multi-version tour for 4+ releases or major jumps.
+- **IR Slots & Dynasty Future Picks** - Fantasy Rosters and Matchups now display Sleeper injured-reserve assignments and empty IR slots separately; unlisted future Dynasty draft picks now anchor on the Mid baseline with a progressive per-year discount instead of landing on Early.
+- **iPhone 12 mini (375px) & Layout Polish** - Resolved mobile overflow and truncation across NavBar, BottomTabBar, Draft Results, Defense, Standings, Matchups, Heatmap, and Trade Agent; sealed sticky header subpixel seams; formatted live kickoff timelines in the viewer's local browser time zone; and fixed clicking another team's matchup in Fantasy Schedule.
+- **Accessibility, Performance & Service API Foundation** - Added modal focus trapping, skip-to-content navigation, roving sub-nav keyboard arrows, selective release cache preservation, visibility-aware polling, and header-authenticated `/api/v1` service endpoints.
