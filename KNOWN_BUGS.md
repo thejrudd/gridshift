@@ -14,6 +14,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Fantasy Heatmap drilldown and hover tooltips recalculated team scored PPG and NFL rank against unrostered players only when the Unrostered filter was enabled, flipping a low-scoring unit's NFL rank to near the top of the league. | v9.4.17 |
 | Fantasy Rosters and current-week Matchups do not show Sleeper injured-reserve assignments or empty IR slots separately. | v9.4.16 |
 | Dynasty pick values for years KTC does not list can land on the Early baseline, so a later pick year can be worth more than an earlier one. | v9.4.16 |
 | The desktop Fantasy Matchups bye-week label was truncated. | v9.4.7 |

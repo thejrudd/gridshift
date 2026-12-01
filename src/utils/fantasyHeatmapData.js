@@ -162,15 +162,19 @@ export function buildHeatmapMatchupRatings({
   if (!scoringTable || !opponentTable || Object.keys(opponentTable).length === 0 || !scheduleMap) return {};
 
   const offenseValuesByPosition = new Map();
+  const teamRanksByPosition = new Map();
   const allowedValuesByPosition = new Map();
   const defenseQualityRanksByPosition = new Map();
   const offenseAveragesByPosition = new Map();
+  const teamAveragesByPosition = new Map();
   const allowedAveragesByPosition = new Map();
 
   for (const position of positions ?? []) {
     const offenseValues = new Map();
+    const teamValues = new Map();
     const allowedValues = new Map();
     const offenseAverages = new Map();
+    const teamAverages = new Map();
     const allowedAverages = new Map();
 
     for (const team of teams ?? []) {
@@ -181,11 +185,13 @@ export function buildHeatmapMatchupRatings({
       if (!selectedWeeks.length) continue;
 
       let offenseTotal = 0;
+      let teamTotal = 0;
       let allowedTotal = 0;
       let hasOpponentForAllGames = true;
 
       for (const week of selectedWeeks) {
         offenseTotal += scoringTable[team]?.[position]?.[week] ?? 0;
+        teamTotal += opponentTable[team]?.[position]?.[week] ?? 0;
 
         const opponent = scheduleMap?.[week]?.[team]?.opp?.toUpperCase();
         if (!opponent) {
@@ -197,17 +203,22 @@ export function buildHeatmapMatchupRatings({
 
       if (!hasOpponentForAllGames) continue;
       const offenseAverage = offenseTotal / selectedWeeks.length;
+      const teamAverage = teamTotal / selectedWeeks.length;
       const allowedAverage = allowedTotal / selectedWeeks.length;
       offenseValues.set(team, offenseAverage);
+      teamValues.set(team, teamAverage);
       allowedValues.set(team, allowedAverage);
       offenseAverages.set(team, offenseAverage);
+      teamAverages.set(team, teamAverage);
       allowedAverages.set(team, allowedAverage);
     }
 
     offenseValuesByPosition.set(position, rankDescendingValues(offenseValues));
+    teamRanksByPosition.set(position, rankDescendingValues(teamValues));
     allowedValuesByPosition.set(position, rankDescendingValues(allowedValues));
     defenseQualityRanksByPosition.set(position, rankAscendingValues(allowedValues));
     offenseAveragesByPosition.set(position, offenseAverages);
+    teamAveragesByPosition.set(position, teamAverages);
     allowedAveragesByPosition.set(position, allowedAverages);
   }
 
@@ -222,6 +233,7 @@ export function buildHeatmapMatchupRatings({
 
     for (const position of positions ?? []) {
       const offenseRanks = offenseValuesByPosition.get(position);
+      const teamRanks = teamRanksByPosition.get(position);
       const favorableDefenseRanks = allowedValuesByPosition.get(position);
       const defenseQualityRanks = defenseQualityRanksByPosition.get(position);
       const composites = new Map();
@@ -245,12 +257,12 @@ export function buildHeatmapMatchupRatings({
           defenseRank: defenseQualityRanks.get(scheduleWeek[team].opp.toUpperCase()),
           offenseAverage: offenseAveragesByPosition.get(position).get(team),
           defenseAllowedAverage: allowedAveragesByPosition.get(position).get(scheduleWeek[team].opp.toUpperCase()),
-          teamRank: offenseRanks.get(team),
+          teamRank: teamRanks.get(team),
           opponentPointsAllowedRank: favorableDefenseRanks.get(scheduleWeek[team].opp.toUpperCase()),
-          teamAverage: offenseAveragesByPosition.get(position).get(team),
+          teamAverage: teamAveragesByPosition.get(position).get(team),
           opponentPointsAllowedAverage: allowedAveragesByPosition.get(position).get(scheduleWeek[team].opp.toUpperCase()),
           composite: composites.get(team),
-          rankedTeamCount: offenseRanks.size,
+          rankedTeamCount: teamRanks.size,
           rankedOpponentCount: favorableDefenseRanks.size,
           rankedMatchupCount: matchupRanks.size,
         };

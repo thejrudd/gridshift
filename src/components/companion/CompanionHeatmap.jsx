@@ -2254,7 +2254,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
                 disabled={!rosterDataReady && !unrosteredMatchupOnly}
                 onClick={() => setUnrosteredMatchupOnly(enabled => !enabled)}
                 title={rosterDataReady
-                  ? 'Calculate team scoring using players currently unrostered in this league; opponent points allowed includes all players.'
+                  ? 'Rank future matchups using players currently unrostered in this league; team scored and allowed totals still include all players.'
                   : 'League rosters must be available to filter unrostered players.'}
               >
                 Unrostered

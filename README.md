@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.4.16 — Recalibrated Trade Valuation v4 with Keeper & custom-flex support, Matchup-style trade hover cards, League Median scoring, expanded Global Search, dynamic upgrade tours, and iPhone 12 mini responsive polish.** See the [changelog](CHANGELOG.md) for details and history.
+- **v9.4.17 — Kept Fantasy Heatmap team scored and opponent allowed PPG and NFL ranks fixed to all NFL players when the Unrostered filter is enabled, while preserving Unrostered re-ranking for future matchups and upcoming schedules.** See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

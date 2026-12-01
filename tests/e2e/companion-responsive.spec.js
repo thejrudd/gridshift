@@ -1775,7 +1775,7 @@ test('Heatmap shows D/ST roster status with the Unrostered filter enabled', asyn
   await expect(dialog.getByText('Dallas Cowboys', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Rostered', { exact: true })).toBeVisible();
   const scoring = dialog.locator('.companion-heatmap-drilldown-stat').filter({ hasText: 'DAL DEF scored' });
-  await expect(scoring.getByText('0.0 PPG')).toBeVisible();
+  await expect(scoring.getByText('4.0 PPG')).toBeVisible();
   const allowance = dialog.locator('.companion-heatmap-drilldown-stat').filter({ hasText: 'SF allowed to DEF' });
   await expect(allowance.getByText('4.0 PPG')).toBeVisible();
   await dallasDefense.click();

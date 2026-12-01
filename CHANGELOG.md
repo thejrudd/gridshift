@@ -1700,3 +1700,8 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **IR Slots & Dynasty Future Picks** - Fantasy Rosters and Matchups now display Sleeper injured-reserve assignments and empty IR slots separately; unlisted future Dynasty draft picks now anchor on the Mid baseline with a progressive per-year discount instead of landing on Early.
 - **iPhone 12 mini (375px) & Layout Polish** - Resolved mobile overflow and truncation across NavBar, BottomTabBar, Draft Results, Defense, Standings, Matchups, Heatmap, and Trade Agent; sealed sticky header subpixel seams; formatted live kickoff timelines in the viewer's local browser time zone; and fixed clicking another team's matchup in Fantasy Schedule.
 - **Accessibility, Performance & Service API Foundation** - Added modal focus trapping, skip-to-content navigation, roving sub-nav keyboard arrows, selective release cache preservation, visibility-aware polling, and header-authenticated `/api/v1` service endpoints.
+
+## v9.4.17 - Heatmap Unrostered Rank Fix
+*2026-11-30*
+
+- **Fixed Heatmap Unrostered team PPG & NFL rank** - Kept both team scored and opponent allowed PPG and NFL ranks fixed to all NFL players when the Unrostered filter is toggled on, while still re-ranking future matchup cells, upcoming schedules, and drilldown player lists for waiver streaming.

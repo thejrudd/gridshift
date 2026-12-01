@@ -67,8 +67,89 @@ describe('Fantasy Heatmap filtered matchup inputs', () => {
       positionTable: scoringTable, allowedTable, scheduleMap,
       teams: ['A', 'B'], positions: ['WR'], weeks: [1, 2],
     });
-    assert.equal(ratings[2].A.WR.teamAverage, 0);
+    assert.equal(ratings[2].A.WR.offenseAverage, 0);
+    assert.equal(ratings[2].A.WR.teamAverage, 70);
+    assert.equal(ratings[2].A.WR.teamRank, 1);
     assert.equal(ratings[2].A.WR.opponentPointsAllowedAverage, 70);
+  });
+
+  it('keeps team scored PPG and NFL rank fixed to all players when Unrostered re-ranks future matchups', () => {
+    const players = {
+      lac_te: { position: 'TE' },
+      kc_te: { position: 'TE' },
+      sf_te: { position: 'TE' },
+      tb_te: { position: 'TE' },
+    };
+    const weeklyStats = {
+      lac_te: [{ team: 'LAC', week: 1, points: 11.3 }],
+      kc_te: [{ team: 'KC', week: 1, points: 22.0 }],
+      sf_te: [{ team: 'SF', week: 1, points: 18.0 }],
+      tb_te: [{ team: 'TB', week: 1, points: 15.0 }],
+    };
+    const scheduleMap = {
+      1: {
+        LAC: { opp: 'KC', completed: true },
+        KC: { opp: 'LAC', completed: true },
+        SF: { opp: 'TB', completed: true },
+        TB: { opp: 'SF', completed: true },
+      },
+      2: {
+        LAC: { opp: 'TB' },
+        TB: { opp: 'LAC' },
+        KC: { opp: 'SF' },
+        SF: { opp: 'KC' },
+      },
+    };
+    const baseOptions = {
+      weeklyStats,
+      players,
+      scheduleMap,
+      getPosition: player => player.position,
+      getValue: entry => entry.points,
+    };
+    const allTables = buildFilteredHeatmapMatchupTables(baseOptions);
+    const unrosteredTables = buildFilteredHeatmapMatchupTables({
+      ...baseOptions,
+      rosteredPlayerIds: new Set(['kc_te', 'sf_te', 'tb_te']),
+    });
+    const allRatings = buildHeatmapMatchupRatings({
+      positionTable: allTables.scoringTable,
+      allowedTable: allTables.allowedTable,
+      scheduleMap,
+      teams: ['LAC', 'KC', 'SF', 'TB'],
+      positions: ['TE'],
+      weeks: [1, 2],
+    });
+    const unrosteredRatings = buildHeatmapMatchupRatings({
+      positionTable: unrosteredTables.scoringTable,
+      allowedTable: unrosteredTables.allowedTable,
+      scheduleMap,
+      teams: ['LAC', 'KC', 'SF', 'TB'],
+      positions: ['TE'],
+      weeks: [1, 2],
+    });
+
+    // Display stats (team scored + opponent allowed) stay fixed to all NFL players.
+    assert.equal(allRatings[2].LAC.TE.teamAverage, 11.3);
+    assert.equal(allRatings[2].LAC.TE.teamRank, 4);
+    assert.equal(unrosteredRatings[2].LAC.TE.teamAverage, 11.3);
+    assert.equal(unrosteredRatings[2].LAC.TE.teamRank, 4);
+    assert.equal(unrosteredRatings[2].LAC.TE.rankedTeamCount, 4);
+    assert.equal(unrosteredRatings[2].KC.TE.teamAverage, 22.0);
+    assert.equal(unrosteredRatings[2].KC.TE.teamRank, 1);
+    assert.equal(
+      unrosteredRatings[2].LAC.TE.opponentPointsAllowedAverage,
+      allRatings[2].LAC.TE.opponentPointsAllowedAverage,
+    );
+    assert.equal(
+      unrosteredRatings[2].LAC.TE.opponentPointsAllowedRank,
+      allRatings[2].LAC.TE.opponentPointsAllowedRank,
+    );
+
+    // Waiver matchup ranking still uses unrostered scoring so LAC jumps to #1.
+    assert.equal(unrosteredRatings[2].LAC.TE.offenseRank, 1);
+    assert.equal(unrosteredRatings[2].LAC.TE.rank, 1);
+    assert.equal(unrosteredRatings[2].LAC.TE.scheduleRank, 1);
   });
 
   it('leaves values uncapped when disabled and applies cap independently per position', () => {
