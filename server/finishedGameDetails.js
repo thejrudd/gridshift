@@ -14,7 +14,32 @@ import process from 'node:process';
 import { isFinalGame } from '../src/utils/liveScoringFeed.js';
 import { fetchStatisticsScoresGameDetail, BOX_SCORE_REVALIDATE_MS } from './statisticsScoresHandlers.js';
 
-const DEFAULT_MAX_ENTRIES = 160;
+const DEFAULT_MAX_ENTRIES = 320;
+const DEFAULT_DETAIL_CONCURRENCY = 4;
+const VERIFIED_DETAIL_MAX_AGE_MS = 24 * 60 * 60_000;
+
+function parsePositiveInteger(value, fallback) {
+  const parsed = Number.parseInt(String(value ?? ''), 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function createSemaphore(limit) {
+  let active = 0;
+  const queue = [];
+  return async function runLimited(task) {
+    if (active >= limit) {
+      await new Promise((resolve) => queue.push(resolve));
+    }
+    active += 1;
+    try {
+      return await task();
+    } finally {
+      active -= 1;
+      const next = queue.shift();
+      if (next) next();
+    }
+  };
+}
 
 /**
  * A finished game whose detail can be cached and counted as complete: final,
@@ -42,13 +67,13 @@ export function createBuiltGameCache({ maxEntries, maxAgeMs = BOX_SCORE_REVALIDA
   return {
     get(key) {
       const entry = entries.get(key);
-      if (entry && now() - entry.at < maxAgeMs) return entry.value;
+      if (entry && now() - entry.at < (entry.maxAgeMs ?? maxAgeMs)) return entry.value;
       if (entry) entries.delete(key);
       return undefined;
     },
-    set(key, value) {
+    set(key, value, { ttlMs = null } = {}) {
       entries.delete(key);
-      entries.set(key, { value, at: now() });
+      entries.set(key, { value, at: now(), maxAgeMs: ttlMs ?? maxAgeMs });
       while (entries.size > maxEntries) entries.delete(entries.keys().next().value);
     },
     coalesce(key, task) {
@@ -66,14 +91,15 @@ export function createFinishedGameDetailStore({
   archive = null,
   env = process.env,
   maxEntries = DEFAULT_MAX_ENTRIES,
-  // Kept no longer than the archive's recheck interval, so a stat correction
-  // the archive picks up reaches the dashboards too.
   maxAgeMs = BOX_SCORE_REVALIDATE_MS,
+  verifiedMaxAgeMs = VERIFIED_DETAIL_MAX_AGE_MS,
+  maxConcurrentFetches = parsePositiveInteger(env?.GRIDSHIFT_BDL_DETAIL_CONCURRENCY, DEFAULT_DETAIL_CONCURRENCY),
   now = () => Date.now(),
   fetchDetail = fetchStatisticsScoresGameDetail,
 } = {}) {
-  const cache = new Map(); // `${phase}:${gameId}` -> { detail, storedAt }, least recently used first
+  const cache = new Map(); // `${phase}:${gameId}` -> { detail, storedAt, maxAgeMs }, least recently used first
   const inFlight = new Map();
+  const limitDetailBuild = createSemaphore(Math.max(1, maxConcurrentFetches));
 
   function remember(key, entry) {
     cache.delete(key);
@@ -85,15 +111,18 @@ export function createFinishedGameDetailStore({
     get({ gameId, phase = 'regular' }) {
       const key = `${phase}:${gameId}`;
       const entry = cache.get(key);
-      if (entry && now() - entry.storedAt < maxAgeMs) {
+      if (entry && now() - entry.storedAt < entry.maxAgeMs) {
         remember(key, entry);
         return Promise.resolve(entry.detail);
       }
       if (entry) cache.delete(key);
       if (inFlight.has(key)) return inFlight.get(key);
-      const pending = fetchDetail({ gameId, phase, gateway, env, snapshotStore, archive })
+      const pending = limitDetailBuild(() => fetchDetail({ gameId, phase, gateway, env, snapshotStore, archive }))
         .then((detail) => {
-          if (isSettledFinalDetail(detail)) remember(key, { detail, storedAt: now() });
+          if (isSettledFinalDetail(detail)) {
+            const ttl = detail.cache?.verified ? verifiedMaxAgeMs : maxAgeMs;
+            remember(key, { detail, storedAt: now(), maxAgeMs: ttl });
+          }
           return detail;
         })
         .finally(() => inFlight.delete(key));

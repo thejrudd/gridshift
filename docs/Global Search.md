@@ -18,11 +18,7 @@ surface, runs in single-digit milliseconds, and adds nothing to hosting cost.
 Open-ended questions ("who should I start at flex") are out of scope and should
 stay out: they are the thing this design deliberately does not attempt.
 
-**No server.** The index is a static build artifact, precached by the service
-worker and persisted to IndexedDB, so search works on a first-ever offline
-launch. Nothing in the search path requires the network — with one deliberate
-exception, live answers, which exist only on a server with live data enabled
-and degrade to destinations without it. See [Live answers](#live-answers).
+**No server (static corpus) + SQLite history fallback.** The active static index is a build artifact, precached by the service worker and persisted to IndexedDB, so active-season search works on a first-ever offline launch and keeps `public/search-index.v1.json` safely under its 600 KB ceiling. For retired/non-active players (`>= 3` chars name query) or historical season queries (`2002` through last completed season), `src/hooks/useHistoricalSearchAnswer.js` sends a debounced request to `GET /api/statistics/history/search`, which queries `nfl-stats.sqlite` only (`0` upstream BALLDONTLIE calls), surfaces matching retired players under a **Historical players** group routing to `/statistics/player/bdl-<id>/<slug>`, and answers historical standings, team records, player stats, and leaders (ranking the full league field before filtering). Live answers remain separate under [Live answers](#live-answers).
 
 **Nothing derivable is shipped.** Player tokens are rebuilt from the name at
 load rather than serialized, which is what keeps the artifact small.
@@ -72,8 +68,8 @@ Narrow what is indexed rather than raising it.
 | `src/utils/globalSearch/persist.js` | IndexedDB `gridshift-search`, version-busted on `__APP_VERSION__`; device-local recents under their own key, never busted |
 | `src/utils/globalSearch/recents.js` | Recent queries and opened results: add, dedupe, cap, resolve against the live index |
 | `src/utils/globalSearch/suggestions.js` | Empty-palette groups: recent, your starters, this week's games |
-| `src/utils/globalSearch/resolveRoute.js` | Result to route object; ESPN id fallback for players; game results pick Scores or team schedule at click time |
-| `src/utils/globalSearch/detail.js` | Expanded-result content and result actions, derived from the index only |
+| `src/utils/globalSearch/resolveRoute.js` | Result to route object; ESPN id fallback for players; direct `bdl-<id>` route short-circuit for historical players |
+| `src/utils/globalSearch/detail.js` | Expanded-result content and result actions, derived from the index (or historical metadata) only |
 | `src/utils/fantasyOwnership.js` | Who rosters a player; shared with the Statistics player header |
 | `src/utils/globalSearch/entities/*.js` | One adapter per source; `record.js` holds the shape |
 | `src/utils/globalSearch/answers/*.js` | Inline answer resolvers + dispatch |
@@ -83,8 +79,9 @@ Narrow what is indexed rather than raising it.
 | `src/utils/globalSearch/answers/compare.js` | "X vs Y": two players, NFL teams, or fantasy teams side by side |
 | `src/utils/globalSearch/answers/live.js` | Live scoreboard card, line score, box-score highlights |
 | `src/utils/globalSearch/answers/history.js` | Champions, head to head, trades, transactions from stored League History |
-| `src/utils/globalSearch/live/liveSource.js` | Search's one network path: live gate and session, `/api/live` games, box score |
+| `src/utils/globalSearch/live/liveSource.js` | Live search network path: live gate and session, `/api/live` games, box score |
 | `src/hooks/useLiveSearchAnswer.js` | When the live request runs and how its result reaches the palette |
+| `src/hooks/useHistoricalSearchAnswer.js`, `src/api/historyApi.js` | Debounced SQLite-only historical search (`GET /api/statistics/history/search`) for retired players and past seasons |
 | `src/hooks/useGlobalSearch.js` | Open state, `Cmd/Ctrl+K`, index lifecycle, recents state |
 | `src/components/search/*.jsx` | Palette, result row, expanded detail, answer card, empty-state guide |
 | `scripts/build-search-index.mjs` | Generates `public/search-index.v1.json` (`prebuild`) |

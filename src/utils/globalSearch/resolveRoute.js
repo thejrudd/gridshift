@@ -157,6 +157,10 @@ export async function resolveResultRoute(entry, {
     return { route, playerMeta: null, reason: route ? null : 'no-route' };
   }
 
+  if (record.meta?.isHistorical && record.route) {
+    return { route: record.route, playerMeta: null, reason: null };
+  }
+
   if (record.meta?.position === 'DEF' && record.meta.team) {
     const playerMeta = buildStatisticsDefenseMeta({ teamId: record.meta.team, displayName: record.label });
     return { route: routeForPlayerMeta(playerMeta, { mode }), playerMeta, reason: null };

@@ -64,11 +64,15 @@ test('a season counts as completed from March after it started', () => {
   assert.equal(isNflSeasonCompleted(2026, Date.parse('2026-11-16T00:00:00Z')), false);
 });
 
-test('season payloads get a long private max-age only when completed and complete', () => {
+test('season payloads get public edge cache lifetimes stratified by completed, idle, and active states', () => {
   const nowMs = Date.parse('2026-11-16T00:00:00Z');
-  assert.equal(seasonCacheControl(2025, { nowMs }), 'private, max-age=86400');
-  assert.equal(seasonCacheControl(2025, { nowMs, complete: false }), 'private, max-age=60');
-  assert.equal(seasonCacheControl(2026, { nowMs }), 'private, max-age=60');
+  assert.equal(
+    seasonCacheControl(2025, { nowMs }),
+    'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400',
+  );
+  assert.equal(seasonCacheControl(2025, { nowMs, complete: false }), 'public, max-age=30, s-maxage=30');
+  assert.equal(seasonCacheControl(2026, { nowMs }), 'public, max-age=30, s-maxage=60, stale-while-revalidate=300');
+  assert.equal(seasonCacheControl(2026, { nowMs, idle: true }), 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
 });
 
 // ------------------------------------------------- archive read-through (detail)

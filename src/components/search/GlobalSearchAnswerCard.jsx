@@ -11,6 +11,7 @@ import { useState } from 'react';
  * Where a standings row leads: an NFL team's page, or a fantasy team's roster.
  */
 function rowRoute(row) {
+  if (row.route) return row.route;
   if (row.teamId) {
     return { activeTab: 'statistics', statisticsView: 'team', statisticsTeamId: row.teamId };
   }
@@ -38,15 +39,15 @@ function StatValues({ values }) {
   );
 }
 
-function LeaderRows({ rows, onSelectPlayer }) {
+function LeaderRows({ rows, onSelectPlayer, onRoute }) {
   return (
     <ol className="global-search-answer__rows">
       {rows.map((row) => (
-        <li key={row.sleeperId}>
+        <li key={row.key ?? row.sleeperId ?? `${row.rank}-${row.label}`}>
           <button
             type="button"
             className="global-search-answer__row"
-            onClick={() => onSelectPlayer?.(row.sleeperId)}
+            onClick={() => (row.route && !row.sleeperId ? onRoute?.(row.route) : onSelectPlayer?.(row.sleeperId))}
           >
             {/* The rank is the player's standing in the full field, carried
                 through the position filter rather than renumbered. */}
@@ -379,7 +380,7 @@ export default function GlobalSearchAnswerCard({ answer, onSelectPlayer, onRoute
       ) : visibleRows && answer.kind === 'liveGames' ? (
         <LiveGameRows games={visibleRows} onRoute={onRoute} detailed={!answer.collapseAfter} />
       ) : visibleRows ? (
-        <LeaderRows rows={visibleRows} onSelectPlayer={onSelectPlayer} />
+        <LeaderRows rows={visibleRows} onSelectPlayer={onSelectPlayer} onRoute={onRoute} />
       ) : null}
 
       {(hiddenCount || answer.route) ? (

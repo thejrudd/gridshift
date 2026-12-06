@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLivePlaysArchive } from '../../server/livePlaysArchive.js';
-import { createLiveGameSnapshotStore, PLAY_CORRECTION_RECHECK_MS, PLAY_CORRECTION_WINDOW_MS } from '../../server/liveGameSnapshots.js';
+import {
+  createLiveGameSnapshotStore,
+  getPlayCorrectionRecheckMs,
+  LIVE_GAME_PLAY_REFRESH_MS,
+  PLAY_CORRECTION_RECHECK_LATE_MS,
+  PLAY_CORRECTION_RECHECK_MEDIUM_MS,
+  PLAY_CORRECTION_RECHECK_MS,
+  PLAY_CORRECTION_WINDOW_MS,
+} from '../../server/liveGameSnapshots.js';
 
 const HOUR = 60 * 60 * 1000;
 const KICKOFF = Date.parse('2026-10-18T17:00:00.000Z');
@@ -137,4 +145,95 @@ test('the archive round-trips a payload through gzip and evicts least recently r
   archive.put('3:', noisy('c'), { gameEndedAt: 500 });
   assert.ok(archive.getStats().bytes <= 4_000);
   assert.ok(archive.get('3:'), 'the row just written is never evicted');
+});
+
+test('tiered post-game correction recheck backs off from 15m to 2h to 6h and settles permanently at 48h', async () => {
+  assert.equal(getPlayCorrectionRecheckMs(0), PLAY_CORRECTION_RECHECK_MS);
+  assert.equal(getPlayCorrectionRecheckMs(2 * HOUR - 1), PLAY_CORRECTION_RECHECK_MS);
+  assert.equal(getPlayCorrectionRecheckMs(2 * HOUR), PLAY_CORRECTION_RECHECK_MEDIUM_MS);
+  assert.equal(getPlayCorrectionRecheckMs(12 * HOUR - 1), PLAY_CORRECTION_RECHECK_MEDIUM_MS);
+  assert.equal(getPlayCorrectionRecheckMs(12 * HOUR), PLAY_CORRECTION_RECHECK_LATE_MS);
+
+  const scenario = { status: 'Final', plays: makePlays(3, 'tier0') };
+  const { archive, gateway, store, clock } = setup(scenario, KICKOFF + 4 * HOUR);
+
+  await store.getPlays({ gameId: 7 });
+  assert.equal(gateway.calls.plays, 1);
+  assert.equal(archive.get('7:')?.verified, false);
+
+  // Tier 1 (<2h elapsed since game end): 15m interval.
+  clock.advance(PLAY_CORRECTION_RECHECK_MS - 1);
+  await store.getPlays({ gameId: 7 });
+  assert.equal(gateway.calls.plays, 1);
+
+  scenario.plays = makePlays(3, 'tier1');
+  clock.advance(1);
+  const t1 = await store.getPlays({ gameId: 7 });
+  assert.equal(t1.plays[0].id, 'tier1-0');
+  assert.equal(gateway.calls.plays, 2);
+
+  // Tier 2 (2h..12h elapsed since game end): 2h interval.
+  clock.advance(PLAY_CORRECTION_RECHECK_MEDIUM_MS - 1);
+  await store.getPlays({ gameId: 7 });
+  assert.equal(gateway.calls.plays, 2);
+
+  scenario.plays = makePlays(3, 'tier2');
+  clock.advance(1);
+  const t2 = await store.getPlays({ gameId: 7 });
+  assert.equal(t2.plays[0].id, 'tier2-0');
+  assert.equal(gateway.calls.plays, 3);
+
+  // Reach >12h post-end so Tier 3 (6h interval) governs next check.
+  clock.advance(6 * HOUR);
+  await store.getPlays({ gameId: 7 });
+  assert.equal(gateway.calls.plays, 4);
+
+  clock.advance(4 * HOUR);
+  await store.getPlays({ gameId: 7 });
+  assert.equal(gateway.calls.plays, 4, 'at 16h15m post-end only 4h elapsed since last fetch (<6h)');
+
+  scenario.plays = makePlays(3, 'tier3');
+  clock.advance(PLAY_CORRECTION_RECHECK_LATE_MS - 4 * HOUR);
+  const t3 = await store.getPlays({ gameId: 7 });
+  assert.equal(t3.plays[0].id, 'tier3-0');
+  assert.equal(gateway.calls.plays, 5);
+
+  // Past 48h correction window: one final refetch marks the row permanently verified.
+  scenario.plays = makePlays(3, 'settled');
+  clock.advance(PLAY_CORRECTION_WINDOW_MS);
+  const settled = await store.getPlays({ gameId: 7 });
+  assert.equal(settled.plays[0].id, 'settled-0');
+  assert.equal(gateway.calls.plays, 6);
+  assert.equal(archive.get('7:')?.verified, true);
+
+  clock.advance(10 * HOUR);
+  const archived = await store.getPlays({ gameId: 7 });
+  assert.equal(archived.cache.verified, true);
+  assert.equal(gateway.calls.plays, 6);
+});
+
+test('live game play-by-play preserves near-real-time 8s default refresh cadence', async () => {
+  assert.equal(LIVE_GAME_PLAY_REFRESH_MS, 8_000);
+  const recorded = [];
+  const gateway = {
+    async request(options) {
+      recorded.push(options);
+      if (options.path.startsWith('/nfl/v1/games/')) {
+        return { payload: { data: { id: 99, date: new Date(KICKOFF).toISOString(), status: '08:12 - 2nd' } } };
+      }
+      return {
+        payload: { data: makePlays(2, 'live'), meta: { next_cursor: null } },
+        cache: { hit: false, coalesced: false, stale: false },
+        freshness: { providerFetchedAt: new Date(KICKOFF).toISOString(), ageMs: 0 },
+      };
+    },
+  };
+  const store = createLiveGameSnapshotStore({ gateway, env: {}, now: () => KICKOFF + HOUR });
+  assert.equal(store.refreshMs, 8_000);
+
+  const snapshot = await store.getPlays({ gameId: 99 });
+  assert.equal(snapshot.plays.length, 2);
+  const playsRequest = recorded.find((req) => req.path === '/nfl/v1/plays');
+  assert.equal(playsRequest.cacheTtlMs, 8_000);
+  assert.equal(playsRequest.refreshAfterMs, 8_000);
 });

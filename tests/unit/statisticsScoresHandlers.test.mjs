@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  createStatisticsScoresRouter,
   fetchStatisticsScoresEspnWeek,
   fetchStatisticsScoresGameDetail,
   fetchStatisticsScoresGamePlays,
@@ -586,7 +587,7 @@ test('selected-week live Scores requests only one narrow BALLDONTLIE week snapsh
 
   assert.equal(result.provider, 'balldontlie');
   assert.deepEqual(result.games.map((game) => game.id), [17]);
-  assert.equal(result.cadence.scoresLiveMs, 1_000);
+  assert.equal(result.cadence.scoresLiveMs, 5_000);
   assert.equal(result.freshness.stale, false);
   assert.equal(result.cache.coalesced, false);
   assert.equal(requests.length, 1);
@@ -728,4 +729,149 @@ test('Statistics Scores detail without plays requests only the game and its box 
   assert.equal(result.game.id, 887768);
   assert.deepEqual(result.plays, []);
   assert.ok(paths.every((path) => !path.includes('/plays')), `no play-by-play request: ${paths.join(', ')}`);
+});
+
+function getRouteHandler(router, path) {
+  const layer = router.stack.find((entry) => entry.route?.path === path);
+  assert.ok(layer, `Expected route ${path}`);
+  const handlers = layer.route.stack.map((item) => item.handle);
+  return async (req, res) => {
+    let idx = 0;
+    const next = async (err) => {
+      if (err) throw err;
+      const fn = handlers[idx];
+      idx += 1;
+      if (fn) await fn(req, res, next);
+    };
+    await next();
+  };
+}
+
+function createMockReqRes({ query = {}, params = {}, path = '/', headers = {}, acceptGzip = false } = {}) {
+  const normalizedHeaders = Object.fromEntries(
+    Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]),
+  );
+  const captured = { statusCode: 200, headers: {}, body: null, ended: false };
+  const req = {
+    query,
+    params,
+    path,
+    headers: normalizedHeaders,
+    ip: '127.0.0.1',
+    get(name) {
+      return this.headers[String(name).toLowerCase()];
+    },
+    acceptsEncodings(encoding) {
+      return acceptGzip && encoding === 'gzip' ? 'gzip' : false;
+    },
+  };
+  const res = {
+    status(code) {
+      captured.statusCode = code;
+      return this;
+    },
+    set(key, value) {
+      if (key && typeof key === 'object') {
+        for (const [k, v] of Object.entries(key)) {
+          captured.headers[k.toLowerCase()] = v;
+        }
+      } else {
+        captured.headers[String(key).toLowerCase()] = value;
+      }
+      return this;
+    },
+    json(payload) {
+      captured.body = payload;
+      return this;
+    },
+    send(payload) {
+      captured.body = Buffer.isBuffer(payload) ? JSON.parse(payload.toString('utf8')) : payload;
+      return this;
+    },
+    end() {
+      captured.ended = true;
+      return this;
+    },
+    once() {
+      return this;
+    },
+  };
+  return { req, res, captured };
+}
+
+test('statistics scores router emits public Cache-Control + ETag + 304 on public routes and keeps /status no-store', async () => {
+  const fetcher = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/nfl/v1/games') {
+      const weekParam = parsed.searchParams.get('weeks[]');
+      const week = weekParam ? Number(weekParam) : 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [
+            {
+              id: 500 + week,
+              season: 2024,
+              week,
+              postseason: false,
+              date: '2024-09-08T17:00:00Z',
+              status: 'Final',
+              home_team: { abbreviation: 'BUF', full_name: 'Buffalo Bills' },
+              visitor_team: { abbreviation: 'ARI', full_name: 'Arizona Cardinals' },
+              home_team_score: 34,
+              visitor_team_score: 28,
+            },
+          ],
+          meta: { next_cursor: null },
+        }),
+      };
+    }
+    throw new Error(`Unexpected URL ${url}`);
+  };
+
+  const router = createStatisticsScoresRouter({ env: { ...TEST_BDL_ENV }, fetcher });
+
+  const statusHandler = getRouteHandler(router, '/status');
+  const statusCtx = createMockReqRes({ path: '/status' });
+  await statusHandler(statusCtx.req, statusCtx.res);
+  assert.equal(statusCtx.captured.statusCode, 200);
+  assert.equal(statusCtx.captured.headers['cache-control'], 'no-store');
+  assert.equal(statusCtx.captured.body.ok, true);
+
+  const gamesHandler = getRouteHandler(router, '/games');
+  const gamesCtx = createMockReqRes({ path: '/games', query: { season: '2024' } });
+  await gamesHandler(gamesCtx.req, gamesCtx.res);
+  assert.equal(gamesCtx.captured.statusCode, 200);
+  assert.match(gamesCtx.captured.headers['cache-control'], /^public, max-age=86400, s-maxage=2592000/);
+  const gamesEtag = gamesCtx.captured.headers.etag;
+  assert.ok(gamesEtag);
+
+  const games304Ctx = createMockReqRes({
+    path: '/games',
+    query: { season: '2024' },
+    headers: { 'If-None-Match': gamesEtag },
+  });
+  await gamesHandler(games304Ctx.req, games304Ctx.res);
+  assert.equal(games304Ctx.captured.statusCode, 304);
+  assert.equal(games304Ctx.captured.ended, true);
+
+  const liveWeekHandler = getRouteHandler(router, '/live-week');
+  const liveWeekCtx = createMockReqRes({
+    path: '/live-week',
+    query: { season: '2024', phase: 'regular', week: '1' },
+  });
+  await liveWeekHandler(liveWeekCtx.req, liveWeekCtx.res);
+  assert.equal(liveWeekCtx.captured.statusCode, 200);
+  assert.match(liveWeekCtx.captured.headers['cache-control'], /^public, max-age=3600, s-maxage=86400/);
+  const liveWeekEtag = liveWeekCtx.captured.headers.etag;
+  assert.ok(liveWeekEtag);
+
+  const liveWeek304Ctx = createMockReqRes({
+    path: '/live-week',
+    query: { season: '2024', phase: 'regular', week: '1' },
+    headers: { 'If-None-Match': liveWeekEtag },
+  });
+  await liveWeekHandler(liveWeek304Ctx.req, liveWeek304Ctx.res);
+  assert.equal(liveWeek304Ctx.captured.statusCode, 304);
 });

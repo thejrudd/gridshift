@@ -6,6 +6,8 @@ import {
   getStatisticsScoresLiveWeek,
   getStatisticsScoresStatus,
 } from '../../../api/statisticsScoresApi';
+import { getHistoricalSeasons } from '../../../api/historyApi';
+import { isNflSeasonCompleted } from '../../../utils/nflSeason.js';
 import useMediaQuery from '../../../hooks/useMediaQuery';
 import useHorizontalScrollCue from '../../../hooks/useHorizontalScrollCue';
 import HorizontalScrollCue from '../../HorizontalScrollCue';
@@ -289,10 +291,11 @@ export default function StatisticsScores({
   const showTourPreview = Boolean(tourPreview);
   const [tourFixture, setTourFixture] = useState(null);
   const [fixtureCatalog, setFixtureCatalog] = useState(null);
+  const [historicalSeasons, setHistoricalSeasons] = useState(null);
   const fixtureSeason = fixtureCatalog?.regular.season ?? PRODUCTION_SEASON;
   const availableSeasons = DEVELOPER_SOURCE_ENABLED
-    ? fixtureCatalog?.seasons ?? [fixtureSeason]
-    : [PRODUCTION_SEASON];
+    ? fixtureCatalog?.seasons ?? historicalSeasons ?? [fixtureSeason]
+    : (historicalSeasons?.length ? historicalSeasons : [PRODUCTION_SEASON]);
   const [storedSeasonPhase, setStoredSeasonPhase] = useState(readStoredNflSeasonPhase);
   const season = routeSeason ?? fixtureSeason;
   const seasonPhase = routePhase ?? storedSeasonPhase;
@@ -307,6 +310,22 @@ export default function StatisticsScores({
     notice: null,
   });
   const [espnMetadata, setEspnMetadata] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getHistoricalSeasons({ signal: controller.signal })
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        const years = (payload?.seasons ?? [])
+          .map((entry) => Number(entry.season))
+          .filter(Number.isInteger);
+        if (!years.length) return;
+        if (!years.includes(PRODUCTION_SEASON)) years.unshift(PRODUCTION_SEASON);
+        setHistoricalSeasons([...new Set(years)].sort((a, b) => b - a));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!showTourPreview) {
@@ -526,8 +545,15 @@ export default function StatisticsScores({
     }
   }, [activeState.status, onRouteChange, routeGameId, routePhase, routePlayerGroup, routeSeason, routeSection, routeWeek, season, seasonPhase, selectedGame, selectedGameRouteId, selectedWeek, sharedFantasyCurrentWeekPending, sourceState.status]);
 
+  const seasonCompleted = isNflSeasonCompleted(season);
+  const selectedWeekAllFinal = Boolean(
+    selectedWeek?.games?.length > 0
+    && selectedWeek.games.every((game) => game.status === 'final'),
+  );
   const needsEspnMetadata = activeProvider === STATISTICS_SCORES_PROVIDERS.BALLDONTLIE
-    && activeState.liveEnvelope?.provider !== STATISTICS_SCORES_PROVIDERS.ESPN;
+    && activeState.liveEnvelope?.provider !== STATISTICS_SCORES_PROVIDERS.ESPN
+    && !seasonCompleted
+    && !selectedWeekAllFinal;
   useEffect(() => {
     if (!needsEspnMetadata || sourceState.status !== 'ready'
       || activeState.status !== 'ready' || !selectedWeekNumber) return undefined;
@@ -563,7 +589,9 @@ export default function StatisticsScores({
     if (activeProvider === STATISTICS_SCORES_PROVIDERS.FIXTURE
       || sourceState.status !== 'ready'
       || activeState.status !== 'ready'
-      || !selectedWeekNumber) return undefined;
+      || !selectedWeekNumber
+      || seasonCompleted
+      || selectedWeekAllFinal) return undefined;
     const controller = new AbortController();
     let timeoutId = null;
     let requestInFlight = false;
@@ -677,7 +705,7 @@ export default function StatisticsScores({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [activeProvider, activeState.status, season, seasonPhase, selectedWeekHasLiveGames, selectedWeekNumber, sourceState.status]);
+  }, [activeProvider, activeState.status, season, seasonCompleted, seasonPhase, selectedWeekAllFinal, selectedWeekHasLiveGames, selectedWeekNumber, sourceState.status]);
 
   useEffect(() => {
     document.querySelector('.content-area')?.scrollTo({ top: 0, behavior: 'auto' });

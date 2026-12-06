@@ -4,7 +4,7 @@ import process from 'node:process';
 const BDL_BASE_URL = 'https://api.balldontlie.io';
 const DEFAULT_PER_PAGE = 100;
 const DEFAULT_MAX_PAGES = 12;
-const DEFAULT_CACHE_ENTRIES = 250;
+const DEFAULT_CACHE_ENTRIES = 2_000;
 const RATE_WINDOW_MS = 60_000;
 
 const TIER_PROFILES = Object.freeze({
@@ -61,7 +61,7 @@ function getInternalCeiling(effectiveLimit) {
 function getCadence(profile, effectiveLimit, internalCeiling) {
   const canSustainPaidLiveLane = effectiveLimit >= 60
     && (profile.tier === 'goat' || profile.tier === 'all-star');
-  const desiredLiveMs = profile.tier === 'goat' ? 1_000 : 5_000;
+  const desiredLiveMs = profile.tier === 'goat' ? 5_000 : 5_000;
   const quotaFloorMs = Math.ceil(RATE_WINDOW_MS / Math.max(1, internalCeiling));
   return {
     scoresLiveEnabled: canSustainPaidLiveLane,

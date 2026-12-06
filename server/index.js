@@ -14,9 +14,12 @@ import { createLiveRouter, getLiveConfigStatus } from './liveHandlers.js';
 import { createSeasonScheduleService } from './seasonScheduleService.js';
 import { createStatisticsScoresRouter } from './statisticsScoresHandlers.js';
 import { createFinishedGameDetailStore } from './finishedGameDetails.js';
-import { createPlayerSeasonRouter } from './playerSeasonHandlers.js';
-import { createTeamSeasonRouter } from './teamSeasonHandlers.js';
+import { createPlayerSeasonRouter, createPlayerSeasonService } from './playerSeasonHandlers.js';
+import { createTeamSeasonRouter, createTeamSeasonService } from './teamSeasonHandlers.js';
 import { createNflTeamStatsRouter } from './nflTeamStatsHandlers.js';
+import { createNflStatsStore, getNflStatsStoreConfig } from './nflStatsStore.js';
+import { createHistoryRouter } from './historyHandlers.js';
+import { createSeasonSyncWorker } from './seasonSyncWorker.js';
 import { getDraftSyncConfig } from './draftSyncConfig.js';
 import { createDraftSyncStore } from './draftSyncStore.js';
 import { createDraftSyncRouter } from './draftSyncHandlers.js';
@@ -43,6 +46,15 @@ if (livePlaysArchiveConfig.enabled) {
     livePlaysArchive = createLivePlaysArchive({ config: livePlaysArchiveConfig });
   } catch (error) {
     console.error('Play-by-play archive disabled:', error?.message ?? error);
+  }
+}
+const nflStatsStoreConfig = getNflStatsStoreConfig();
+let nflStatsStore = null;
+if (nflStatsStoreConfig.enabled) {
+  try {
+    nflStatsStore = createNflStatsStore({ config: nflStatsStoreConfig });
+  } catch (error) {
+    console.error('NFL stats store disabled:', error?.message ?? error);
   }
 }
 const liveGameSnapshotStore = createLiveGameSnapshotStore({ gateway: balldontlieGateway, archive: livePlaysArchive });
@@ -97,15 +109,6 @@ app.use('/api/v1', createV1ServiceRouter({
   playerDataService,
 }));
 
-app.get('/api/health', (_req, res) => {
-  res.set('Cache-Control', 'no-store').json({
-    ok: true,
-    live: getLiveConfigStatus(),
-    balldontlie: balldontlieGateway.getStatus(),
-    playerData: playerDataService ? playerDataService.getStatus() : { enabled: false },
-  });
-});
-
 app.get('/api/statistics/scores/season-schedule', seasonSchedule.send);
 
 app.use('/api/live', createLiveRouter({
@@ -123,6 +126,7 @@ app.use('/api/statistics/scores', createStatisticsScoresRouter({
   snapshotStore: liveGameSnapshotStore,
   // Escrows finished games' detail (game, player stats, team stats).
   archive: livePlaysArchive,
+  statsStore: nflStatsStore,
 }));
 // One copy of each finished game's detail, shared by the player and team
 // season dashboards and read through the same archive.
@@ -131,17 +135,48 @@ const finishedGameDetails = createFinishedGameDetailStore({
   snapshotStore: liveGameSnapshotStore,
   archive: livePlaysArchive,
 });
-app.use('/api/statistics/players', createPlayerSeasonRouter({
+const playerSeasonService = createPlayerSeasonService({
   gateway: balldontlieGateway,
   snapshotStore: liveGameSnapshotStore,
   archive: livePlaysArchive,
+  statsStore: nflStatsStore,
   gameDetails: finishedGameDetails,
+});
+const teamSeasonService = createTeamSeasonService({
+  gateway: balldontlieGateway,
+  snapshotStore: liveGameSnapshotStore,
+  archive: livePlaysArchive,
+  statsStore: nflStatsStore,
+  gameDetails: finishedGameDetails,
+});
+const seasonSyncWorker = createSeasonSyncWorker({
+  gateway: balldontlieGateway,
+  archive: livePlaysArchive,
+  statsStore: nflStatsStore,
+  gameDetails: finishedGameDetails,
+  teamSeasonService,
+  playerSeasonService,
+  seasonSchedule,
+});
+app.get('/api/health', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({
+    ok: true,
+    live: getLiveConfigStatus(),
+    balldontlie: balldontlieGateway.getStatus(),
+    playerData: playerDataService ? playerDataService.getStatus() : { enabled: false },
+    statsStore: nflStatsStore ? { enabled: true, ...nflStatsStore.getStats() } : { enabled: false },
+    seasonSync: seasonSyncWorker.getStatus(),
+  });
+});
+app.use('/api/statistics/players', createPlayerSeasonRouter({
+  service: playerSeasonService,
 }));
 app.use('/api/statistics/teams', createTeamSeasonRouter({
+  service: teamSeasonService,
+}));
+app.use('/api/statistics/history', createHistoryRouter({
+  statsStore: nflStatsStore,
   gateway: balldontlieGateway,
-  snapshotStore: liveGameSnapshotStore,
-  archive: livePlaysArchive,
-  gameDetails: finishedGameDetails,
 }));
 app.use('/api/fantasy', createFantasyAdpRouter({ gateway: balldontlieGateway }));
 app.use('/api/fantasy', createFantasyProjectionsRouter({ gateway: balldontlieGateway }));
@@ -152,5 +187,6 @@ if (playerDataService) {
 
 app.listen(port, host, () => {
   seasonSchedule.start();
+  seasonSyncWorker.start();
   console.log(`GridShift API listening on ${host}:${port}`);
 });

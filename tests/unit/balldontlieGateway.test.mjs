@@ -27,8 +27,8 @@ test('BALLDONTLIE gateway uses conservative unknown defaults and explicit GOAT h
   assert.equal(goat.effectiveRequestsPerMinute, 600);
   assert.equal(goat.internalCeilingRequestsPerMinute, 450);
   assert.equal(goat.reserveRequestsPerMinute, 150);
-  assert.equal(goat.protectedScoresRequestsPerMinute, 60);
-  assert.equal(goat.cadence.scoresLiveMs, 1_000);
+  assert.equal(goat.protectedScoresRequestsPerMinute, 12);
+  assert.equal(goat.cadence.scoresLiveMs, 5_000);
 });
 
 test('BALLDONTLIE request keys sort and deduplicate arrays while retaining distinct values and freshness', () => {
@@ -154,7 +154,7 @@ test('detail traffic cannot consume the protected live Scores reserve', async ()
     },
   });
 
-  for (let index = 0; index < 60; index += 1) {
+  for (let index = 0; index < 108; index += 1) {
     await gateway.request({
       path: '/nfl/v1/stats',
       params: new URLSearchParams({ request: String(index) }),
@@ -180,7 +180,7 @@ test('detail traffic cannot consume the protected live Scores reserve', async ()
   });
 
   assert.equal(live.cache.hit, false);
-  assert.equal(fetchCount, 61);
+  assert.equal(fetchCount, 109);
 });
 
 test('BALLDONTLIE gateway bounds its cache and evicts least-recently-used entries', async () => {

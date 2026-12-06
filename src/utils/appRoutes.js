@@ -44,6 +44,8 @@ const DEFAULT_ROUTE = {
   statisticsPlayerId: null,
   statisticsPlayerSlug: null,
   statisticsMode: 'game',
+  statisticsSeason: null,
+  statisticsStandingsSeason: null,
   statisticsScoresSeason: null,
   statisticsScoresPhase: null,
   statisticsScoresWeek: null,
@@ -226,6 +228,12 @@ function normalizeStatisticsScoresSeason(season) {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+function normalizeHistorySeason(season) {
+  if (season == null || season === '') return null;
+  const parsed = Number(season);
+  return Number.isInteger(parsed) && parsed >= 2002 && parsed <= 2200 ? parsed : null;
+}
+
 function normalizeStatisticsScoresWeek(week) {
   if (week == null || week === '') return null;
   const normalized = String(week).trim().toLowerCase();
@@ -313,6 +321,8 @@ export function normalizeAppRoute(route = {}) {
     const statisticsPlayerId = normalizePlayerId(route.statisticsPlayerId);
     const statisticsPlayerSlug = sanitizeSlug(route.statisticsPlayerSlug);
     const statisticsMode = normalizeStatisticsMode(route.statisticsMode);
+    const statisticsSeason = normalizeHistorySeason(route.statisticsSeason);
+    const statisticsStandingsSeason = normalizeHistorySeason(route.statisticsStandingsSeason);
     const legacyScheduleFilter = normalizeLowerToken(route.statisticsScheduleMode, STATISTICS_SCHEDULE_FILTERS);
     const explicitScheduleFilter = normalizeLowerToken(route.statisticsScheduleFilter, STATISTICS_SCHEDULE_FILTERS);
     const statisticsScheduleMode = normalizeLowerToken(route.statisticsScheduleMode, STATISTICS_SCHEDULE_MODES)
@@ -344,6 +354,7 @@ export function normalizeAppRoute(route = {}) {
         ...DEFAULT_ROUTE,
         activeTab: 'statistics',
         statisticsView: 'standings',
+        statisticsStandingsSeason,
       };
     }
 
@@ -384,6 +395,7 @@ export function normalizeAppRoute(route = {}) {
         statisticsPlayerId,
         statisticsPlayerSlug,
         statisticsMode,
+        statisticsSeason,
       };
     }
 
@@ -393,6 +405,7 @@ export function normalizeAppRoute(route = {}) {
         activeTab: 'statistics',
         statisticsView: 'team',
         statisticsTeamId,
+        statisticsSeason,
       };
     }
 
@@ -560,6 +573,7 @@ export function parseAppRoute(pathname = '/', search = '') {
           activeTab: 'statistics',
           statisticsView: 'team',
           statisticsTeamId: statisticsParam,
+          statisticsSeason: parseQueryValue(searchParams, 'season'),
         });
       }
       if (statisticsSubview === 'player') {
@@ -569,6 +583,7 @@ export function parseAppRoute(pathname = '/', search = '') {
           statisticsPlayerId: statisticsParam,
           statisticsPlayerSlug: statisticsSlug,
           statisticsMode: parseQueryValue(searchParams, 'mode'),
+          statisticsSeason: parseQueryValue(searchParams, 'season'),
         });
       }
       if (statisticsSubview === 'schedule') {
@@ -586,6 +601,7 @@ export function parseAppRoute(pathname = '/', search = '') {
         return normalizeAppRoute({
           activeTab: 'statistics',
           statisticsView: 'standings',
+          statisticsStandingsSeason: parseQueryValue(searchParams, 'season'),
         });
       }
       if (statisticsSubview === 'scores') {
@@ -754,7 +770,9 @@ export function buildAppPath(route) {
         ])}`;
       }
       if (normalized.statisticsView === 'standings') {
-        return '/statistics/standings';
+        return `/statistics/standings${buildQueryString([
+          ['season', normalized.statisticsStandingsSeason],
+        ])}`;
       }
       if (normalized.statisticsView === 'scores') {
         return `/statistics/scores${buildQueryString([
@@ -776,12 +794,15 @@ export function buildAppPath(route) {
         ])}`;
       }
       if (normalized.statisticsView === 'team' && normalized.statisticsTeamId) {
-        return `/statistics/team/${encodeURIComponent(normalized.statisticsTeamId.toLowerCase())}`;
+        return `/statistics/team/${encodeURIComponent(normalized.statisticsTeamId.toLowerCase())}${buildQueryString([
+          ['season', normalized.statisticsSeason],
+        ])}`;
       }
       if (normalized.statisticsView === 'player' && normalized.statisticsPlayerId) {
         const slug = normalized.statisticsPlayerSlug || 'player';
         return `/statistics/player/${encodeURIComponent(normalized.statisticsPlayerId)}/${encodeURIComponent(slug)}${buildQueryString([
           ['mode', normalized.statisticsMode !== 'game' ? normalized.statisticsMode : null],
+          ['season', normalized.statisticsSeason],
         ])}`;
       }
       return '/statistics';

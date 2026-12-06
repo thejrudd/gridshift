@@ -21,7 +21,16 @@ function darkenHex(hex, amount = 0.28) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function TeamPage({ team, onBack, onSelectPlayer, onViewSchedule, onViewScheduleGame, onViewGameStats }) {
+export default function TeamPage({
+  team,
+  initialSeason = null,
+  onSeasonChange = null,
+  onBack,
+  onSelectPlayer,
+  onViewSchedule,
+  onViewScheduleGame,
+  onViewGameStats,
+}) {
   const { darkMode } = useTheme();
 
   const { hasLeague, activeScoringSettings, league } = useSleeperLeague();
@@ -51,10 +60,23 @@ export default function TeamPage({ team, onBack, onSelectPlayer, onViewSchedule,
       .finally(() => setLoading(false));
   }, [team.id]);
 
-  // Play-by-play starts with 2022; offer the last three seasons from there.
-  const seasonOptions = [CURRENT_SEASON, CURRENT_SEASON - 1, CURRENT_SEASON - 2].filter((year) => year >= 2022);
+  // Play-by-play covers all seasons from 2022 through the current season.
+  const seasonOptions = Array.from(
+    { length: Math.max(0, CURRENT_SEASON - 2022 + 1) },
+    (_, idx) => CURRENT_SEASON - idx,
+  );
+  const resolvedInitial = initialSeason && seasonOptions.includes(Number(initialSeason))
+    ? Number(initialSeason)
+    : seasonOptions[0];
   // The hero and the dashboard share one season and one team-season fetch.
-  const [season, setSeason] = useState(seasonOptions[0]);
+  const [localSeason, setLocalSeason] = useState(resolvedInitial);
+  const season = initialSeason && seasonOptions.includes(Number(initialSeason))
+    ? Number(initialSeason)
+    : localSeason;
+  const handleSeasonChange = (nextSeason) => {
+    setLocalSeason(nextSeason);
+    onSeasonChange?.(nextSeason === seasonOptions[0] ? null : nextSeason);
+  };
   const teamAbbr = getTeamAbbr(team.id);
   const seasonData = useTeamSeasonDashboard({ season, team: teamAbbr });
   const dashboardColor = getLegibleTeamColor(getTeamVisualTheme(team.id, darkMode)?.primary, darkMode);
@@ -117,7 +139,7 @@ export default function TeamPage({ team, onBack, onSelectPlayer, onViewSchedule,
           depthUnits={depthUnits}
           seasonOptions={seasonOptions}
           season={season}
-          onSeasonChange={setSeason}
+          onSeasonChange={handleSeasonChange}
           seasonData={seasonData}
           darkMode={darkMode}
           meColor={dashboardColor?.color ?? null}

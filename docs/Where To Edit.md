@@ -58,6 +58,7 @@ Read first: [[Global Search]] (measurements, the load-bearing matching rules, an
 | `src/utils/globalSearch/live/liveSource.js` | The one search request: live gate, `/api/live` games, box score |
 | `src/hooks/useGlobalSearch.js` | Open state, Cmd/Ctrl+K, index lifecycle, recents |
 | `src/hooks/useLiveSearchAnswer.js` | Live answer request lifecycle for the palette |
+| `src/hooks/useHistoricalSearchAnswer.js`, `src/api/historyApi.js` | SQLite-only historical search for retired players and past seasons |
 | `src/components/search/*.jsx` | Palette, result row, expanded detail and actions, answer card, guide |
 | `scripts/build-search-index.mjs` | Generates `public/search-index.v1.json` at `prebuild` |
 
@@ -161,7 +162,7 @@ Rules: the current NFL week and earlier weeks of that season (finished weeks loa
 | `src/utils/fantasyInjuries.js` | Roster/reserve/taxi assembly, concern merge, urgency order, owner/team filtering |
 | `src/utils/providerPlayerIdentity.js` | Shared provider name/team normalization and Injuries position-family matching |
 | `src/api/playerDesignationsApi.js` | Browser request to the fixed server designation route |
-| `server/playerDesignationHandlers.js` | Query validation, actionable-row sanitization, 24-page weekly snapshot policy |
+| `server/playerDesignationHandlers.js` | Query validation, actionable-row sanitization, unified all-32-teams 32-page snapshot filtered in memory |
 
 Rules: Sleeper roster status and BALLDONTLIE weekly status remain separate evidence. Match designations only through unique name + canonical NFL team + compatible position-family identity. A missing or `null` designation is unknown, including on bye weeks. `starter` and `did_not_play` are postgame facts, never projections. The current season/week comes only from Sleeper `/state/nfl`.
 
@@ -200,7 +201,7 @@ Read first: [[Statistics Scores]] before production data wiring.
 
 | File | Owns |
 | --- | --- |
-| `src/components/statistics/scores/StatisticsScores.jsx` | Route state, masthead, season selector, week rail; current-season connected-league `Now` marker reads shared `currentFantasyWeek` |
+| `src/components/statistics/scores/StatisticsScores.jsx` | Route state, masthead, season selector (`2002–current`), week rail; stops polling on completed seasons and all-final weeks |
 | `src/components/statistics/scores/ScoresSeasonBoard.jsx` | Hero week + peek layout, chronological kickoff groups |
 | `src/components/statistics/scores/GameScorebug.jsx` | Scheduled/live/final/favorite/delayed/offline/unavailable states |
 | `src/components/statistics/scores/LatestPlayStrip.jsx` | Compact live latest-play row (from the selected-week canonical live snapshot) |
@@ -213,8 +214,8 @@ Read first: [[Statistics Scores]] before production data wiring.
 | `src/components/statistics/scores/GameRecapPanel.jsx` | Game Story recap presentation |
 | `src/components/statistics/scores/PlayCard.jsx` | One play row: sentence, trajectory strip, per-player breakdown |
 | `src/components/statistics/scores/StatisticsScores.css` | Feature-owned responsive styling |
-| `src/api/statisticsScoresApi.js` | Browser-to-sidecar Scores requests |
-| `server/statisticsScoresHandlers.js` | Provider selection, pagination/cache, ESPN snapshots, drilldown aggregation |
+| `src/api/statisticsScoresApi.js`, `src/api/historyApi.js` | Browser-to-sidecar Scores and `2002+` historical stats/search requests |
+| `server/statisticsScoresHandlers.js`, `server/historyHandlers.js` | Provider selection, weekly persistence/sealing, drilldown aggregation, ESPN fallback, and `/api/statistics/history/*` |
 | `src/utils/statisticsScoresProvider.js`, `src/utils/balldontlieNflScoreboard.js`, `src/utils/espnNflScoreboard.js` | Source eligibility, normalized scoreboard adapters |
 | `src/utils/statisticsPlayerQuarterStats.js` | Conservative play-derived quarter splits for expandable BALLDONTLIE player rows and `attributePlays()` for Team Stats, over the shared `playByPlay/attributePlayActors.js` matcher; the provider's full-game player totals remain authoritative |
 | `src/utils/statisticsPlayerSort.js` | Display-value parsing and stable ascending/descending sorting for Statistics Scores player groups |
@@ -248,20 +249,26 @@ Read first: [[Live Data Server Architecture]] before changing provider cadence, 
 
 | File | Owns |
 | --- | --- |
-| `server/index.js` | One process-wide provider gateway; mounts both route groups |
-| `server/balldontlieGateway.js` | Shared credential, capabilities, bounded cache, pagination, quota accounting, backoff, freshness metadata |
+| `server/index.js` | One process-wide provider gateway; mounts route groups, SQLite stores, and regular-season `seasonSyncWorker` |
+| `server/balldontlieGateway.js` | Shared credential, capabilities, bounded cache (`2000` default), `5s` live scores cadence, pagination, quota accounting, backoff, freshness metadata |
+| `server/httpCache.js` | Public `Cache-Control`, strong `ETag`, `304`, and pre-gzipped snapshot serving |
+| `server/nflStatsStore.js` | Persistent SQLite stats store (`nfl-stats.sqlite`) for weekly games/team stats, `2002+` standings/player seasons, Sleeper weeks, snapshots, and backfill progress |
+| `server/seasonSyncWorker.js` | Regular-season-only background warmer for finished game details, Sleeper weeks, and 32 gzipped team snapshots |
+| `server/historyHandlers.js` | `/api/statistics/history/*` historical seasons, standings, retired player profiles, game logs, and SQLite-only search |
+| `server/backfillHistoryCli.js`, `scripts/backfill-bdl-history.mjs` | Resumable overnight backfill CLI (`02:00–06:00 America/Chicago`, `npm run backfill:history`) |
 | `server/publicRequestGuard.js` | Bounded public Scores request/concurrency protection |
 | `server/liveHandlers.js` | Fantasy Live session/league boundary, gateway-backed route projection |
-| `server/statisticsScoresHandlers.js` | Public Scores provider selection, selected-week live lane, ESPN fallback |
-| `server/playerDesignationHandlers.js` | Fixed weekly player-designations request, sanitization, five-minute cache and 24-hour stale fallback |
-| `server/liveGameSnapshots.js` | Canonical provider play snapshot shared by Statistics and Fantasy Live; finished games served from the play archive |
-| `server/livePlaysArchive.js` | SQLite archive of finished games' play-by-play (see [[Live Data Server Architecture]]) |
-| `src/api/liveApi.js`, `src/api/statisticsScoresApi.js`, `src/api/playerDesignationsApi.js` | Browser-to-sidecar client contracts |
+| `server/statisticsScoresHandlers.js` | Public Scores provider selection, week-by-week persistence, selected-week live lane, ESPN fallback |
+| `server/playerDesignationHandlers.js` | Fixed weekly player-designations request, sanitization, unified all-32-teams cache and 24-hour stale fallback |
+| `server/finishedGameDetails.js` | Shared finished-game detail store (`320` entries, `24h` RAM TTL on verified rows, detail concurrency semaphore `4`) |
+| `server/liveGameSnapshots.js` | Canonical provider play snapshot (`8s` live play refresh + tiered `15m -> 2h -> 6h -> permanent` post-game rechecks) shared by Statistics and Fantasy Live |
+| `server/livePlaysArchive.js` | SQLite archive of finished games' play-by-play and box scores (see [[Live Data Server Architecture]]) |
+| `src/api/liveApi.js`, `src/api/statisticsScoresApi.js`, `src/api/playerDesignationsApi.js`, `src/api/historyApi.js` | Browser-to-sidecar client contracts |
 | `src/hooks/useMatchupLiveFeed.js`, `src/components/statistics/scores/StatisticsScores.jsx` | Browser refresh triggers, visibility/offline behavior — neither owns provider play truth |
 | `src/utils/providerAnchoredGameClock.js`, `src/utils/liveClockTicker.js`, `src/hooks/useLiveGameClock.js`, `src/components/shared/LiveGameClock.jsx` | The one shared live game clock: resolver and stoppage classifier, the 1s ticker with per-game display memory, and the leaf every surface renders (Clock Contract in [[Live Data Server Architecture]]) |
 | `src/utils/matchupLiveClockState.js` | Fantasy Matchups' clock games: folds the live feed's games and latest plays into the same `bdl:<id>` clock games Scores builds, without touching `liveGames` |
 | `.env.example`, `docker-compose.yml`, `nginx.conf`, `vite.config.js` | Secrets, sidecar topology, proxy boundaries |
-| `tests/unit/balldontlieGateway.test.mjs`, `playerDesignationHandlers.test.mjs`, `publicRequestGuard.test.mjs`, `liveConfigStatus.test.mjs`, `statisticsScoresHandlers.test.mjs`, `providerAnchoredGameClock.test.mjs`, `liveClockTicker.test.mjs` + live/Scores/Injuries E2E specs | Boundary coverage |
+| `tests/unit/balldontlieGateway.test.mjs`, `playerDesignationHandlers.test.mjs`, `publicRequestGuard.test.mjs`, `liveConfigStatus.test.mjs`, `statisticsScoresHandlers.test.mjs`, `nflStatsStore.test.mjs`, `seasonCachingLayers.test.mjs`, `historyBackfillAndApi.test.mjs` | Boundary, snapshot, syncer, backfill, and no-key coverage |
 
 Rules: any change here must audit both Statistics Scores and Fantasy Live. Count every provider cursor page and retry. Keep browser throttling separate from the account-wide provider budget. No multiple sidecar replicas until the shared-store/leader phase ships.
 
@@ -341,14 +348,15 @@ Read first: [[Player Dashboard]]. Play credit reuses Fantasy Live's attribution 
 
 | File | Owns |
 | --- | --- |
-| `server/playerSeasonHandlers.js` | `/api/statistics/players/season` and `/pools`: Sleeper weekly-stat caching, team-by-week and Sleeper ID resolution, per-game detail fan-out and caching |
+| `server/playerSeasonHandlers.js`, `server/nflStatsStore.js` | `/api/statistics/players/season` and `/pools`: SQLite Sleeper weekly persistence, team-by-week and Sleeper ID resolution, versioned snapshot caching, and `2022–current` public headers |
 | `src/utils/playerSeason/leaguePools.js` | Sleeper weekly rows → season rank pools per group and team-week offense lines |
 | `src/utils/playerSeason/playerSeasonGames.js` | One game's detail → the player's box line, team stats, win-probability series, and credited plays |
 | `src/utils/playerSeason/dashboardModel.js` | Rank metrics and pool rules per group, aggregations, play kinds, opponent context and ranks |
-| `server/finishedGameDetails.js` | One in-memory copy of each finished game's Scores detail, shared by the player and team dashboards |
+| `server/finishedGameDetails.js` | One in-memory copy of each finished game's Scores detail (`320` entries, `24h` RAM TTL on verified rows, detail semaphore), shared by the player and team dashboards |
 | `src/hooks/usePlayerSeasonDashboard.js`, `src/api/playerSeasonApi.js` | Loading both payloads; swapping in the rank group's pools; the browser cache and background revalidation |
 | `src/utils/requestCache.js` | Bounded in-memory request cache with in-flight sharing and a synchronous `peek` (both dashboard hooks) |
-| `src/components/statistics/player/PlayerDashboard.jsx` | Tabs per group, season picker, game and player navigation; Seasons hosts the existing profile content |
+| `src/components/statistics/player/PlayerDashboard.jsx` | Tabs per group, `2022–current` season picker, game and player navigation; Seasons hosts the existing profile content |
+| `src/components/statistics/player/HistoricalPlayerProfile.jsx`, `src/api/historyApi.js` | `2002–current` historical/retired player profiles (`/statistics/player/bdl-<id>/<slug>`) and lazy per-season game logs |
 | `src/components/statistics/player/OverviewTab.jsx` | Stat rail, game cards with win-probability lines, opponent scatter, rank strips |
 | `src/components/statistics/player/OffenseTabs.jsx`, `DefenseTabs.jsx` | Passing, Rushing, Receiving, Kicking; Pass rush, Tackling, Coverage |
 | `src/components/statistics/player/PlayList.jsx` | Play rows and Every play filters, multi-select, and per-play fantasy points |
@@ -361,12 +369,12 @@ Read first: [[Team Dashboard]]. It reuses the player dashboard's components and 
 
 | File | Owns |
 | --- | --- |
-| `server/teamSeasonHandlers.js` | `/api/statistics/teams/season`: the team's games from Scores game details, schedule, standings, league unit ranks, game caching |
+| `server/teamSeasonHandlers.js`, `server/nflStatsStore.js` | `/api/statistics/teams/season`: archive/SQLite weekly team stats, gzipped 32-team snapshots, standings, unit ranks (`2022–current`) |
 | `src/utils/teamSeason/teamSeasonModel.js` | One game for a team (box lines, team stats, quarters, drives, scoring plays), standings, unit ranks |
 | `src/utils/teamSeason/teamDashboardModel.js` | Season totals, fantasy scoring of box lines, depth-chart roles and starter/backup labels, leader specs, name linking |
 | `src/utils/playerApi.js` — `fetchDepthChartUnits` | ESPN depth chart by unit and slot, in order |
 | `src/hooks/useTeamSeasonDashboard.js`, `src/api/teamSeasonApi.js` | Loading the team season; the browser cache and background revalidation |
-| `src/components/TeamPage.jsx` | Hero; mounts the dashboard |
+| `src/components/TeamPage.jsx` | Hero; mounts the dashboard (`2022–current` seasons) |
 | `src/components/statistics/team/TeamHero.jsx` | Team hero: identity, season record and division pods, franchise honors, View Schedule, next game |
 | `src/components/statistics/team/TeamDashboard.jsx` | Season picker, fantasy switch, tabs, name linking, game and player navigation |
 | `src/components/statistics/team/TeamTop.jsx` | Position leader cards and the depth chart (formation and table) |

@@ -3,16 +3,14 @@ import process from 'node:process';
 import { createBalldontlieGateway } from './balldontlieGateway.js';
 
 const PLAYER_DESIGNATIONS_PATH = '/nfl/v1/player_designations';
-const NFL_TEAMS_PATH = '/nfl/v1/teams';
 const PLAYER_DESIGNATIONS_PER_PAGE = 100;
-export const PLAYER_DESIGNATIONS_MAX_PAGES = 24;
+export const PLAYER_DESIGNATIONS_MAX_PAGES = 32;
 const MAX_PLAYER_DESIGNATION_ROWS = PLAYER_DESIGNATIONS_PER_PAGE * PLAYER_DESIGNATIONS_MAX_PAGES;
 const MAX_PRACTICE_REPORTS_PER_PLAYER = 7;
 export const PLAYER_DESIGNATIONS_CACHE_TTL_MS = 5 * 60 * 1_000;
 export const PLAYER_DESIGNATIONS_STALE_TTL_MS = 24 * 60 * 60 * 1_000;
-const NFL_TEAMS_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
-const NFL_TEAMS_STALE_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 const GATEWAYS_BY_FETCHER = new WeakMap();
+const NORMALIZED_SNAPSHOTS = new WeakMap();
 
 const TEAM_CODE_ALIASES = Object.freeze({
   JAC: 'JAX',
@@ -191,27 +189,33 @@ export function buildPlayerDesignationsParams(season, week, teamIds = []) {
   return params;
 }
 
-async function resolveTeamIds({ teams, gateway }) {
-  const directory = await gateway.request({
-    path: NFL_TEAMS_PATH,
-    params: new URLSearchParams({ per_page: '100' }),
-    capability: 'games',
-    paginate: true,
-    maxPages: 1,
-    cacheTtlMs: NFL_TEAMS_CACHE_TTL_MS,
-    staleTtlMs: NFL_TEAMS_STALE_TTL_MS,
-    refreshAfterMs: NFL_TEAMS_CACHE_TTL_MS,
-    freshnessKey: 'nfl-team-directory:v1',
-    lane: 'background',
-  });
-  const requested = new Set(teams);
-  const teamIds = Array.isArray(directory.payload?.data)
-    ? directory.payload.data
-      .map((team) => ({ id: safeInteger(team?.id), code: canonicalTeamCode(team?.abbreviation) }))
-      .filter((team) => team.id != null && requested.has(team.code))
-      .map((team) => team.id)
+function getNormalizedSnapshotRows(result, parsed) {
+  const payload = result?.payload;
+  const providerFetchedAt = result.freshness?.providerFetchedAt;
+  const snapshotDate = providerFetchedAt && !Number.isNaN(Date.parse(providerFetchedAt))
+    ? new Date(providerFetchedAt).toISOString().slice(0, 10)
+    : null;
+  if (payload && typeof payload === 'object') {
+    const cached = NORMALIZED_SNAPSHOTS.get(payload);
+    if (cached && cached.season === parsed.season && cached.week === parsed.week && cached.snapshotDate === snapshotDate) {
+      return cached.rows;
+    }
+  }
+  const rows = Array.isArray(payload?.data)
+    ? payload.data
+      .map((row) => normalizePlayerDesignation(row, parsed, snapshotDate))
+      .filter(Boolean)
+      .slice(0, MAX_PLAYER_DESIGNATION_ROWS)
     : [];
-  return { teamIds: [...new Set(teamIds)].sort((left, right) => left - right), directory };
+  if (payload && typeof payload === 'object') {
+    NORMALIZED_SNAPSHOTS.set(payload, {
+      season: parsed.season,
+      week: parsed.week,
+      snapshotDate,
+      rows,
+    });
+  }
+  return rows;
 }
 
 export async function fetchPlayerDesignations({
@@ -224,51 +228,29 @@ export async function fetchPlayerDesignations({
 } = {}) {
   const parsed = validatePlayerDesignationsQuery({ season, week, teams });
   const resolvedGateway = resolveGateway({ gateway, fetcher, env });
-  // Preserve the designation entitlement boundary before reading the public
-  // team directory. Otherwise an unentitled account with no matching teams
-  // could be reported as an empty successful snapshot.
+  // Preserve the designation entitlement boundary before reading the shared snapshot.
   if (!resolvedGateway.supports('designations')) {
     await resolvedGateway.request({
       path: PLAYER_DESIGNATIONS_PATH,
       capability: 'designations',
     });
   }
-  const { teamIds, directory } = await resolveTeamIds({ teams: parsed.teams, gateway: resolvedGateway });
-  if (teamIds.length === 0) {
-    return {
-      season: parsed.season,
-      week: parsed.week,
-      data: [],
-      meta: { per_page: PLAYER_DESIGNATIONS_PER_PAGE },
-      source: { ...PLAYER_DESIGNATIONS_SOURCE },
-      cache: toCompatCache(directory),
-      freshness: directory.freshness,
-      accounting: directory.accounting,
-    };
-  }
   const result = await resolvedGateway.request({
     path: PLAYER_DESIGNATIONS_PATH,
-    params: buildPlayerDesignationsParams(parsed.season, parsed.week, teamIds),
+    params: buildPlayerDesignationsParams(parsed.season, parsed.week),
     capability: 'designations',
     paginate: true,
     maxPages: PLAYER_DESIGNATIONS_MAX_PAGES,
     cacheTtlMs: PLAYER_DESIGNATIONS_CACHE_TTL_MS,
     staleTtlMs: PLAYER_DESIGNATIONS_STALE_TTL_MS,
     refreshAfterMs: PLAYER_DESIGNATIONS_CACHE_TTL_MS,
-    freshnessKey: `player-designations:v1:${teamIds.join('-')}`,
+    freshnessKey: 'player-designations:v2:all',
     lane: 'background',
   });
 
-  const providerFetchedAt = result.freshness?.providerFetchedAt;
-  const snapshotDate = providerFetchedAt && !Number.isNaN(Date.parse(providerFetchedAt))
-    ? new Date(providerFetchedAt).toISOString().slice(0, 10)
-    : null;
-  const data = Array.isArray(result.payload?.data)
-    ? result.payload.data
-      .map((row) => normalizePlayerDesignation(row, parsed, snapshotDate))
-      .filter(Boolean)
-      .slice(0, MAX_PLAYER_DESIGNATION_ROWS)
-    : [];
+  const requestedTeams = new Set(parsed.teams.map(canonicalTeamCode));
+  const data = getNormalizedSnapshotRows(result, parsed)
+    .filter((row) => !row.team?.abbreviation || requestedTeams.has(canonicalTeamCode(row.team.abbreviation)));
 
   return {
     season: parsed.season,

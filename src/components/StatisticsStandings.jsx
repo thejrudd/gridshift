@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import useMediaQuery from '../hooks/useMediaQuery';
-import { buildStatisticsStandings } from '../utils/statisticsStandings';
+import { buildStatisticsStandings, compareStandingRows, CONFERENCE_ORDER, DIVISION_ORDER } from '../utils/statisticsStandings';
 import { getTeamVisualTheme } from '../utils/teamVisualTheme';
+import { CURRENT_SEASON } from '../utils/playerApi';
+import { getHistoricalSeasons, getHistoricalStandings } from '../api/historyApi';
 
 const SCOPE_LABELS = { division: 'Division', conference: 'Conference' };
 
@@ -48,6 +50,62 @@ function getStandingRowStyle(team, darkMode) {
   };
 }
 
+function buildHistoricalStandingGroups(rows = []) {
+  const normalized = rows.map((entry) => ({
+    teamId: entry.id,
+    team: { id: entry.id, name: entry.name },
+    division: entry.division || 'Unassigned',
+    conference: entry.conference || 'Unassigned',
+    wins: Number(entry.wins ?? 0),
+    losses: Number(entry.losses ?? 0),
+    ties: Number(entry.ties ?? 0),
+    winPct: Number(entry.winPct ?? 0),
+    divisionWins: Number(entry.divisionWins ?? 0),
+    divisionLosses: Number(entry.divisionLosses ?? 0),
+    divisionTies: Number(entry.divisionTies ?? 0),
+    divisionPct: (() => {
+      const gp = (entry.divisionWins ?? 0) + (entry.divisionLosses ?? 0) + (entry.divisionTies ?? 0);
+      return gp > 0 ? ((entry.divisionWins ?? 0) + (entry.divisionTies ?? 0) * 0.5) / gp : 0;
+    })(),
+    conferenceWins: Number(entry.conferenceWins ?? 0),
+    conferenceLosses: Number(entry.conferenceLosses ?? 0),
+    conferenceTies: Number(entry.conferenceTies ?? 0),
+    conferencePct: (() => {
+      const gp = (entry.conferenceWins ?? 0) + (entry.conferenceLosses ?? 0) + (entry.conferenceTies ?? 0);
+      return gp > 0 ? ((entry.conferenceWins ?? 0) + (entry.conferenceTies ?? 0) * 0.5) / gp : 0;
+    })(),
+    pointsFor: Number(entry.pointsFor ?? 0),
+    pointsAgainst: Number(entry.pointsAgainst ?? 0),
+    pointDifferential: Number(entry.pointDiff ?? 0),
+  }));
+
+  const groupBy = (order, key, scope) => {
+    const map = new Map();
+    for (const row of normalized) {
+      const label = row[key] || 'Unassigned';
+      if (!map.has(label)) map.set(label, []);
+      map.get(label).push(row);
+    }
+    const keys = [
+      ...order.filter((k) => map.has(k)),
+      ...[...map.keys()].filter((k) => !order.includes(k)).sort((a, b) => a.localeCompare(b)),
+    ];
+    return keys.map((label) => ({
+      id: label,
+      label,
+      rows: map.get(label)
+        .slice()
+        .sort((left, right) => compareStandingRows(left, right, scope))
+        .map((row, idx) => ({ ...row, rank: idx + 1 })),
+    }));
+  };
+
+  return {
+    divisionGroups: groupBy(DIVISION_ORDER, 'division', 'division'),
+    conferenceGroups: groupBy(CONFERENCE_ORDER, 'conference', 'conference'),
+  };
+}
+
 function TeamIdentity({ team, compact }) {
   const name = getTeamName(team);
   return (
@@ -70,18 +128,19 @@ function TeamIdentity({ team, compact }) {
   );
 }
 
-function StandingRow({ row, darkMode, compact, onOpenSchedule }) {
+function StandingRow({ row, darkMode, compact, onOpenSchedule, interactive = true }) {
   const teamName = getTeamName(row.team);
+  const clickable = interactive && Boolean(row.teamId && onOpenSchedule);
   return (
     <div
       className="statistics-standings-row"
       role="row"
-      tabIndex={row.teamId ? 0 : undefined}
-      aria-label={row.teamId ? `View ${teamName} schedule` : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      aria-label={clickable ? `View ${teamName} schedule` : undefined}
       style={getStandingRowStyle(row.team, darkMode)}
-      onClick={() => row.teamId && onOpenSchedule?.(row.teamId)}
+      onClick={() => clickable && onOpenSchedule?.(row.teamId)}
       onKeyDown={(event) => {
-        if (!row.teamId || (event.key !== 'Enter' && event.key !== ' ')) return;
+        if (!clickable || (event.key !== 'Enter' && event.key !== ' ')) return;
         event.preventDefault();
         onOpenSchedule?.(row.teamId);
       }}
@@ -108,7 +167,7 @@ function StandingRow({ row, darkMode, compact, onOpenSchedule }) {
 // groups don't bound sticky descendants), so every group's header would lock
 // into the same slot and stack instead of releasing; a plain div doesn't have
 // that problem, and needs no JS to work around it.
-function StandingsSection({ scope, groups, darkMode, compact, abbreviate, onOpenSchedule }) {
+function StandingsSection({ scope, groups, darkMode, compact, abbreviate, onOpenSchedule, interactive = true }) {
   const scopeLabel = SCOPE_LABELS[scope] ?? scope;
   return (
     <section className="statistics-standings-section">
@@ -130,7 +189,14 @@ function StandingsSection({ scope, groups, darkMode, compact, abbreviate, onOpen
               </div>
             </div>
             {group.rows.map((row) => (
-              <StandingRow key={row.teamId} row={row} darkMode={darkMode} compact={compact} onOpenSchedule={onOpenSchedule} />
+              <StandingRow
+                key={row.teamId}
+                row={row}
+                darkMode={darkMode}
+                compact={compact}
+                onOpenSchedule={onOpenSchedule}
+                interactive={interactive}
+              />
             ))}
           </div>
         ))}
@@ -139,36 +205,151 @@ function StandingsSection({ scope, groups, darkMode, compact, abbreviate, onOpen
   );
 }
 
-export default function StatisticsStandings({ teams = [], scheduleData = {}, onOpenSchedule }) {
+export default function StatisticsStandings({
+  teams = [],
+  scheduleData = {},
+  routeSeason = null,
+  onSeasonChange = null,
+  onOpenSchedule,
+  onOpenTeam = null,
+}) {
   const { darkMode } = useTheme();
   // Two independent narrowing steps: column labels abbreviate before the team
   // column gets tight enough that the full team name would have to be clipped.
   const abbreviate = useMediaQuery('(max-width: 1179px)');
   const compact = useMediaQuery('(max-width: 639px)');
-  const standings = useMemo(
+  const currentSeason = Number(scheduleData?.season) || CURRENT_SEASON;
+  const [seasonList, setSeasonList] = useState([currentSeason]);
+  const [historicalState, setHistoricalState] = useState({ season: null, status: 'idle', teams: [], error: null });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getHistoricalSeasons({ signal: controller.signal })
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        const years = (payload?.seasons ?? []).map((entry) => Number(entry.season)).filter(Number.isInteger);
+        if (!years.includes(currentSeason)) years.unshift(currentSeason);
+        const uniqueSorted = [...new Set(years)].sort((a, b) => b - a);
+        setSeasonList(uniqueSorted);
+      })
+      .catch(() => {
+        // Keep current live season only if historical seasons are unavailable.
+      });
+    return () => controller.abort();
+  }, [currentSeason]);
+
+  const selectedSeason = routeSeason != null && seasonList.includes(Number(routeSeason))
+    ? Number(routeSeason)
+    : (routeSeason != null ? Number(routeSeason) : currentSeason);
+  const isHistorical = selectedSeason !== currentSeason;
+
+  useEffect(() => {
+    if (!isHistorical) return undefined;
+    const controller = new AbortController();
+    getHistoricalStandings(selectedSeason, { signal: controller.signal })
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        setHistoricalState({
+          season: selectedSeason,
+          status: 'ready',
+          teams: Array.isArray(payload?.teams) ? payload.teams : [],
+          error: null,
+        });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setHistoricalState({
+          season: selectedSeason,
+          status: 'error',
+          teams: [],
+          error: error?.message || 'Standings for that season are not available.',
+        });
+      });
+    return () => controller.abort();
+  }, [isHistorical, selectedSeason]);
+
+  const liveStandings = useMemo(
     () => buildStatisticsStandings({ teams, scheduleData }),
     [teams, scheduleData],
   );
 
+  const activeHistorical = isHistorical && historicalState.season === selectedSeason
+    ? historicalState
+    : { status: isHistorical ? 'loading' : 'idle', teams: [], error: null };
+
+  const historicalStandings = useMemo(
+    () => (isHistorical && activeHistorical.status === 'ready'
+      ? buildHistoricalStandingGroups(activeHistorical.teams)
+      : null),
+    [activeHistorical.status, activeHistorical.teams, isHistorical],
+  );
+
+  const displayed = historicalStandings ?? liveStandings;
+  const handleRowAction = isHistorical
+    ? (selectedSeason >= 2022 && onOpenTeam ? (teamId) => onOpenTeam({ id: teamId }, selectedSeason) : undefined)
+    : onOpenSchedule;
+
   return (
     <div className="statistics-standings">
-      <StandingsSection
-        scope="division"
-        groups={standings.divisionGroups}
-        darkMode={darkMode}
-        compact={compact}
-        abbreviate={abbreviate}
-        onOpenSchedule={onOpenSchedule}
-      />
+      {seasonList.length > 1 && (
+        <div className="flex items-center justify-end mb-3">
+          <label className="scores-season-select">
+            <span>Season</span>
+            <select
+              aria-label="Standings season"
+              value={selectedSeason}
+              className="min-h-[44px] text-base px-3 rounded-lg"
+              style={{
+                background: 'var(--color-bg-secondary)',
+                color: 'var(--color-label)',
+                border: '1px solid var(--color-separator)',
+              }}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                onSeasonChange?.(next === currentSeason ? null : next);
+              }}
+            >
+              {seasonList.map((year) => (
+                <option key={year} value={year}>
+                  {year}{year === currentSeason ? ' · current' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
 
-      <StandingsSection
-        scope="conference"
-        groups={standings.conferenceGroups}
-        darkMode={darkMode}
-        compact={compact}
-        abbreviate={abbreviate}
-        onOpenSchedule={onOpenSchedule}
-      />
+      {isHistorical && activeHistorical.status === 'loading' ? (
+        <div className="py-12 text-center text-sm" role="status" style={{ color: 'var(--color-label-secondary)' }}>
+          Loading {selectedSeason} standings…
+        </div>
+      ) : isHistorical && activeHistorical.status === 'error' ? (
+        <div className="py-12 text-center text-sm" style={{ color: 'var(--color-label-secondary)' }}>
+          {activeHistorical.error}
+        </div>
+      ) : (
+        <>
+          <StandingsSection
+            scope="division"
+            groups={displayed.divisionGroups}
+            darkMode={darkMode}
+            compact={compact}
+            abbreviate={abbreviate}
+            onOpenSchedule={handleRowAction}
+            interactive={Boolean(handleRowAction)}
+          />
+
+          <StandingsSection
+            scope="conference"
+            groups={displayed.conferenceGroups}
+            darkMode={darkMode}
+            compact={compact}
+            abbreviate={abbreviate}
+            onOpenSchedule={handleRowAction}
+            interactive={Boolean(handleRowAction)}
+          />
+        </>
+      )}
     </div>
   );
 }

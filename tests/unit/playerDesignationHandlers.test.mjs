@@ -156,14 +156,14 @@ test('Player designations page through the server gateway and return only action
 
   const first = await fetchPlayerDesignations({ season: 2026, week: 1, teams: ['BUF', 'KC'], gateway });
   const second = await fetchPlayerDesignations({ season: 2026, week: 1, teams: ['KC', 'BUF'], gateway });
-  assert.equal(urls.length, 2);
-  assert.equal(urls[0].pathname, '/nfl/v1/teams');
-  assert.equal(urls[1].pathname, '/nfl/v1/player_designations');
-  assert.equal(urls[1].searchParams.get('season'), '2026');
-  assert.equal(urls[1].searchParams.get('week'), '1');
-  assert.equal(urls[1].searchParams.get('season_types[]'), '2');
-  assert.equal(urls[1].searchParams.get('per_page'), '100');
-  assert.deepEqual(urls[1].searchParams.getAll('team_ids[]').sort((left, right) => Number(left) - Number(right)), ['3', '14']);
+  const third = await fetchPlayerDesignations({ season: 2026, week: 1, teams: ['BUF'], gateway });
+  assert.equal(urls.length, 1);
+  assert.equal(urls[0].pathname, '/nfl/v1/player_designations');
+  assert.equal(urls[0].searchParams.get('season'), '2026');
+  assert.equal(urls[0].searchParams.get('week'), '1');
+  assert.equal(urls[0].searchParams.get('season_types[]'), '2');
+  assert.equal(urls[0].searchParams.get('per_page'), '100');
+  assert.deepEqual(urls[0].searchParams.getAll('team_ids[]'), []);
   assert.deepEqual(first.data, [{
     id: 2,
     season: 2026,
@@ -183,6 +183,8 @@ test('Player designations page through the server gateway and return only action
   assert.deepEqual(first.meta, { per_page: 100 });
   assert.equal(first.freshness.refreshAfterMs, PLAYER_DESIGNATIONS_CACHE_TTL_MS);
   assert.equal(second.cache.hit, true);
+  assert.equal(third.cache.hit, true);
+  assert.deepEqual(third.data, []);
 });
 
 test('Player designations retain every actionable signal without treating unknown data as healthy', async () => {
@@ -254,7 +256,7 @@ test('Player designations use a five-minute cache with a 24-hour stale fallback'
   assert.deepEqual(stale.data, fresh.data);
 });
 
-test('Player designations fail instead of returning a partial 24-page snapshot', async () => {
+test('Player designations fail instead of returning a partial paginated snapshot', async () => {
   let requestCount = 0;
   const gateway = createBalldontlieGateway({
     env: GOAT_ENV,
@@ -272,7 +274,7 @@ test('Player designations fail instead of returning a partial 24-page snapshot',
     (error) => error.statusCode === 502 && /pagination limit reached/i.test(error.message),
   );
   assert.equal(requestCount, PLAYER_DESIGNATIONS_MAX_PAGES);
-  assert.equal(gateway.getStatus().rateLimit.usedRequests, PLAYER_DESIGNATIONS_MAX_PAGES + 1);
+  assert.equal(gateway.getStatus().rateLimit.usedRequests, PLAYER_DESIGNATIONS_MAX_PAGES);
 });
 
 test('Player designations fail closed under provider rate pressure', async () => {
@@ -292,7 +294,7 @@ test('Player designations fail closed under provider rate pressure', async () =>
     fetchPlayerDesignations({ season: 2026, week: 1, teams: ['BUF'], gateway }),
     (error) => error.statusCode === 429 && /budget/i.test(error.message),
   );
-  assert.equal(requestCount, 0);
+  assert.equal(requestCount, 1);
 });
 
 test('Player designations router keeps the provider key server-side and reports unavailable GOAT access safely', async () => {

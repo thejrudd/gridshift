@@ -189,7 +189,17 @@ function playerActions(ownership, answerData) {
 }
 
 function playerDetail(record, index, answerData) {
-  const { team, position, jersey, injuryStatus } = record.meta ?? {};
+  const { team, teams, position, jersey, injuryStatus, isHistorical, firstSeason, lastSeason } = record.meta ?? {};
+  if (isHistorical) {
+    const facts = [];
+    if (firstSeason != null && lastSeason != null) {
+      facts.push({ label: 'Seasons', value: firstSeason === lastSeason ? String(firstSeason) : `${firstSeason}–${lastSeason}` });
+    }
+    if (position) facts.push({ label: 'Position', value: position });
+    if (Array.isArray(teams) && teams.length) facts.push({ label: 'Teams', value: teams.join(', ') });
+    else if (team) facts.push({ label: 'Team', value: team });
+    return { facts, stats: null, fantasy: null, actions: [] };
+  }
   const facts = [];
 
   if (position) facts.push({ label: 'Position', value: position });

@@ -304,7 +304,7 @@ function summarizeFantasyRow(row = {}) {
   };
 }
 
-const PlayerProfile = ({ playerId, playerMeta, teamId, teams, mode = STATISTICS_MODES.GAME, leagueSeason = CURRENT_SEASON, onModeChange, onBack, backLabel, onCompare, onBuildTrade, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available for the connected platform.', onViewSchedule, onViewGameStats, onOpenPlayerBySleeperId, onOpenFantasyTeam }) => {
+const PlayerProfile = ({ playerId, playerMeta, teamId, teams, mode = STATISTICS_MODES.GAME, leagueSeason = CURRENT_SEASON, initialSeason = null, onSeasonChange = null, onModeChange, onBack, backLabel, onCompare, onBuildTrade, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available for the connected platform.', onViewSchedule, onViewGameStats, onOpenPlayerBySleeperId, onOpenFantasyTeam }) => {
   const { getTeamRecord } = usePredictions();
   const {
     hasLeague,
@@ -907,8 +907,11 @@ const PlayerProfile = ({ playerId, playerMeta, teamId, teams, mode = STATISTICS_
     : (canUseFantasyForActiveYear ? mode : STATISTICS_MODES.GAME);
   // Play-by-play dashboard: the selected season and the league scoring that
   // prices each play. Provider play-by-play starts with the 2022 season.
-  const dashboardSeasonOptions = visibleYears.filter((year) => year >= 2022 && year <= CURRENT_SEASON).slice(0, 3);
-  const dashboardSeason = dashboardSeasonOverride ?? dashboardSeasonOptions[0] ?? defaultStatsSeason;
+  const dashboardSeasonOptions = visibleYears.filter((year) => year >= 2022 && year <= CURRENT_SEASON);
+  const preferredDashboardSeason = initialSeason && dashboardSeasonOptions.includes(Number(initialSeason))
+    ? Number(initialSeason)
+    : null;
+  const dashboardSeason = dashboardSeasonOverride ?? preferredDashboardSeason ?? dashboardSeasonOptions[0] ?? defaultStatsSeason;
   const dashboardScoring = fantasyScoringByYear[String(dashboardSeason)] ?? null;
   const dashboardTeamColor = getLegibleTeamColor(teamTheme?.primary, darkMode);
   const dashboardFantasy = dashboardScoring && dashboardGroup(playerMeta.position)
@@ -1181,7 +1184,10 @@ const PlayerProfile = ({ playerId, playerMeta, teamId, teams, mode = STATISTICS_
         teamAbbr={teamDefenseTeamId}
         season={dashboardSeason}
         seasonOptions={dashboardSeasonOptions}
-        onSeasonChange={setDashboardSeason}
+        onSeasonChange={(nextSeason) => {
+          setDashboardSeason(nextSeason);
+          onSeasonChange?.(nextSeason === dashboardSeasonOptions[0] ? null : nextSeason);
+        }}
         darkMode={darkMode}
         meColor={dashboardTeamColor?.color ?? null}
         meForeground={dashboardTeamColor?.foreground ?? null}

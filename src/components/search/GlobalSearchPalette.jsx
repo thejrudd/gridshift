@@ -18,6 +18,8 @@ import { resolveAnswer } from '../../utils/globalSearch/answers/index.js';
 import { actionOptionId, buildResultDetail } from '../../utils/globalSearch/detail.js';
 import { buildSuggestionGroups } from '../../utils/globalSearch/suggestions.js';
 import useLiveSearchAnswer from '../../hooks/useLiveSearchAnswer.js';
+import useHistoricalSearchAnswer from '../../hooks/useHistoricalSearchAnswer.js';
+import { CURRENT_SEASON } from '../../utils/playerApi.js';
 
 const GROUP_LIMIT = 6;
 
@@ -79,6 +81,20 @@ export default function GlobalSearchPalette({
   const hasQuery = Boolean(query.trim());
   const fantasyLeague = answerData?.fantasyLeague ?? null;
 
+  const historical = useHistoricalSearchAnswer({ slots, groups, query });
+
+  const mergedGroups = useMemo(() => {
+    if (!historical.playerEntries.length) return groups;
+    return [
+      ...groups,
+      {
+        kind: 'historical_player',
+        label: 'Historical players',
+        results: historical.playerEntries,
+      },
+    ];
+  }, [groups, historical.playerEntries]);
+
   // Before anything is typed: what was opened last, your starters, and this
   // week's games. Same shape as typed results, so they render, expand and
   // keyboard-navigate identically.
@@ -87,7 +103,7 @@ export default function GlobalSearchPalette({
     return buildSuggestionGroups({ index, recents, fantasyLeague });
   }, [fantasyLeague, hasQuery, index, recents]);
 
-  const visibleGroups = hasQuery ? groups : suggestionGroups;
+  const visibleGroups = hasQuery ? mergedGroups : suggestionGroups;
 
   // Flattened in render order, so arrow keys move across group boundaries the
   // way the list reads.
@@ -116,8 +132,11 @@ export default function GlobalSearchPalette({
     }
   }, [answerData, groups, slots]);
 
-  // A live question answered live beats any cached reading of it.
-  const answer = live.answer ?? staticAnswer;
+  const preferHistoricalAnswer = slots.season != null && slots.season < CURRENT_SEASON;
+  // Historical year queries prefer SQLite historical answers; active-year queries prefer live/static answers.
+  const answer = preferHistoricalAnswer
+    ? (historical.answer ?? live.answer ?? staticAnswer)
+    : (live.answer ?? staticAnswer ?? historical.answer);
 
   const activeDetail = useMemo(() => {
     const record = flatResults[activeIndex]?.record;
@@ -251,7 +270,7 @@ export default function GlobalSearchPalette({
   // result list that looks like the query simply matched nothing.
   const failed = status === 'error';
   const loading = status === 'loading' || status === 'idle';
-  const showGuide = !failed && (!hasQuery || (!groups.length && loading));
+  const showGuide = !failed && (!hasQuery || (!mergedGroups.length && !answer && loading));
   const recentQueries = hasQuery ? [] : (recents?.queries ?? []);
   let flatCursor = -1;
 
@@ -386,7 +405,7 @@ export default function GlobalSearchPalette({
             </p>
           ) : null}
 
-          {hasQuery && !showGuide && !failed && !groups.length ? (
+          {hasQuery && !showGuide && !failed && !mergedGroups.length && !answer ? (
             <p className="global-search__empty">
               No matches for “{query.trim()}”.
             </p>

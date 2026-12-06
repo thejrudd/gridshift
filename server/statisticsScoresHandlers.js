@@ -2,6 +2,7 @@ import express from 'express';
 import process from 'node:process';
 import { createBalldontlieGateway } from './balldontlieGateway.js';
 import { readThroughFinishedArchive } from './finishedGameArchive.js';
+import { computeEtag, sendCachedJson } from './httpCache.js';
 import { createLiveGameSnapshotStore } from './liveGameSnapshots.js';
 import { createPublicRequestGuard } from './publicRequestGuard.js';
 import { isNflSeasonCompleted } from '../src/utils/nflSeason.js';
@@ -12,6 +13,10 @@ import { countTimeoutsRemaining } from '../src/utils/playByPlay/timeoutCounts.js
 const ESPN_NFL_SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
 const DEFAULT_PER_PAGE = 100;
 const SCORE_CACHE_TTL_MS = 30_000;
+const SCHEDULE_LIVE_TTL_MS = 60_000;
+const SCHEDULE_PREGAME_TTL_MS = 5 * 60_000;
+const SCHEDULE_IDLE_TTL_MS = 45 * 60_000;
+const GAME_LENGTH_ESTIMATE_MS = 4 * 60 * 60_000;
 // Finished games' box scores can still be corrected for about a week; inside
 // that window a stored copy is rechecked every 6 hours, then kept for good.
 export const BOX_SCORE_CORRECTION_WINDOW_MS = 7 * 24 * 60 * 60_000;
@@ -83,11 +88,11 @@ function resolveGateway({ gateway, fetcher = fetch, env = process.env } = {}) {
   return resolved;
 }
 
-function resolveSnapshotStore({ snapshotStore, gateway }) {
+function resolveSnapshotStore({ snapshotStore, gateway, archive = null, env = process.env }) {
   if (snapshotStore) return snapshotStore;
   let resolved = SNAPSHOT_STORES_BY_GATEWAY.get(gateway);
   if (!resolved) {
-    resolved = createLiveGameSnapshotStore({ gateway });
+    resolved = createLiveGameSnapshotStore({ gateway, archive, env });
     SNAPSHOT_STORES_BY_GATEWAY.set(gateway, resolved);
   }
   return resolved;
@@ -103,16 +108,124 @@ export function isCompletedSeason(season, nowMs = Date.now()) {
   return isNflSeasonCompleted(season, nowMs);
 }
 
-// Browser cache lifetime for a dashboard's season payload: a completed season
-// whose payload is complete cannot change, so it is kept for a day; the
-// current season, or any payload built from partial data, for a minute.
-export function seasonCacheControl(season, { complete = true, nowMs = Date.now() } = {}) {
-  return complete && isCompletedSeason(season, nowMs) ? 'private, max-age=86400' : 'private, max-age=60';
+// Compute a schedule-aware server TTL for /nfl/v1/games lists:
+// 1 minute during live/kickoff windows, 5 minutes within 2h of kickoff, 45m idle (Tue–Sat).
+export function computeScheduleAwareGamesTtlMs(games = [], nowMs = Date.now()) {
+  const list = Array.isArray(games) ? games : [];
+  let hasPregameSoon = false;
+  for (const game of list) {
+    if (!game) continue;
+    if (isLiveBdlGame(game)) return SCHEDULE_LIVE_TTL_MS;
+    if (isFinalGame(game)) continue;
+    const kickoffMs = Date.parse(game.date ?? '');
+    if (!Number.isFinite(kickoffMs)) continue;
+    if (kickoffMs >= nowMs - GAME_LENGTH_ESTIMATE_MS && kickoffMs <= nowMs + 15 * 60_000) {
+      return SCHEDULE_LIVE_TTL_MS;
+    }
+    if (kickoffMs > nowMs && kickoffMs <= nowMs + 2 * 60 * 60_000) {
+      hasPregameSoon = true;
+    }
+  }
+  return hasPregameSoon ? SCHEDULE_PREGAME_TTL_MS : SCHEDULE_IDLE_TTL_MS;
+}
+
+// Public edge/browser cache lifetime for season dashboard payloads so Cloudflare
+// absorbs public traffic spikes while keeping live windows fresh.
+export function seasonCacheControl(season, { complete = true, idle = false, nowMs = Date.now() } = {}) {
+  if (!complete) return 'public, max-age=30, s-maxage=30';
+  if (isCompletedSeason(season, nowMs)) {
+    return 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400';
+  }
+  if (idle) {
+    return 'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
+  }
+  return 'public, max-age=30, s-maxage=60, stale-while-revalidate=300';
+}
+
+export function scoresRouteCacheControl({
+  kind = 'games',
+  season = null,
+  final = false,
+  verified = false,
+  idle = false,
+  nowMs = Date.now(),
+} = {}) {
+  if (kind === 'games') {
+    if (season != null && isCompletedSeason(season, nowMs)) {
+      return 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400';
+    }
+    if (idle) return 'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
+    return 'public, max-age=15, s-maxage=30, stale-while-revalidate=60';
+  }
+  if (kind === 'live-week') {
+    if (final || (season != null && isCompletedSeason(season, nowMs))) {
+      return 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=3600';
+    }
+    return 'public, max-age=3, s-maxage=5, stale-while-revalidate=10';
+  }
+  if (verified) {
+    return 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400';
+  }
+  if (final) {
+    return 'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
+  }
+  return 'public, max-age=3, s-maxage=5, stale-while-revalidate=10';
 }
 
 function isAllFinal(games) {
   return Array.isArray(games) && games.length > 0
     && games.every((game) => isFinalGame(game));
+}
+
+function computeWeekEndMs(games = []) {
+  const kickoffs = (Array.isArray(games) ? games : [])
+    .map((game) => Date.parse(game?.date ?? ''))
+    .filter(Number.isFinite);
+  return kickoffs.length ? Math.max(...kickoffs) + GAME_LENGTH_ESTIMATE_MS : 0;
+}
+
+function persistSeasonGamesByWeek(statsStore, season, requestedPhase, games, nowMs, { forceSeal = false } = {}) {
+  if (!statsStore || !Array.isArray(games) || !games.length) return;
+  const groups = new Map();
+  for (const game of games) {
+    const gamePhase = game?.postseason ? 'postseason' : requestedPhase;
+    const week = Number(game?.week) || 1;
+    const key = `${gamePhase}:${week}`;
+    if (!groups.has(key)) groups.set(key, { phase: gamePhase, week, games: [] });
+    groups.get(key).games.push(game);
+  }
+  for (const group of groups.values()) {
+    const allFinal = isAllFinal(group.games);
+    const endedAt = allFinal ? computeWeekEndMs(group.games) : 0;
+    const verified = forceSeal || (allFinal && endedAt > 0 && nowMs - endedAt >= BOX_SCORE_CORRECTION_WINDOW_MS);
+    const weekStatus = verified ? 'sealed' : (allFinal ? 'final_unverified' : 'active');
+    try {
+      statsStore.putWeek({
+        season,
+        phase: group.phase,
+        week: group.week,
+        games: group.games,
+        status: weekStatus,
+        gameEndedAt: endedAt,
+        verified,
+      });
+    } catch {
+      // Persistence failure never blocks serving the response.
+    }
+  }
+  try {
+    const regularWeeks = [...groups.values()].filter((g) => g.phase === requestedPhase).sort((a, b) => a.week - b.week);
+    const currentWeek = regularWeeks.find((g) => !isAllFinal(g.games))?.week ?? regularWeeks.at(-1)?.week ?? null;
+    statsStore.putSeasonMeta({
+      season,
+      phase: requestedPhase,
+      status: forceSeal ? 'sealed' : 'active',
+      currentWeek,
+      version: String(nowMs),
+    });
+  } catch {
+    // Ignore metadata persistence failures.
+  }
 }
 
 function toCompatCache(result) {
@@ -216,6 +329,18 @@ export function getStatisticsScoresConfigStatus(env = process.env, { source, gat
   };
 }
 
+function buildStoredGamesFreshness(fetchedAtMs, nowMs, refreshAfterMs = 0) {
+  const safeFetchedAt = Number.isFinite(fetchedAtMs) && fetchedAtMs > 0 ? fetchedAtMs : nowMs;
+  return {
+    providerFetchedAt: new Date(safeFetchedAt).toISOString(),
+    receivedAt: new Date(nowMs).toISOString(),
+    ageMs: Math.max(0, nowMs - safeFetchedAt),
+    stale: false,
+    refreshAfterMs,
+    nextRefreshAt: new Date(nowMs + refreshAfterMs).toISOString(),
+  };
+}
+
 export async function fetchStatisticsScoresGames({
   season,
   phase,
@@ -223,6 +348,7 @@ export async function fetchStatisticsScoresGames({
   fetcher = fetch,
   env = process.env,
   gateway,
+  statsStore = null,
   now = () => Date.now(),
 } = {}) {
   const parsedSeason = parseSeason(season);
@@ -234,23 +360,187 @@ export async function fetchStatisticsScoresGames({
   if (status.provider !== STATISTICS_SCORES_SOURCES.BALLDONTLIE) {
     return { ...status, season: parsedSeason, phase: resolvedPhase, games: [], meta: null };
   }
-  const completed = isCompletedSeason(parsedSeason, now());
+  const nowMs = now();
+  const completed = isCompletedSeason(parsedSeason, nowMs);
+
+  // Completed seasons are immutable once sealed in SQLite.
+  if (statsStore && completed) {
+    const meta = statsStore.getSeasonMeta(parsedSeason, resolvedPhase);
+    const storedGames = statsStore.getSeasonGames(parsedSeason, resolvedPhase);
+    if (meta?.status === 'sealed' && storedGames.length > 0) {
+      const fetchedAtMs = meta.updatedAt || nowMs;
+      return {
+        ...status,
+        season: parsedSeason,
+        phase: resolvedPhase,
+        games: storedGames,
+        meta: null,
+        cache: {
+          hit: true,
+          coalesced: false,
+          stale: false,
+          archived: true,
+          verified: true,
+          ageMs: Math.max(0, nowMs - fetchedAtMs),
+          fetchedAt: new Date(fetchedAtMs).toISOString(),
+        },
+        freshness: buildStoredGamesFreshness(fetchedAtMs, nowMs, COMPLETED_SEASON_TTL_MS),
+        accounting: { pageCount: 0, upstreamRequests: 0 },
+      };
+    }
+  }
+
+  // Current regular season: persist week-by-week in SQLite and only re-poll active/unverified weeks.
+  if (statsStore && !completed && resolvedPhase === STATISTICS_SCORES_PHASES.REGULAR) {
+    const storedWeeks = statsStore.getSeasonWeeks(parsedSeason, 'regular');
+    if (storedWeeks.length > 0) {
+      const nonFinalWeeks = storedWeeks.filter((weekRow) => !isAllFinal(weekRow.games));
+      const activeWeekNum = nonFinalWeeks[0]?.week ?? null;
+      const weekRefreshWindowMs = 7 * 24 * 60 * 60_000;
+      const weeksToCheck = storedWeeks.filter((weekRow) => {
+        const allFinal = isAllFinal(weekRow.games);
+        if (allFinal) {
+          if (weekRow.verified) return false;
+          const settled = weekRow.gameEndedAt > 0 && nowMs - weekRow.gameEndedAt >= BOX_SCORE_CORRECTION_WINDOW_MS;
+          return settled || nowMs - weekRow.fetchedAt >= BOX_SCORE_REVALIDATE_MS;
+        }
+        if (weekRow.week === activeWeekNum) return true;
+        return weekRow.games.some((game) => (
+          isLiveBdlGame(game)
+          || (() => {
+            const kickoff = Date.parse(game?.date ?? '');
+            return Number.isFinite(kickoff) && kickoff >= nowMs - weekRefreshWindowMs && kickoff <= nowMs + weekRefreshWindowMs;
+          })()
+        ));
+      });
+
+      let upstreamRequests = 0;
+      let pageCount = 0;
+      let stale = false;
+      let hit = true;
+      for (const weekRow of weeksToCheck) {
+        const allFinal = isAllFinal(weekRow.games);
+        const ttlMs = allFinal ? BOX_SCORE_REVALIDATE_MS : computeScheduleAwareGamesTtlMs(weekRow.games, nowMs);
+        const settled = allFinal && weekRow.gameEndedAt > 0 && nowMs - weekRow.gameEndedAt >= BOX_SCORE_CORRECTION_WINDOW_MS;
+        if (!settled && nowMs - weekRow.fetchedAt < ttlMs) {
+          continue;
+        }
+        const weekResult = await resolvedGateway.request({
+          path: '/nfl/v1/games',
+          params: buildBdlLiveWeekParams(parsedSeason, 'regular', weekRow.week),
+          capability: 'games',
+          paginate: false,
+          cacheTtlMs: ttlMs,
+          staleTtlMs: 5 * 60_000,
+          refreshAfterMs: ttlMs,
+          freshnessKey: `week-games:${parsedSeason}:${weekRow.week}:${ttlMs}`,
+        });
+        hit = hit && Boolean(weekResult.cache?.hit);
+        stale = stale || Boolean(weekResult.freshness?.stale);
+        pageCount += weekResult.accounting?.pageCount ?? 0;
+        upstreamRequests += weekResult.accounting?.upstreamRequests ?? 0;
+        const freshGames = Array.isArray(weekResult.payload?.data) ? weekResult.payload.data : [];
+        if (freshGames.length > 0 && !weekResult.freshness?.stale) {
+          const freshFinal = isAllFinal(freshGames);
+          const endedAt = freshFinal ? computeWeekEndMs(freshGames) : 0;
+          const verified = freshFinal && endedAt > 0 && nowMs - endedAt >= BOX_SCORE_CORRECTION_WINDOW_MS;
+          try {
+            statsStore.putWeek({
+              season: parsedSeason,
+              phase: 'regular',
+              week: weekRow.week,
+              games: freshGames,
+              status: verified ? 'sealed' : (freshFinal ? 'final_unverified' : 'active'),
+              gameEndedAt: endedAt,
+              verified,
+            });
+          } catch {
+            // Ignore persistence errors.
+          }
+        }
+      }
+
+      // Refresh postseason games once regular-season weeks are finished.
+      if (nonFinalWeeks.length === 0) {
+        const postWeeks = statsStore.getSeasonWeeks(parsedSeason, 'postseason');
+        const allPostGames = postWeeks.flatMap((w) => w.games);
+        const postFinal = allPostGames.length > 0 && isAllFinal(allPostGames);
+        const lastPostFetched = postWeeks.length ? Math.min(...postWeeks.map((w) => w.fetchedAt)) : 0;
+        const postTtl = postFinal ? BOX_SCORE_REVALIDATE_MS : computeScheduleAwareGamesTtlMs(allPostGames, nowMs);
+        const postAllVerified = postWeeks.length > 0 && postWeeks.every((w) => w.verified);
+        if (!postAllVerified && nowMs - lastPostFetched >= postTtl) {
+          const postParams = new URLSearchParams({ per_page: String(DEFAULT_PER_PAGE), 'seasons[]': String(parsedSeason) });
+          postParams.append('season_type[]', '3');
+          const postResult = await resolvedGateway.request({
+            path: '/nfl/v1/games',
+            params: postParams,
+            capability: 'games',
+            paginate: true,
+            cacheTtlMs: postTtl,
+            staleTtlMs: 5 * 60_000,
+            refreshAfterMs: postTtl,
+            freshnessKey: `post-games:${parsedSeason}:${postTtl}`,
+          });
+          pageCount += postResult.accounting?.pageCount ?? 0;
+          upstreamRequests += postResult.accounting?.upstreamRequests ?? 0;
+          const postGames = Array.isArray(postResult.payload?.data) ? postResult.payload.data : [];
+          if (postGames.length > 0 && !postResult.freshness?.stale) {
+            persistSeasonGamesByWeek(statsStore, parsedSeason, 'regular', postGames, nowMs);
+          }
+        }
+      }
+
+      const assembledGames = statsStore.getSeasonGames(parsedSeason, 'regular');
+      const updatedWeeks = statsStore.getSeasonWeeks(parsedSeason, 'regular');
+      const latestFetch = updatedWeeks.length ? Math.max(...updatedWeeks.map((w) => w.fetchedAt)) : nowMs;
+      const ttlHint = computeScheduleAwareGamesTtlMs(assembledGames, nowMs);
+      return {
+        ...status,
+        season: parsedSeason,
+        phase: resolvedPhase,
+        games: assembledGames,
+        meta: null,
+        cache: {
+          hit,
+          coalesced: false,
+          stale,
+          archived: upstreamRequests === 0,
+          ageMs: Math.max(0, nowMs - latestFetch),
+          fetchedAt: new Date(latestFetch).toISOString(),
+        },
+        freshness: buildStoredGamesFreshness(latestFetch, nowMs, ttlHint),
+        accounting: { pageCount, upstreamRequests },
+      };
+    }
+  }
+
   const result = await resolvedGateway.request({
     path: '/nfl/v1/games',
     params: buildBdlGamesParams(parsedSeason, resolvedPhase),
     capability: 'games',
     paginate: true,
-    cacheTtlMs: SCORE_CACHE_TTL_MS,
+    cacheTtlMs: completed ? COMPLETED_SEASON_TTL_MS : SCHEDULE_IDLE_TTL_MS,
     staleTtlMs: completed ? COMPLETED_SEASON_TTL_MS : 5 * 60_000,
-    refreshAfterMs: SCORE_CACHE_TTL_MS,
-    // A past season whose every game is final keeps its list for the long TTL.
-    resolveCacheTtlMs: (payload, ttlMs) => (completed && isAllFinal(payload?.data) ? COMPLETED_SEASON_TTL_MS : ttlMs),
+    refreshAfterMs: completed ? COMPLETED_SEASON_TTL_MS : SCHEDULE_LIVE_TTL_MS,
+    resolveCacheTtlMs: (payload, ttlMs) => (
+      completed && isAllFinal(payload?.data)
+        ? COMPLETED_SEASON_TTL_MS
+        : computeScheduleAwareGamesTtlMs(payload?.data, now()) ?? ttlMs
+    ),
   });
+  const games = Array.isArray(result.payload?.data) ? result.payload.data : [];
+  if (statsStore && games.length > 0 && !result.freshness?.stale) {
+    if (completed && isAllFinal(games)) {
+      persistSeasonGamesByWeek(statsStore, parsedSeason, resolvedPhase, games, nowMs, { forceSeal: true });
+    } else if (!completed && resolvedPhase === STATISTICS_SCORES_PHASES.REGULAR) {
+      persistSeasonGamesByWeek(statsStore, parsedSeason, resolvedPhase, games, nowMs);
+    }
+  }
   return {
     ...status,
     season: parsedSeason,
     phase: resolvedPhase,
-    games: result.payload.data,
+    games,
     meta: result.payload.meta,
     cache: toCompatCache(result),
     freshness: result.freshness,
@@ -336,7 +626,7 @@ export async function fetchStatisticsScoresLatestPlay({
 // detail's cache, freshness and accounting summaries read the same either way.
 function archivedFreshnessResult(cacheInfo, nowMs) {
   return {
-    cache: { hit: true, coalesced: false, stale: false, archived: true },
+    cache: { hit: true, coalesced: false, stale: false, archived: true, verified: Boolean(cacheInfo.verified) },
     freshness: {
       providerFetchedAt: cacheInfo.fetchedAt,
       receivedAt: new Date(nowMs).toISOString(),
@@ -369,7 +659,7 @@ export async function fetchStatisticsScoresGameDetail({
     throw error;
   }
   const resolvedGateway = resolveGateway({ gateway, fetcher, env });
-  const resolvedSnapshotStore = resolveSnapshotStore({ snapshotStore, gateway: resolvedGateway });
+  const resolvedSnapshotStore = resolveSnapshotStore({ snapshotStore, gateway: resolvedGateway, archive, env });
   const resolvedPhase = normalizePhase(phase);
   const seasonType = getBdlSeasonType(resolvedPhase);
   const seasonParams = new URLSearchParams({ season_type: String(seasonType) });
@@ -472,6 +762,8 @@ export async function fetchStatisticsScoresGameDetail({
       hit: freshnessResults.every((result) => result.cache.hit),
       coalesced: freshnessResults.some((result) => result.cache.coalesced),
       stale,
+      archived: freshnessResults.every((result) => Boolean(result.cache?.archived)),
+      verified: freshnessResults.every((result) => Boolean(result.cache?.verified)),
       ageMs: oldestFreshness?.ageMs ?? 0,
       fetchedAt: oldestFreshness?.providerFetchedAt ?? new Date().toISOString(),
     },
@@ -579,6 +871,9 @@ export async function fetchStatisticsScoresLiveWeek({
   env = process.env,
   gateway,
   snapshotStore,
+  archive = null,
+  statsStore = null,
+  now = () => Date.now(),
 } = {}) {
   const parsedSeason = parseSeason(season);
   const parsedWeek = parseWeek(week);
@@ -589,12 +884,54 @@ export async function fetchStatisticsScoresLiveWeek({
   }
   const resolvedPhase = normalizePhase(phase);
   const resolvedGateway = resolveGateway({ gateway, fetcher, env });
-  const resolvedSnapshotStore = resolveSnapshotStore({ snapshotStore, gateway: resolvedGateway });
+  const resolvedSnapshotStore = resolveSnapshotStore({ snapshotStore, gateway: resolvedGateway, archive, env });
   const gatewayStatus = resolvedGateway.getStatus();
   const providerStatus = getStatisticsScoresConfigStatus(env, {
     source,
     gateway: resolvedGateway,
   });
+  const nowMs = now();
+  const completed = isCompletedSeason(parsedSeason, nowMs);
+  const storedWeek = statsStore?.getWeek?.(parsedSeason, resolvedPhase, parsedWeek) ?? null;
+  if (
+    !providerStatus.overrideApplied
+    && storedWeek?.games?.length > 0
+    && (
+      storedWeek.verified === true
+      || (completed && isAllFinal(storedWeek.games))
+      || (
+        resolvedPhase === STATISTICS_SCORES_PHASES.REGULAR
+        && isAllFinal(storedWeek.games)
+        && storedWeek.gameEndedAt > 0
+        && nowMs - storedWeek.fetchedAt < BOX_SCORE_REVALIDATE_MS
+      )
+    )
+  ) {
+    return {
+      provider: STATISTICS_SCORES_SOURCES.BALLDONTLIE,
+      season: parsedSeason,
+      phase: resolvedPhase,
+      week: parsedWeek,
+      games: storedWeek.games,
+      liveGameSnapshots: [],
+      meta: null,
+      capabilities: gatewayStatus.capabilities,
+      cadence: gatewayStatus.cadence,
+      rateLimit: gatewayStatus.rateLimit,
+      freshness: buildStoredGamesFreshness(storedWeek.fetchedAt, nowMs, 0),
+      cache: {
+        hit: true,
+        coalesced: false,
+        stale: false,
+        archived: true,
+        verified: Boolean(storedWeek.verified),
+        ageMs: Math.max(0, nowMs - storedWeek.fetchedAt),
+        fetchedAt: new Date(storedWeek.fetchedAt).toISOString(),
+      },
+      accounting: { pageCount: 0, upstreamRequests: 0 },
+    };
+  }
+
   const useBdl = providerStatus.provider === STATISTICS_SCORES_SOURCES.BALLDONTLIE
     && gatewayStatus.capabilities.liveScores === true;
 
@@ -612,6 +949,25 @@ export async function fetchStatisticsScoresLiveWeek({
         lane: 'scores-live',
       });
       const games = Array.isArray(result.payload?.data) ? result.payload.data : [];
+      if (statsStore && !result.freshness?.stale && games.length > 0 && isAllFinal(games)) {
+        if (resolvedPhase === STATISTICS_SCORES_PHASES.REGULAR || completed) {
+          const endedAt = computeWeekEndMs(games);
+          const verified = completed || (endedAt > 0 && nowMs - endedAt >= BOX_SCORE_CORRECTION_WINDOW_MS);
+          try {
+            statsStore.putWeek({
+              season: parsedSeason,
+              phase: resolvedPhase,
+              week: parsedWeek,
+              games,
+              status: verified ? 'sealed' : 'final_unverified',
+              gameEndedAt: endedAt,
+              verified,
+            });
+          } catch {
+            // Persistence failure never blocks the response.
+          }
+        }
+      }
       const liveGameSnapshots = (await Promise.allSettled(
         games.filter(isLiveBdlGame).map(async (game) => {
           const plays = await resolvedSnapshotStore.getPlays({
@@ -953,11 +1309,12 @@ export function createStatisticsScoresRouter({
   // The on-disk archive of finished games (livePlaysArchive.js): finished
   // games' detail (game, player stats, team stats) is escrowed there.
   archive = null,
+  statsStore = null,
   liveWeekGuard = createPublicRequestGuard(),
 } = {}) {
   const router = express.Router();
   const gateway = injectedGateway ?? resolveGateway({ fetcher, env });
-  const snapshotStore = resolveSnapshotStore({ snapshotStore: injectedSnapshotStore, gateway });
+  const snapshotStore = resolveSnapshotStore({ snapshotStore: injectedSnapshotStore, gateway, archive, env });
 
   router.get('/status', (req, res) => {
     res.set('Cache-Control', 'no-store').json({
@@ -996,11 +1353,37 @@ export function createStatisticsScoresRouter({
         env,
         gateway,
         snapshotStore,
+        archive,
+        statsStore,
       });
       const games = payload.phase === STATISTICS_SCORES_PHASES.REGULAR && payload.provider === STATISTICS_SCORES_SOURCES.BALLDONTLIE
         ? applyScheduleKickoffs(payload.games, payload)
         : payload.games;
-      return res.set('Cache-Control', 'no-store').json({ ok: true, ...payload, ...(games ? { games } : {}) });
+      const body = { ok: true, ...payload, ...(games ? { games } : {}) };
+      const transientFallback = payload.fallbackReason === 'balldontlie-unavailable'
+        || payload.fallbackReason === 'balldontlie-rate-limited';
+      const cacheControl = req.query.source || transientFallback
+        ? 'no-store'
+        : scoresRouteCacheControl({
+          kind: 'live-week',
+          season: payload.fallbackReason ? null : payload.season,
+          final: isAllFinal(games) && !payload.fallbackReason,
+        });
+      const etag = computeEtag(JSON.stringify({
+        provider: payload.provider,
+        season: payload.season,
+        phase: payload.phase,
+        week: payload.week,
+        games,
+        liveGameSnapshots: (payload.liveGameSnapshots ?? []).map((s) => ({
+          gameId: s.gameId,
+          playsVersion: s.playsVersion,
+          timeouts: s.timeouts,
+        })),
+        scoreboard: payload.scoreboard ?? null,
+        fallbackReason: payload.fallbackReason ?? null,
+      }));
+      return sendCachedJson(req, res, { payload: body, etag, cacheControl });
     } catch (error) {
       return sendScoresError(res, error);
     }
@@ -1015,12 +1398,27 @@ export function createStatisticsScoresRouter({
         fetcher,
         env,
         gateway,
-        snapshotStore,
+        statsStore,
       });
       const games = payload.phase === STATISTICS_SCORES_PHASES.REGULAR && payload.provider === STATISTICS_SCORES_SOURCES.BALLDONTLIE
         ? applyScheduleKickoffs(payload.games, payload)
         : payload.games;
-      return res.set('Cache-Control', 'no-store').json({ ok: true, ...payload, ...(games ? { games } : {}) });
+      const body = { ok: true, ...payload, ...(games ? { games } : {}) };
+      const hasGames = Array.isArray(games) && games.length > 0;
+      const cacheControl = req.query.source || !hasGames
+        ? 'no-store'
+        : scoresRouteCacheControl({
+          kind: 'games',
+          season: payload.season,
+          idle: computeScheduleAwareGamesTtlMs(games) >= SCHEDULE_IDLE_TTL_MS,
+        });
+      const etag = computeEtag(JSON.stringify({
+        provider: payload.provider,
+        season: payload.season,
+        phase: payload.phase,
+        games,
+      }));
+      return sendCachedJson(req, res, { payload: body, etag, cacheControl });
     } catch (error) {
       return sendScoresError(res, error);
     }
@@ -1058,7 +1456,17 @@ export function createStatisticsScoresRouter({
         gateway,
         snapshotStore,
       });
-      return res.set('Cache-Control', 'no-store').json({ ok: true, ...payload });
+      const cacheControl = scoresRouteCacheControl({
+        kind: 'plays',
+        final: Boolean(payload.cache?.archived),
+        verified: Boolean(payload.cache?.verified),
+      });
+      const etag = computeEtag(JSON.stringify({
+        gameId: payload.gameId,
+        seasonType: payload.seasonType,
+        plays: payload.plays,
+      }));
+      return sendCachedJson(req, res, { payload: { ok: true, ...payload }, etag, cacheControl });
     } catch (error) {
       return sendScoresError(res, error);
     }
@@ -1092,7 +1500,21 @@ export function createStatisticsScoresRouter({
         snapshotStore,
         archive,
       });
-      return res.set('Cache-Control', 'no-store').json({ ok: true, ...payload });
+      const cacheControl = scoresRouteCacheControl({
+        kind: 'detail',
+        season: payload.game?.season ?? null,
+        final: isFinalGame(payload.game),
+        verified: Boolean(payload.cache?.verified),
+      });
+      const etag = computeEtag(JSON.stringify({
+        gameId: payload.gameId,
+        seasonType: payload.seasonType,
+        game: payload.game,
+        teamStats: payload.teamStats,
+        playerStats: payload.playerStats,
+        plays: payload.plays,
+      }));
+      return sendCachedJson(req, res, { payload: { ok: true, ...payload }, etag, cacheControl });
     } catch (error) {
       return sendScoresError(res, error);
     }

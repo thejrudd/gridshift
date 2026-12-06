@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { fetchPlayerProfile, fetchRoster } from '../utils/playerApi';
 import PlayerProfile from './PlayerProfile';
 import TeamPage from './TeamPage';
@@ -8,6 +8,8 @@ import { formatPlayerHeight, formatPlayerWeight } from '../utils/playerMeasureme
 import { buildStatisticsDefenseMeta } from '../utils/playerDrilldown.js';
 import { useSleeperStats } from '../context/SleeperContext';
 import Spinner from './ui/Spinner';
+
+const HistoricalPlayerProfile = lazy(() => import('./statistics/player/HistoricalPlayerProfile.jsx'));
 
 const CONFERENCES = [
   {
@@ -83,6 +85,8 @@ const PlayerBrowser = ({
   selectedPlayerId = null,
   selectedPlayerMeta = null,
   selectedPlayerMode = 'game',
+  routeSeason = null,
+  onSeasonChange = null,
   leagueSeason = null,
   navBack,
   onNavigateHome,
@@ -112,20 +116,24 @@ const PlayerBrowser = ({
   const normalizedSelectedPlayerId = selectedPlayerId != null
     ? String(selectedPlayerId)
     : null;
+  const bdlMatch = statsView === 'player'
+    ? /^bdl-(\d+)$/i.exec(normalizedSelectedPlayerId ?? '')
+    : null;
+  const bdlPlayerId = bdlMatch ? Number(bdlMatch[1]) : null;
 
   const selectedTeam = statsView === 'team'
     ? (teams.find((team) => team.id.toUpperCase() === normalizedSelectedTeamId) ?? null)
     : null;
-  const defenseTeamId = statsView === 'player' ? normalizeCrosswalkTeamId(normalizedSelectedPlayerId) : null;
+  const defenseTeamId = statsView === 'player' && !bdlPlayerId ? normalizeCrosswalkTeamId(normalizedSelectedPlayerId) : null;
   const defenseTeam = defenseTeamId
     ? teams.find((team) => normalizeCrosswalkTeamId(team.id) === defenseTeamId)
     : null;
   const selectedPlayer = defenseTeam
     ? buildStatisticsDefenseMeta({ teamId: defenseTeam.id.toUpperCase(), displayName: defenseTeam.name })
-    : statsView === 'player' ? resolvedPlayer : null;
+    : statsView === 'player' && !bdlPlayerId ? resolvedPlayer : null;
 
   useEffect(() => {
-    if (statsView !== 'player' || !normalizedSelectedPlayerId) {
+    if (statsView !== 'player' || !normalizedSelectedPlayerId || bdlPlayerId) {
       setResolvedPlayer(null);
       setPlayerLoading(false);
       setPlayerLoadError(null);
@@ -145,10 +153,10 @@ const PlayerBrowser = ({
     } else {
       setResolvedPlayer((prev) => (prev?.id === normalizedSelectedPlayerId ? prev : null));
     }
-  }, [statsView, normalizedSelectedPlayerId, selectedPlayerMeta]);
+  }, [bdlPlayerId, statsView, normalizedSelectedPlayerId, selectedPlayerMeta]);
 
   useEffect(() => {
-    if (statsView !== 'player' || !normalizedSelectedPlayerId || defenseTeam) return;
+    if (statsView !== 'player' || !normalizedSelectedPlayerId || defenseTeam || bdlPlayerId) return;
 
     let cancelled = false;
     let cancelInjuryLookup = () => {};
@@ -238,10 +246,32 @@ const PlayerBrowser = ({
       cancelled = true;
       if (typeof cancelInjuryLookup === 'function') cancelInjuryLookup();
     };
-  }, [defenseTeam, loadPlayers, statsView, normalizedSelectedPlayerId, selectedPlayerMeta, teams]);
+  }, [bdlPlayerId, defenseTeam, loadPlayers, statsView, normalizedSelectedPlayerId, selectedPlayerMeta, teams]);
 
 
   if (statsView === 'player') {
+    if (bdlPlayerId) {
+      return (
+        <Suspense
+          fallback={(
+            <div className="py-12 flex items-center justify-center gap-2 text-sm" role="status" style={{ color: 'var(--color-label-secondary)' }}>
+              <LoadingSpinner />
+              <span>Loading player history…</span>
+            </div>
+          )}
+        >
+          <HistoricalPlayerProfile
+            key={`bdl-${bdlPlayerId}`}
+            bdlPlayerId={bdlPlayerId}
+            initialSeason={routeSeason}
+            backLabel={navBack?.label ?? 'Statistics'}
+            onBack={navBack?.onBack ?? onNavigateHome}
+            onViewGameStats={onViewGameStats}
+          />
+        </Suspense>
+      );
+    }
+
     if (selectedPlayer) {
       return (
         <PlayerProfile
@@ -252,6 +282,8 @@ const PlayerBrowser = ({
           teams={teams}
           mode={selectedPlayerMode}
           leagueSeason={leagueSeason}
+          initialSeason={routeSeason}
+          onSeasonChange={onSeasonChange}
           onModeChange={onPlayerModeChange}
           onBack={navBack?.onBack ?? onNavigateHome}
           backLabel={navBack?.label}
@@ -307,6 +339,8 @@ const PlayerBrowser = ({
       return (
         <TeamPage
           team={selectedTeam}
+          initialSeason={routeSeason}
+          onSeasonChange={onSeasonChange}
           onBack={onNavigateHome}
           onSelectPlayer={onNavigatePlayer}
           onViewSchedule={() => onViewSchedule?.(selectedTeam.id)}

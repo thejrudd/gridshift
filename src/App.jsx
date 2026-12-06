@@ -722,6 +722,8 @@ function AppInner() {
   const statisticsTeamId = appRoute.statisticsTeamId;
   const statisticsPlayerId = appRoute.statisticsPlayerId;
   const statisticsMode = appRoute.statisticsMode ?? STATISTICS_MODES.GAME;
+  const statisticsSeason = appRoute.statisticsSeason;
+  const statisticsStandingsSeason = appRoute.statisticsStandingsSeason;
   const statisticsScoresSeason = appRoute.statisticsScoresSeason;
   const statisticsScoresPhase = appRoute.statisticsScoresPhase;
   const statisticsScoresWeek = appRoute.statisticsScoresWeek;
@@ -1314,12 +1316,13 @@ function AppInner() {
     applyRoute({ activeTab: 'statistics', statisticsView: 'browser' });
   }, [applyRoute]);
 
-  const navigateToStatisticsTeam = useCallback((team) => {
+  const navigateToStatisticsTeam = useCallback((team, targetSeason = null) => {
     if (!team?.id) return;
     applyRoute({
       activeTab: 'statistics',
       statisticsView: 'team',
       statisticsTeamId: team.id,
+      ...(targetSeason != null ? { statisticsSeason: targetSeason } : {}),
     });
   }, [applyRoute]);
 
@@ -2591,7 +2594,10 @@ function AppInner() {
               <StatisticsStandings
                 teams={predictionTeams}
                 scheduleData={predictionSchedule}
+                routeSeason={statisticsStandingsSeason}
+                onSeasonChange={(nextSeason) => applyRoute({ ...appRoute, statisticsStandingsSeason: nextSeason })}
                 onOpenSchedule={navigateToStatisticsScheduleTeam}
+                onOpenTeam={navigateToStatisticsTeam}
               />
             </Suspense>
           )}
@@ -2606,6 +2612,8 @@ function AppInner() {
               selectedPlayerId={statisticsPlayerId}
               selectedPlayerMeta={statsRoutePlayerMeta}
               selectedPlayerMode={statisticsMode}
+              routeSeason={statisticsSeason}
+              onSeasonChange={(nextSeason) => applyRoute({ ...appRoute, statisticsSeason: nextSeason })}
               leagueSeason={season}
               navBack={statsNavBack}
               onNavigateHome={navigateToStatisticsHome}

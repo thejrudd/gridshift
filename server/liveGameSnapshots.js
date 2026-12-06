@@ -1,7 +1,9 @@
+import process from 'node:process';
 import { getLatestBdlScorePlay } from '../src/utils/balldontlieNflScoreboard.js';
 import { isFinalGame } from '../src/utils/liveScoringFeed.js';
 
 const DEFAULT_PLAY_REFRESH_MS = 8_000;
+const MIN_LIVE_PLAY_REFRESH_MS = 3_000;
 const DEFAULT_STALE_MS = 5 * 60_000;
 // Finished games: how often the server rechecks a game's status before it is
 // known final (cheap, cached), and how long after a game ends the NFL may
@@ -10,13 +12,33 @@ const DEFAULT_STALE_MS = 5 * 60_000;
 const GAME_STATUS_TTL_MS = 60_000;
 const GAME_STATUS_STALE_MS = 4 * 60 * 60_000;
 export const PLAY_CORRECTION_WINDOW_MS = 48 * 60 * 60_000;
-// Inside that window a stored copy is refetched once it is this old, so a
-// play rewritten after the final whistle (a tackler added minutes later, a
-// stat correction) reaches Scores and Matchups the same day rather than when
-// the window closes. Only on request: an unwatched game costs nothing.
+// Inside that window a stored copy is refetched at a tiered interval so early
+// postgame corrections land within 15 minutes while older games back off.
 export const PLAY_CORRECTION_RECHECK_MS = 15 * 60_000;
+export const PLAY_CORRECTION_RECHECK_MEDIUM_MS = 2 * 60 * 60_000;
+export const PLAY_CORRECTION_RECHECK_LATE_MS = 6 * 60 * 60_000;
+const PLAY_CORRECTION_EARLY_WINDOW_MS = 2 * 60 * 60_000;
+const PLAY_CORRECTION_MEDIUM_WINDOW_MS = 12 * 60 * 60_000;
 // Kickoff to final whistle, for estimating when a finished game ended.
 const GAME_LENGTH_ESTIMATE_MS = 4 * 60 * 60_000;
+
+export function getPlayCorrectionRecheckMs(elapsedSinceEndMs) {
+  const elapsed = Number(elapsedSinceEndMs);
+  if (!Number.isFinite(elapsed) || elapsed < PLAY_CORRECTION_EARLY_WINDOW_MS) {
+    return PLAY_CORRECTION_RECHECK_MS;
+  }
+  if (elapsed < PLAY_CORRECTION_MEDIUM_WINDOW_MS) {
+    return PLAY_CORRECTION_RECHECK_MEDIUM_MS;
+  }
+  return PLAY_CORRECTION_RECHECK_LATE_MS;
+}
+
+function resolvePlayRefreshMs(refreshMs, env = process.env) {
+  if (refreshMs != null) return Math.max(1_000, Number(refreshMs) || DEFAULT_PLAY_REFRESH_MS);
+  const envValue = Number.parseInt(String(env?.GRIDSHIFT_LIVE_PLAY_REFRESH_MS ?? ''), 10);
+  if (Number.isFinite(envValue) && envValue >= MIN_LIVE_PLAY_REFRESH_MS) return envValue;
+  return DEFAULT_PLAY_REFRESH_MS;
+}
 
 function parseGameId(value) {
   const parsed = Number.parseInt(String(value ?? ''), 10);
@@ -40,15 +62,16 @@ export function getCanonicalLatestPlay(plays = []) {
  */
 export function createLiveGameSnapshotStore({
   gateway,
-  refreshMs = DEFAULT_PLAY_REFRESH_MS,
+  refreshMs = null,
   staleMs = DEFAULT_STALE_MS,
   // Optional finished-game archive (livePlaysArchive.js). Without it every
   // request follows the short-lived provider cache, as before.
   archive = null,
+  env = process.env,
   now = () => Date.now(),
 } = {}) {
   if (!gateway?.request) throw new Error('A BALLDONTLIE gateway is required.');
-  const safeRefreshMs = Math.max(1_000, Number(refreshMs) || DEFAULT_PLAY_REFRESH_MS);
+  const safeRefreshMs = resolvePlayRefreshMs(refreshMs, env);
   const safeStaleMs = Math.max(safeRefreshMs, Number(staleMs) || DEFAULT_STALE_MS);
 
   function snapshotFrom({ parsedGameId, parsedSeasonType, payload, cache, freshness, accounting = null }) {
@@ -92,7 +115,7 @@ export function createLiveGameSnapshotStore({
       parsedGameId,
       parsedSeasonType,
       payload: row.payload,
-      cache: { hit: true, coalesced: false, stale: false, archived: true },
+      cache: { hit: true, coalesced: false, stale: false, archived: true, verified: Boolean(row.verified) },
       freshness: {
         providerFetchedAt: new Date(row.fetchedAt).toISOString(),
         receivedAt: new Date(t).toISOString(),
@@ -141,8 +164,9 @@ export function createLiveGameSnapshotStore({
       if (row?.verified) return archivedSnapshot(row, ids);
       // Only finished games are archived, so a stored row needs no status
       // check: inside the correction window it is served as stored until it is
-      // due a recheck.
-      const recheckDue = row && now() - row.fetchedAt >= PLAY_CORRECTION_RECHECK_MS;
+      // due a recheck under the tiered schedule.
+      const recheckIntervalMs = row ? getPlayCorrectionRecheckMs(now() - row.gameEndedAt) : PLAY_CORRECTION_RECHECK_MS;
+      const recheckDue = row && now() - row.fetchedAt >= recheckIntervalMs;
       if (row && now() - row.gameEndedAt < PLAY_CORRECTION_WINDOW_MS && !recheckDue) return archivedSnapshot(row, ids);
       const finished = row ? { endedAt: row.gameEndedAt } : await getFinishedGame(parsedGameId);
       if (finished) {

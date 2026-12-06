@@ -169,6 +169,11 @@ export default defineConfig(({ command }) => ({
         changeOrigin: true,
         secure: false,
       },
+      '/api/statistics/history': {
+        target: apiProxyTarget,
+        changeOrigin: true,
+        secure: false,
+      },
       '/api/fantasy': {
         target: apiProxyTarget,
         changeOrigin: true,
