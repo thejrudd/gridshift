@@ -257,8 +257,8 @@ export default function HistoricalPlayerProfile({
         {logoUrl && (
           <img src={logoUrl} alt="" className="statistics-player-hero__watermark" aria-hidden="true" />
         )}
-        <div className="statistics-player-hero__content">
-          <div className="statistics-player-hero__avatar-wrap">
+        <div className="statistics-player-hero__inner">
+          <div className="statistics-player-hero__avatar-stack">
             <div className="statistics-player-hero__avatar statistics-player-hero__avatar-fallback">
               {getCompanionInitials(profile.name)}
             </div>
@@ -270,12 +270,14 @@ export default function HistoricalPlayerProfile({
           <div className="statistics-player-hero__body">
             <div className="statistics-player-hero__identity-row">
               <h1 className="statistics-player-hero__name">{profile.name}</h1>
-              <span className="statistics-player-hero__pill">{yearsSpan}</span>
             </div>
             <div className="statistics-player-hero__meta">
               {metaParts.map((item) => (
                 <span key={item} className="statistics-player-hero__meta-item">{item}</span>
               ))}
+            </div>
+            <div className="statistics-player-hero__pills">
+              <span className="statistics-player-hero__pill">{yearsSpan}</span>
             </div>
           </div>
         </div>

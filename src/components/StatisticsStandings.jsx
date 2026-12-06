@@ -224,7 +224,7 @@ export default function StatisticsStandings({
 
   useEffect(() => {
     const controller = new AbortController();
-    getHistoricalSeasons({ signal: controller.signal })
+    getHistoricalSeasons()
       .then((payload) => {
         if (controller.signal.aborted) return;
         const years = (payload?.seasons ?? []).map((entry) => Number(entry.season)).filter(Number.isInteger);

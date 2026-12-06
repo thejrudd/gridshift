@@ -351,3 +351,30 @@ test('historyHandlers router serves historical search with 0 BDL calls, caches p
   emptyStore.close();
   statsStore.close();
 });
+
+test('live standings read division and conference records sent as text', async () => {
+  const gateway = {
+    supports: () => true,
+    request: async () => ({
+      payload: {
+        data: [{
+          team: { abbreviation: 'NE', full_name: 'New England Patriots', conference: 'AFC', division: 'EAST' },
+          wins: 14,
+          losses: 2,
+          points_for: 518,
+          points_against: 313,
+          division_record: '5-1',
+          conference_record: '10-2',
+        }],
+      },
+      freshness: { stale: false },
+    }),
+  };
+  const service = createHistoryService({ gateway, statsStore: null, env: GOAT_ENV, now: () => Date.parse('2026-12-06T12:00:00Z') });
+  const payload = await service.standings({ season: '2010' });
+  assert.equal(payload.source, 'live');
+  const ne = payload.teams[0];
+  assert.equal(ne.division, 'AFC East');
+  assert.equal(ne.divisionRecord, '5-1');
+  assert.equal(ne.conferenceRecord, '10-2');
+});

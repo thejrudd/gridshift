@@ -70,19 +70,28 @@ function sortStandingsRows(left, right) {
   return String(left.id).localeCompare(String(right.id));
 }
 
+// Provider rows carry division and conference records as "W-L" or "W-L-T" text.
+function parseRecordText(value) {
+  const parts = String(value ?? '').split('-').map((part) => Number.parseInt(part, 10));
+  if (parts.length < 2 || parts.some((part) => !Number.isFinite(part))) return null;
+  return { w: parts[0], l: parts[1], t: parts[2] ?? 0 };
+}
+
 function normalizeStandingsRow(row) {
+  const divText = parseRecordText(row.division_record);
+  const confText = parseRecordText(row.conference_record);
   const w = Number(row.wins ?? 0);
   const l = Number(row.losses ?? 0);
   const t = Number(row.ties ?? 0);
   const pf = Number(row.pointsFor ?? row.points_for ?? 0);
   const pa = Number(row.pointsAgainst ?? row.points_against ?? 0);
   const pct = calcWinPct(w, l, t);
-  const divW = Number(row.divisionWins ?? row.division_wins ?? 0);
-  const divL = Number(row.divisionLosses ?? row.division_losses ?? 0);
-  const divT = Number(row.divisionTies ?? row.division_ties ?? 0);
-  const confW = Number(row.conferenceWins ?? row.conference_wins ?? 0);
-  const confL = Number(row.conferenceLosses ?? row.conference_losses ?? 0);
-  const confT = Number(row.conferenceTies ?? row.conference_ties ?? 0);
+  const divW = Number(row.divisionWins ?? row.division_wins ?? divText?.w ?? 0);
+  const divL = Number(row.divisionLosses ?? row.division_losses ?? divText?.l ?? 0);
+  const divT = Number(row.divisionTies ?? row.division_ties ?? divText?.t ?? 0);
+  const confW = Number(row.conferenceWins ?? row.conference_wins ?? confText?.w ?? 0);
+  const confL = Number(row.conferenceLosses ?? row.conference_losses ?? confText?.l ?? 0);
+  const confT = Number(row.conferenceTies ?? row.conference_ties ?? confText?.t ?? 0);
   const teamCode = getTeamAbbr(row.team ?? row.team?.abbreviation ?? row.abbreviation ?? '');
   return {
     id: teamCode,

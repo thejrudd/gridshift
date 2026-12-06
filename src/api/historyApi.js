@@ -16,9 +16,11 @@ async function fetchHistoryJson(path, { signal } = {}) {
   return payload;
 }
 
-export async function getHistoricalSeasons({ signal } = {}) {
+// The seasons list is shared by every caller, so the request is not tied to one
+// caller's abort signal. Callers ignore the result after their own abort.
+export async function getHistoricalSeasons() {
   if (!seasonsPromise) {
-    seasonsPromise = fetchHistoryJson('/seasons', { signal }).catch((error) => {
+    seasonsPromise = fetchHistoryJson('/seasons').catch((error) => {
       seasonsPromise = null;
       throw error;
     });

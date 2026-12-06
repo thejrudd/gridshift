@@ -927,6 +927,8 @@ export function isSameAppRoute(a, b) {
     && left.statisticsPlayerId === right.statisticsPlayerId
     && left.statisticsPlayerSlug === right.statisticsPlayerSlug
     && left.statisticsMode === right.statisticsMode
+    && left.statisticsSeason === right.statisticsSeason
+    && left.statisticsStandingsSeason === right.statisticsStandingsSeason
     && left.statisticsScoresSeason === right.statisticsScoresSeason
     && left.statisticsScoresPhase === right.statisticsScoresPhase
     && left.statisticsScoresWeek === right.statisticsScoresWeek

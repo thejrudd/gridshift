@@ -28,7 +28,7 @@
 - Before creating a component, hook, utility, formatter, token, data model, or shared pattern, search for an equivalent and extend it only when responsibilities genuinely align.
 - Once the requested behavior and proportionate checks are complete, stop editing.
 - Investigation replies open with a concise summary of the findings, followed by a breakdown organized into labeled sections.
-- Write all technical replies in ASD-STE100 Simplified Technical English (STE): use short sentences (25 words or fewer), active voice, simple verb tenses, consistent plain words, and short noun groups. Less technical conversational replies may use normal prose.
+- Write all replies, questions, explanations, and summaries in ASD-STE100 Simplified Technical English (STE): use short sentences (25 words or fewer), active voice, simple verb tenses, consistent plain words, and short noun groups.
 
 ### Decisions and authority
 

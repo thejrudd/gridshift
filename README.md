@@ -12,7 +12,7 @@ Plan the season, follow your matchups, prepare for your draft, and explore the n
 - **See the story behind a matchup.** Compare projections and game context. Fantasy Live (Alpha) adds scoring plays, a replay bar, and win chance for enabled leagues with the required data access.
 - **Prepare for draft day.** Use the Draft Assistant (Beta) for rankings, a draft board, and team blueprints; explore prospects and comparisons in Scout (Beta).
 - **Plan the NFL season.** Pick game outcomes, project standings and playoff seeds, and share your predictions.
-- **Explore football data.** Browse schedules, standings, player and team profiles, game logs, and scores. Statistics Scores (Beta) includes additional game detail when the required data is available.
+- **Explore football data.** Browse schedules, standings, player and team profiles, game logs, and scores, with seasons back to 2002 and retired player careers. Statistics Scores (Beta) includes additional game detail when the required data is available.
 - **Make it yours.** Choose a favorite-team theme, dark mode, and display size; install the app as a PWA or export and restore predictions.
 
 ## Get started
@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.4.17 — Kept Fantasy Heatmap team scored and opponent allowed PPG and NFL ranks fixed to all NFL players when the Unrostered filter is enabled, while preserving Unrostered re-ranking for future matchups and upcoming schedules.** See the [changelog](CHANGELOG.md) for details and history.
+- **v9.5.0 — Scores and Standings go back to 2002, team and player play-by-play pages go back to 2022, retired players have career profiles and appear in Search, and the server stores and caches NFL stats.** See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

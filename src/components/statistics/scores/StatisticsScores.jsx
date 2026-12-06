@@ -313,7 +313,7 @@ export default function StatisticsScores({
 
   useEffect(() => {
     const controller = new AbortController();
-    getHistoricalSeasons({ signal: controller.signal })
+    getHistoricalSeasons()
       .then((payload) => {
         if (controller.signal.aborted) return;
         const years = (payload?.seasons ?? [])
@@ -854,7 +854,7 @@ export default function StatisticsScores({
               ? activeState.data?.updatedLabel ?? 'Fixture data'
               : formatUpdatedLabel(activeState.updatedAt, activeProvider, activeState.liveEnvelope?.provider)}
           </span>
-          <div className="scores-toolbar-actions">
+          <div className="scores-toolbar-actions" data-tour="scores-season-history">
             <SeasonPhaseToggle
               value={seasonPhase}
               onChange={selectSeasonPhase}

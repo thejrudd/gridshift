@@ -1705,3 +1705,15 @@ All notable changes, oldest first. Add new entries at the bottom.
 *2026-11-30*
 
 - **Fixed Heatmap Unrostered team PPG & NFL rank** - Kept both team scored and opponent allowed PPG and NFL ranks fixed to all NFL players when the Unrostered filter is toggled on, while still re-ranking future matchup cells, upcoming schedules, and drilldown player lists for waiver streaming.
+
+## v9.5.0 - NFL History & Stats Caching
+*2026-12-06*
+
+- **NFL history back to 2002** - Statistics Scores and Standings show every regular season from 2002 to the current season. Team and player play-by-play pages go back to 2022.
+- **Retired player profiles and search** - Global Search finds past seasons and retired or inactive players with no live provider call. A retired player opens a career profile with season totals and a game log that loads when you open it.
+- **Server stats caching** - Game lists refresh every minute during live games, every 5 minutes before kickoff, and every 45 minutes when no game is near. Finished regular seasons are stored week by week and sealed. Team stats come from stored weeks, and player designations load once for all 32 teams.
+- **Live and finished games** - The live scoreboard refreshes every 5 seconds; live play-by-play stays at 8 seconds. Finished games are rechecked after 15 minutes, 2 hours, and 6 hours, and become permanent after 48 hours. The browser stops live polling on finished weeks and seasons.
+- **Stored season data** - A server database keeps regular-season games, team and player season snapshots, and weekly Sleeper stats, so they survive a server restart. A background worker fills it within the provider's rate limits. `/api/health` reports the store and sync status.
+- **Edge caching** - Public `/api/statistics/*` responses send ETags, answer `304 Not Modified`, and allow shared caching. Status, ESPN week, week export, live, fantasy, and error responses are not cached.
+- **Overnight history backfill** - Self-hosted servers can fill 2002–current history overnight with `npm run backfill:history` (default 02:00–06:00 America/Chicago). The run resumes from its last checkpoint.
+- **No-key mode** - History pages and search work from stored data only, with no live provider key.

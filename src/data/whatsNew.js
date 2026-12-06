@@ -757,4 +757,23 @@ export const WHATS_NEW = [
       },
     ],
   },
+  {
+    version: '9.5.0',
+    title: 'NFL History',
+    features: [
+      {
+        id: 'nfl-history-2002',
+        name: 'NFL history back to 2002',
+        description: 'Scores and Standings go back to 2002, and team and player play-by-play pages go back to 2022.',
+        steps: [{
+          route: { activeTab: 'statistics', statisticsView: 'scores' },
+          anchor: '[data-tour="scores-season-history"]',
+          anchorMobile: null,
+          title: 'NFL history back to 2002',
+          body: 'Use the Season menu to see scores and standings from past seasons back to 2002. Team and player pages go back to 2022.',
+          placement: 'auto',
+        }],
+      },
+    ],
+  },
 ];
