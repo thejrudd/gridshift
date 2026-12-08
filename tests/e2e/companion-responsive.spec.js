@@ -3170,3 +3170,216 @@ test('Compact Matchups keep the injury hit target and a separate player action',
   await primary.click({ position: { x: 4, y: 4 } });
   await expect(page.getByRole('dialog')).toBeVisible();
 });
+
+test('Fantasy Rankings exposes and sorts by FG Long, FG %, XP %, and Overall % in kicker leagues', async ({ page }) => {
+  const responsiveFixtures = responsiveFixtureOverrides();
+  const kickerLeague = {
+    ...responsiveFixtures.league,
+    scoring_settings: {
+      ...responsiveFixtures.league.scoring_settings,
+      fgm: 3,
+      fgmiss: -1,
+      xpm: 1,
+      xpmiss: -1,
+    },
+  };
+  const kickerPlayers = {
+    ...responsiveFixtures.players,
+    k1: {
+      player_id: 'k1', first_name: 'Brandon', last_name: 'Aubrey', full_name: 'Brandon Aubrey',
+      position: 'K', fantasy_positions: ['K'], team: 'DAL', espn_id: '425001', active: true,
+    },
+    k2: {
+      player_id: 'k2', first_name: 'Chris', last_name: 'Boswell', full_name: 'Chris Boswell',
+      position: 'K', fantasy_positions: ['K'], team: 'PIT', espn_id: '425002', active: true,
+    },
+    k3: {
+      player_id: 'k3', first_name: 'Cameron', last_name: 'Dicker', full_name: 'Cameron Dicker',
+      position: 'K', fantasy_positions: ['K'], team: 'LAC', espn_id: '425003', active: true,
+    },
+    k4: {
+      player_id: 'k4', first_name: 'Zero FG', last_name: 'Kicker', full_name: 'Zero FG Kicker',
+      position: 'K', fantasy_positions: ['K'], team: 'SEA', espn_id: '425004', active: true,
+    },
+    k5: {
+      player_id: 'k5', first_name: 'XP Only', last_name: 'Kicker', full_name: 'XP Only Kicker',
+      position: 'K', fantasy_positions: ['K'], team: 'NYG', espn_id: '425005', active: true,
+    },
+  };
+  const kickerRosters = responsiveFixtures.rosters.map((roster) => {
+    if (roster.roster_id === 1) return { ...roster, players: [...roster.players, 'k1'] };
+    if (roster.roster_id === 2) return { ...roster, players: [...roster.players, 'k2'] };
+    return roster;
+  });
+  const kickerState = {
+    ...responsiveFixtures.persistedSleeperState,
+    league: kickerLeague,
+    leagues: [kickerLeague],
+    leaguesBySeason: { [TEST_SEASON]: [kickerLeague] },
+    rosters: kickerRosters,
+  };
+
+  await page.unroute('https://api.sleeper.app/v1/**');
+  await installTradeFixtures(page, {
+    ...responsiveFixtures,
+    league: kickerLeague,
+    leaguesBySeason: kickerState.leaguesBySeason,
+    persistedSleeperState: kickerState,
+    players: kickerPlayers,
+    rosters: kickerRosters,
+  });
+
+  const weekKickerStats = {
+    1: {
+      k1: { gp: 1, fgm: 3, fga: 3, fgm_lng: 65, xpm: 4, xpa: 4 },
+      k2: { gp: 1, fgm: 4, fga: 4, fgm_lng: 57, xpm: 2, xpa: 2 },
+      k3: { gp: 1, fgm: 2, fga: 2, fgm_lng: 52, xpm: 3, xpa: 3 },
+      k4: { gp: 1, fga: 2, fgmiss: 2, fgm_lng: 0, xpm: 2, xpa: 2 },
+      k5: { gp: 1, xpm: 3, xpa: 3 },
+    },
+    2: {
+      k1: { gp: 1, fgm: 2, fga: 3, fgmiss: 1, fgm_lng: 51, xpm: 3, xpa: 3 },
+      k2: { gp: 1, fgm: 2, fga: 2, fgm_lng: 49, xpm: 2, xpa: 3, xpmiss: 1 },
+      k3: { gp: 1, xpm: 1, xpa: 1 },
+    },
+  };
+
+  await page.route(`https://api.sleeper.com/stats/nfl/${TEST_SEASON}/*?season_type=regular`, async (route) => {
+    const week = Number(new URL(route.request().url()).pathname.split('/').at(-1));
+    const baseStats = week <= 6 ? weeklyStatsForWeek(week) : {};
+    const merged = { ...baseStats, ...(weekKickerStats[week] ?? {}) };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(Object.entries(merged).map(([id, values]) => {
+        const player = kickerPlayers[id];
+        return {
+          player_id: id,
+          stats: values,
+          team: player?.team,
+          opponent: player?.team === 'DAL' ? 'NYG' : 'DAL',
+          player: { position: player?.position },
+        };
+      })),
+    });
+  });
+
+  await page.goto('/fantasy/rankings');
+  await dismissWhatsNew(page);
+  await expect(page.locator('.companion-player-row').first()).toBeVisible();
+
+  await page.getByRole('button', { name: /open rankings filters/i }).click();
+  await page.getByRole('group', { name: 'Rankings position filter' }).getByRole('button', { name: 'K', exact: true }).click();
+
+  const isMobileLayout = (page.viewportSize()?.width ?? 0) < 1024;
+  const selectSort = async ({ menuLabel, pillLabel }) => {
+    if (isMobileLayout) {
+      await page.getByRole('group', { name: 'Rankings sort options' }).getByRole('button', { name: pillLabel, exact: true }).click();
+    } else {
+      await page.locator('#fantasy-rankings-filter-panel').getByRole('button', { name: /^Sort rankings by / }).click();
+      await page.getByRole('listbox', { name: 'Rankings sort options' })
+        .getByRole('option', { name: menuLabel, exact: true })
+        .click();
+    }
+  };
+
+  const getOrderedNames = async () => page.locator('.companion-player-row .companion-player-row__identity-label').allTextContents();
+  const rowMetrics = (name) => page.locator('.companion-player-row').filter({ hasText: name });
+
+  // 1. FG Long
+  await selectSort({ menuLabel: 'Longest Field Goal', pillLabel: 'FG Long' });
+  await expect(page).toHaveURL(/\/fantasy\/rankings\?pos=K&sort=fg_long$/);
+  await expect(page.getByRole('group', { name: 'Choose stat sort value' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Rankings sort value mode' })).toHaveCount(0);
+  await expect.poll(getOrderedNames).toEqual(['Brandon Aubrey', 'Chris Boswell', 'Cameron Dicker']);
+  await expect(rowMetrics('Brandon Aubrey').locator('.companion-player-row__metric-value').last()).toHaveText('65 yd');
+  if (isMobileLayout) {
+    await expect(rowMetrics('Brandon Aubrey').locator('.companion-player-row__metric-label').last()).toHaveText('5/6');
+  } else {
+    await expect(rowMetrics('Brandon Aubrey').locator('.companion-player-row__metric-value').first()).toHaveText('5/6');
+  }
+
+  // 2. FG %
+  await selectSort({ menuLabel: 'Field Goal %', pillLabel: 'FG %' });
+  await expect(page).toHaveURL(/\/fantasy\/rankings\?pos=K&sort=fg_pct$/);
+  await expect(page.getByRole('group', { name: 'Choose stat sort value' })).toHaveCount(0);
+  await expect.poll(getOrderedNames).toEqual(['Chris Boswell', 'Cameron Dicker', 'Brandon Aubrey', 'Zero FG Kicker']);
+  await expect(rowMetrics('Chris Boswell').locator('.companion-player-row__metric-value').last()).toHaveText('100%');
+  await expect(rowMetrics('Zero FG Kicker').locator('.companion-player-row__metric-value').last()).toHaveText('0%');
+
+  // 3. XP %
+  await selectSort({ menuLabel: 'Extra Point %', pillLabel: 'XP %' });
+  await expect(page).toHaveURL(/\/fantasy\/rankings\?pos=K&sort=xp_pct$/);
+  await expect.poll(getOrderedNames).toEqual(['Brandon Aubrey', 'Cameron Dicker', 'XP Only Kicker', 'Zero FG Kicker', 'Chris Boswell']);
+  await expect(rowMetrics('Chris Boswell').locator('.companion-player-row__metric-value').last()).toHaveText('80%');
+
+  // 4. Overall %
+  await selectSort({ menuLabel: 'Overall Kick %', pillLabel: 'Overall %' });
+  await expect(page).toHaveURL(/\/fantasy\/rankings\?pos=K&sort=overall_pct$/);
+  await expect.poll(getOrderedNames).toEqual(['Cameron Dicker', 'XP Only Kicker', 'Brandon Aubrey', 'Chris Boswell', 'Zero FG Kicker']);
+  await expect(rowMetrics('Brandon Aubrey').locator('.companion-player-row__metric-value').last()).toHaveText('92.3%');
+  if (isMobileLayout) {
+    await expect(rowMetrics('Brandon Aubrey').locator('.companion-player-row__metric-label').last()).toHaveText('12/13');
+  } else {
+    await expect(rowMetrics('Brandon Aubrey').locator('.companion-player-row__metric-value').first()).toHaveText('12/13');
+  }
+});
+
+test('Fantasy Rankings hides kicker sort filters when the league has no kicker slot', async ({ page }) => {
+  const responsiveFixtures = responsiveFixtureOverrides();
+  const noKickerLeague = {
+    ...responsiveFixtures.league,
+    roster_positions: ['QB', 'RB', 'RB', 'WR', 'WR', 'TE', 'FLEX', 'BN', 'BN', 'BN'],
+  };
+  const noKickerState = {
+    ...responsiveFixtures.persistedSleeperState,
+    league: noKickerLeague,
+    leagues: [noKickerLeague],
+    leaguesBySeason: { [TEST_SEASON]: [noKickerLeague] },
+  };
+  await page.unroute('https://api.sleeper.app/v1/**');
+  await installTradeFixtures(page, {
+    ...responsiveFixtures,
+    league: noKickerLeague,
+    leaguesBySeason: noKickerState.leaguesBySeason,
+    persistedSleeperState: noKickerState,
+  });
+  await page.route(`https://api.sleeper.com/stats/nfl/${TEST_SEASON}/*?season_type=regular`, async (route) => {
+    const week = Number(new URL(route.request().url()).pathname.split('/').at(-1));
+    const baseStats = week <= 6 ? weeklyStatsForWeek(week) : {};
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(Object.entries(baseStats).map(([id, values]) => {
+        const player = responsiveFixtures.players[id];
+        return {
+          player_id: id,
+          stats: values,
+          team: player?.team,
+          opponent: 'NYJ',
+          player: { position: player?.position },
+        };
+      })),
+    });
+  });
+
+  await page.goto('/fantasy/rankings');
+  await dismissWhatsNew(page);
+  await page.getByRole('button', { name: /open rankings filters/i }).click();
+
+  const isMobileLayout = (page.viewportSize()?.width ?? 0) < 1024;
+  if (isMobileLayout) {
+    const pills = page.getByRole('group', { name: 'Rankings sort options' });
+    await expect(pills.getByRole('button', { name: 'FG Long', exact: true })).toHaveCount(0);
+    await expect(pills.getByRole('button', { name: 'FG %', exact: true })).toHaveCount(0);
+    await expect(pills.getByRole('button', { name: 'XP %', exact: true })).toHaveCount(0);
+    await expect(pills.getByRole('button', { name: 'Overall %', exact: true })).toHaveCount(0);
+  } else {
+    await page.locator('#fantasy-rankings-filter-panel').getByRole('button', { name: /^Sort rankings by / }).click();
+    const listbox = page.getByRole('listbox', { name: 'Rankings sort options' });
+    await expect(listbox.getByRole('option', { name: 'Longest Field Goal', exact: true })).toHaveCount(0);
+    await expect(listbox.getByRole('option', { name: 'Field Goal %', exact: true })).toHaveCount(0);
+    await expect(listbox.getByRole('option', { name: 'Extra Point %', exact: true })).toHaveCount(0);
+    await expect(listbox.getByRole('option', { name: 'Overall Kick %', exact: true })).toHaveCount(0);
+  }
+});

@@ -48,6 +48,14 @@ import LoadingSwap, { SkeletonRows } from '../ui/LoadingSwap.jsx';
 import SeasonHintBanner from '../ui/SeasonHintBanner';
 import EmptyState from '../ui/EmptyState.jsx';
 import RankingsImageExportModal from './RankingsImageExportModal.jsx';
+import {
+  KICKER_DERIVED_SORT_OPTIONS,
+  KICKER_DERIVED_SORT_ID_SET,
+  compareKickerDerivedTieBreaker,
+  formatKickerSortValue,
+  getKickerDerivedSortContribution,
+  isRawOnlySortAvailable,
+} from '../../utils/rankingsKickerStats.js';
 // Successful snapshots survive tab remounts; every visit still revalidates.
 const ADP_SNAPSHOT_CACHE = new Map();
 const COMPACT_PHONE_QUERY = '(max-width: 480px)';
@@ -73,6 +81,7 @@ const VALUE_MODE_OPTIONS = [
   { id: 'raw', label: 'Game Stats' },
 ];
 const ROSTER_PLAYER_FIELDS = ['players', 'reserve', 'taxi'];
+const KICKER_DERIVED_BY_ID = Object.fromEntries(KICKER_DERIVED_SORT_OPTIONS.map((option) => [option.id, option]));
 const ACTION_SORT_OPTIONS = [
   { id: 'pass_yd', label: 'Passing Yards', shortLabel: 'Pass Yds', positions: ['QB'] },
   { id: 'pass_td', label: 'Passing TDs', shortLabel: 'Pass TD', positions: ['QB'] },
@@ -87,8 +96,12 @@ const ACTION_SORT_OPTIONS = [
   { id: 'fum_lost', label: 'Fumbles Lost', shortLabel: 'Fum Lost', positions: ['QB', 'RB', 'WR', 'TE', 'K', 'DL', 'LB', 'DB', 'IDP'], negative: true },
   { id: 'fgm', label: 'Field Goals Made', shortLabel: 'FG Made', positions: ['K'] },
   { id: 'fgmiss', label: 'Field Goals Missed', shortLabel: 'FG Miss', positions: ['K'], negative: true },
+  KICKER_DERIVED_BY_ID.fg_pct,
+  KICKER_DERIVED_BY_ID.fg_long,
   { id: 'xpm', label: 'Extra Points Made', shortLabel: 'XP Made', positions: ['K'] },
   { id: 'xpmiss', label: 'Extra Points Missed', shortLabel: 'XP Miss', positions: ['K'], negative: true },
+  KICKER_DERIVED_BY_ID.xp_pct,
+  KICKER_DERIVED_BY_ID.overall_pct,
   { id: 'idp_tkl', label: 'Tackles', shortLabel: 'Tackles', positions: ['DL', 'LB', 'DB', 'IDP'] },
   { id: 'idp_tkl_loss', label: 'Tackles For Loss', shortLabel: 'TFL', positions: ['DL', 'LB', 'DB', 'IDP'] },
   { id: 'idp_sack', label: 'Sacks', shortLabel: 'Sacks', positions: ['DL', 'LB', 'DB', 'IDP'] },
@@ -282,8 +295,11 @@ function getRecordedStatValue(stats, statKey) {
   return Number.isFinite(value) ? value : null;
 }
 
-function getActionSortContribution(stats, scoringSettings, position, option) {
+function getActionSortContribution(stats, scoringSettings, position, option, weeklyRows = null) {
   if (!option || !isActionSortAvailableForPlayer(option, position)) return { points: null, raw: null };
+  if (KICKER_DERIVED_SORT_ID_SET.has(option.id)) {
+    return getKickerDerivedSortContribution(stats, weeklyRows, option.id);
+  }
   const raw = getRecordedStatValue(stats, option.id);
   if (raw == null) return { points: null, raw: null };
   const multiplier = option.scoringKeys
@@ -301,6 +317,13 @@ function formatRankingsMetric(value) {
   if (absValue >= 100) return value.toFixed(0);
   if (absValue >= 10) return value.toFixed(1);
   return value.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function formatActionSortValue(value, option) {
+  if (option?.format === 'percent' || option?.format === 'yards') {
+    return formatKickerSortValue(value, option);
+  }
+  return formatRankingsMetric(value);
 }
 
 function formatRankingsPpgLabel(value) {
@@ -380,7 +403,9 @@ function getRankingsSortLabel({ sortBy, sortDir, selectedSortOption, sortValueMo
   if (sortBy === 'avg') method = 'Average Points Per Game';
   else if (sortBy === 'projected') method = 'Projected Points';
   else if (sortBy !== 'season') {
-    method = `${selectedSortOption.label} · ${sortValueMode === 'raw' ? 'Game Stats' : 'Fantasy Value'}`;
+    method = selectedSortOption?.rawOnly
+      ? selectedSortOption.label
+      : `${selectedSortOption.label} · ${sortValueMode === 'raw' ? 'Game Stats' : 'Fantasy Value'}`;
   }
   return `${method} · ${sortDir === 'asc' ? 'Ascending' : 'Descending'}`;
 }
@@ -395,7 +420,8 @@ function getActionDisplayValue(player, sortValueMode, period) {
 }
 
 function compareActionSortValues(a, b, option, sortValueMode) {
-  const metricKey = sortValueMode === 'raw' ? 'raw' : 'points';
+  const effectiveMode = option?.rawOnly ? 'raw' : sortValueMode;
+  const metricKey = effectiveMode === 'raw' ? 'raw' : 'points';
   const aValue = a.sortContribution?.[metricKey];
   const bValue = b.sortContribution?.[metricKey];
   const aMissing = aValue == null || !Number.isFinite(aValue);
@@ -405,9 +431,10 @@ function compareActionSortValues(a, b, option, sortValueMode) {
     return aMissing ? MISSING_SORT_VALUE : -MISSING_SORT_VALUE;
   }
 
-  if (sortValueMode === 'raw') {
+  if (effectiveMode === 'raw') {
     const rawDiff = bValue - aValue;
-    if (rawDiff !== 0) return rawDiff;
+    if (Math.abs(rawDiff) > 1e-9) return rawDiff;
+    if (option?.rawOnly) return 0;
     return (b.sortContribution?.points ?? -Infinity) - (a.sortContribution?.points ?? -Infinity);
   }
 
@@ -433,10 +460,10 @@ function measureMaxNameWidth(players) {
 
 function getRankingsGridTemplate({ hideAvgColumn, isCompactPhone, nameColPx }) {
   // On compact phones, drop the trailing chevron and tighten tracks to reclaim ~50px+ for player names
-  if (isCompactPhone) return `26px 36px minmax(0,1fr) auto 64px`;
+  if (isCompactPhone) return `26px 36px minmax(0,1fr) auto 72px`;
   const nameCol = nameColPx ? `minmax(0,${nameColPx}px)` : 'minmax(0,1fr)';
-  if (hideAvgColumn) return `32px 44px ${nameCol} auto 80px 12px`;
-  return `32px 44px ${nameCol} auto 64px 80px 12px`;
+  if (hideAvgColumn) return `32px 44px ${nameCol} auto 96px 12px`;
+  return `32px 44px ${nameCol} auto 64px 96px 12px`;
 }
 
 export default function CompanionRankings({
@@ -558,14 +585,18 @@ export default function CompanionRankings({
     return ids;
   }, [rosterPlayerIdByRosterId, selectedRosterIds]);
   const filterChips = useMemo(() => buildRankingsFilterChips(availablePositions), [availablePositions]);
-  const actionSortOptions = useMemo(
-    () => getActionSortOptionsForFilters(selectedFilters, availablePositions)
-      .filter(option => optionHasFantasyValue(option, activeScoringSettings)),
-    [activeScoringSettings, availablePositions, selectedFilters],
-  );
+  const actionSortOptions = useMemo(() => {
+    const expandedFilters = getExpandedPositionFilters(selectedFilters, availablePositions);
+    return getActionSortOptionsForFilters(selectedFilters, availablePositions).filter((option) => (
+      option.rawOnly
+        ? isRawOnlySortAvailable(option, expandedFilters, availablePositions)
+        : optionHasFantasyValue(option, activeScoringSettings)
+    ));
+  }, [activeScoringSettings, availablePositions, selectedFilters]);
   const selectedSortOption = useMemo(() => getSortOptionById(sortBy), [sortBy]);
   const isProjectedSort = !isAdpMode && sortBy === 'projected';
   const isActionSort = !isAdpMode && sortBy !== 'season' && sortBy !== 'avg' && !isProjectedSort;
+  const effectiveSortValueMode = selectedSortOption?.rawOnly ? 'raw' : sortValueMode;
   const projectionWeek = useMemo(() => {
     const playoffStart = Number(league?.settings?.playoff_week_start) || 18;
     const finalRegularWeek = Math.max(1, playoffStart - 1);
@@ -607,11 +638,12 @@ export default function CompanionRankings({
   useEffect(() => { setRankScope(rankScopeFilter); }, [rankScopeFilter]);
   useEffect(() => { setFreeAgentsOnly(unrosteredOnlyFilter); }, [unrosteredOnlyFilter]);
   useEffect(() => {
+    if (!league?.roster_positions?.length) return;
     if (sortBy === 'season' || sortBy === 'avg' || sortBy === 'projected') return;
     if (actionSortOptions.some(option => option.id === sortBy)) return;
     setSortBy('season');
     onRouteStateChange?.({ rankingsSort: 'season' });
-  }, [actionSortOptions, onRouteStateChange, sortBy]);
+  }, [actionSortOptions, league?.roster_positions, onRouteStateChange, sortBy]);
 
   const changeSort = (nextSort, nextDir = 'desc') => {
     setSortBy(nextSort);
@@ -761,11 +793,11 @@ export default function CompanionRankings({
         const pts = calcPointsFromTotals(stats, activeScoringSettings, p.position);
         if (!hasRecordedFantasyStats(stats, weeklyStats?.[id])) return null;
 
-        const sortContribution = getActionSortContribution(stats, activeScoringSettings, sortPosition, selectedSortOption);
+        const weekly = weeklyStats?.[id] ?? [];
+        const sortContribution = getActionSortContribution(stats, activeScoringSettings, sortPosition, selectedSortOption, weekly);
         if (sortBy !== 'season' && sortBy !== 'avg' && sortBy !== 'projected' && sortContribution.raw == null) return null;
 
         const availability = getPlayerAvailabilityContext(p);
-        const weekly = weeklyStats?.[id] ?? [];
         const recentAvg = isProjectedSort
           ? getRecentAverage(weekly, calcFantasyPoints, pos)
           : null;
@@ -849,14 +881,18 @@ export default function CompanionRankings({
           comparison = (b.recentAvg ?? -Infinity) - (a.recentAvg ?? -Infinity);
           if (comparison !== 0) return comparison;
         } else if (sortBy !== 'season') {
-          comparison = compareActionSortValues(a, b, selectedSortOption, sortValueMode);
+          comparison = compareActionSortValues(a, b, selectedSortOption, effectiveSortValueMode);
           if (comparison !== 0) return applySortDirection(comparison, sortDir, { preserveMissingLast: true });
+          if (selectedSortOption?.rawOnly) {
+            const tieBreak = compareKickerDerivedTieBreaker(a.sortContribution, b.sortContribution, selectedSortOption);
+            if (tieBreak !== 0) return tieBreak;
+          }
         }
         comparison = b.pts - a.pts;
         return applySortDirection(comparison, sortDir);
       })
       .map((player, i) => ({ ...player, overallRank: i + 1 }));
-  }, [players, seasonStats, weeklyStats, activeScoringSettings, availablePositions, rosteredIds, darkMode, sortBy, selectedSortOption, sortValueMode, sortDir, isProjectedSort, calcFantasyPoints, projectionInputs, projectionWeek, scheduleMap]);
+  }, [players, seasonStats, weeklyStats, activeScoringSettings, availablePositions, rosteredIds, darkMode, sortBy, selectedSortOption, effectiveSortValueMode, sortDir, isProjectedSort, calcFantasyPoints, projectionInputs, projectionWeek, scheduleMap]);
 
   const sortedPlayers = isAdpMode ? adpSortedPlayers : scoringSortedPlayers;
   const allRanked = useMemo(() => rankPlayersByPosition(sortedPlayers), [sortedPlayers]);
@@ -938,7 +974,7 @@ export default function CompanionRankings({
   const scoringStatsLabel = formatRankingsStatsLabel(season ?? league?.season);
   const sortMethodLabel = isAdpMode
     ? 'Average draft position · Lowest first'
-    : getRankingsSortLabel({ sortBy, sortDir, selectedSortOption, sortValueMode });
+    : getRankingsSortLabel({ sortBy, sortDir, selectedSortOption, sortValueMode: effectiveSortValueMode });
   const canExport = ranked.length > 0;
 
   const rosterExportLabel = freeAgentsOnly
@@ -975,7 +1011,7 @@ export default function CompanionRankings({
     const metricLabel = isProjectedSort
       ? 'Projected Points'
       : isActionSort
-      ? `${selectedSortOption.shortLabel ?? selectedSortOption.label}${sortValueMode === 'fantasy' ? ' Pts' : ''}`
+      ? `${selectedSortOption.shortLabel ?? selectedSortOption.label}${!selectedSortOption.rawOnly && effectiveSortValueMode === 'fantasy' ? ' Pts' : ''}`
       : isAverageSort ? 'Avg PPG' : 'Season Pts';
     const rows = ranked.map((player) => {
       let primaryValue = player.pts != null ? player.pts.toFixed(1) : '—';
@@ -987,9 +1023,15 @@ export default function CompanionRankings({
         primaryValue = player.avgPPG != null ? player.avgPPG.toFixed(1) : '—';
         secondaryValue = player.pts != null ? `${player.pts.toFixed(1)} season pts` : null;
       } else if (isActionSort) {
-        primaryValue = formatRankingsMetric(getActionDisplayValue(player, sortValueMode, 'season'));
-        const perGame = getActionDisplayValue(player, sortValueMode, 'avg');
-        secondaryValue = Number.isFinite(perGame) ? `${formatRankingsMetric(perGame)} per game` : null;
+        primaryValue = formatActionSortValue(getActionDisplayValue(player, effectiveSortValueMode, 'season'), selectedSortOption);
+        if (selectedSortOption.secondaryLabel) {
+          secondaryValue = player.sortContribution?.secondaryText
+            ? `${player.sortContribution.secondaryText} ${selectedSortOption.secondaryUnit ?? selectedSortOption.secondaryLabel}`
+            : null;
+        } else {
+          const perGame = getActionDisplayValue(player, effectiveSortValueMode, 'avg');
+          secondaryValue = Number.isFinite(perGame) ? `${formatRankingsMetric(perGame)} per game` : null;
+        }
       }
       return {
         rank: player.rank,
@@ -1028,7 +1070,7 @@ export default function CompanionRankings({
       return;
     }
     const statLabel = isActionSort ? (selectedSortOption.shortLabel ?? selectedSortOption.label) : null;
-    const valueModeSuffix = sortValueMode === 'raw' ? '' : ' Pts';
+    const valueModeSuffix = (selectedSortOption?.rawOnly || effectiveSortValueMode === 'raw') ? '' : ' Pts';
     const columns = isAdpMode
       ? [
         { key: 'rank', label: 'Rank' },
@@ -1049,7 +1091,11 @@ export default function CompanionRankings({
       ];
     if (!isAdpMode && isActionSort) {
       columns.push({ key: 'statTotal', label: `${statLabel}${valueModeSuffix}` });
-      columns.push({ key: 'statPerGame', label: `${statLabel}/G` });
+      if (selectedSortOption.secondaryLabel) {
+        columns.push({ key: 'statSecondary', label: selectedSortOption.secondaryExportLabel ?? selectedSortOption.secondaryLabel });
+      } else {
+        columns.push({ key: 'statPerGame', label: `${statLabel}/G` });
+      }
     }
     if (!isAdpMode && isProjectedSort) {
       columns.push({ key: 'projected', label: 'Projected Points' });
@@ -1084,8 +1130,12 @@ export default function CompanionRankings({
           : '';
       }
       if (isActionSort) {
-        row.statTotal = formatRankingsMetric(getActionDisplayValue(p, sortValueMode, 'season'));
-        row.statPerGame = formatRankingsMetric(getActionDisplayValue(p, sortValueMode, 'avg'));
+        row.statTotal = formatActionSortValue(getActionDisplayValue(p, effectiveSortValueMode, 'season'), selectedSortOption);
+        if (selectedSortOption.secondaryLabel) {
+          row.statSecondary = p.sortContribution?.secondaryText ?? '';
+        } else {
+          row.statPerGame = formatRankingsMetric(getActionDisplayValue(p, effectiveSortValueMode, 'avg'));
+        }
       }
       return row;
     });
@@ -1174,8 +1224,8 @@ export default function CompanionRankings({
                     <RankingsMobileSortControls
                       value={sortBy}
                       options={sortOptions}
-                      sortValueMode={sortValueMode}
-                      showValueMode={isActionSort}
+                      sortValueMode={effectiveSortValueMode}
+                      showValueMode={isActionSort && !selectedSortOption.rawOnly}
                       onSortChange={(nextSort) => {
                         changeSort(nextSort);
                       }}
@@ -1287,7 +1337,7 @@ export default function CompanionRankings({
                           changeSort(nextSort);
                         }}
                       />
-                      {isActionSort && (
+                      {isActionSort && !selectedSortOption.rawOnly && (
                         <RankingsValueModeChips
                           value={sortValueMode}
                           onChange={(nextMode) => {
@@ -1331,7 +1381,7 @@ export default function CompanionRankings({
       {/* Column headers */}
       {showRankingsTable && (
         <div
-          className="grid items-center px-4 pb-2 mb-1 text-xs font-semibold uppercase tracking-widest"
+          className={`grid items-center px-4 pb-2 mb-1 text-xs font-semibold uppercase ${isCompactPhone ? 'tracking-[0.04em]' : 'tracking-widest'}`}
           style={{
             borderBottom: '1px solid var(--color-separator)',
             color: 'var(--color-label-tertiary)',
@@ -1344,18 +1394,22 @@ export default function CompanionRankings({
           <span className="min-w-0">Player</span>
           <div />
           {!effectiveHideAvgColumn && (
-            <SortHeader
-              label={isProjectedSort ? '4-Wk Avg' : isActionSort ? 'Per Game' : 'Avg PPG'}
-              active={sortBy === 'avg'}
-              direction={sortDir}
-              onClick={() => {
-                if (sortBy === 'avg') {
-                  changeSortDirection(sortDir === 'desc' ? 'asc' : 'desc');
-                } else {
-                  changeSort('avg');
-                }
-              }}
-            />
+            isActionSort && selectedSortOption.secondaryLabel ? (
+              <span className="text-center">{selectedSortOption.secondaryLabel}</span>
+            ) : (
+              <SortHeader
+                label={isProjectedSort ? '4-Wk Avg' : isActionSort ? 'Per Game' : 'Avg PPG'}
+                active={sortBy === 'avg'}
+                direction={sortDir}
+                onClick={() => {
+                  if (sortBy === 'avg') {
+                    changeSortDirection(sortDir === 'desc' ? 'asc' : 'desc');
+                  } else {
+                    changeSort('avg');
+                  }
+                }}
+              />
+            )
           )}
           {isAdpMode ? (
             <span className="text-center">ADP</span>
@@ -1391,7 +1445,7 @@ export default function CompanionRankings({
             rank={player.rank}
             player={player}
             activeSortOption={selectedSortOption}
-            sortValueMode={sortValueMode}
+            sortValueMode={effectiveSortValueMode}
             projectedSort={isProjectedSort}
             rankingMode={isAdpMode ? 'adp' : 'scoring'}
             hideAvgColumn={effectiveHideAvgColumn}
@@ -1643,7 +1697,7 @@ function RankingsSortSelect({ value, options, onChange }) {
   useMenuEscapeClose(open, setOpen);
 
   return (
-    <div className="relative min-w-0 flex-1 min-[481px]:max-w-[380px]">
+    <div className="relative w-full min-w-0 min-[481px]:min-w-[240px] min-[481px]:flex-1 min-[481px]:max-w-[380px]">
       <CompanionMenuTrigger
         kicker="Sort"
         value={activeLabel}
@@ -1772,8 +1826,8 @@ function RankRow({ rank, player, activeSortOption, sortValueMode, projectedSort 
   const trendLabel = player.trendState === 'hot' ? 'HOT' : player.trendState === 'cold' ? 'COLD' : null;
   const isActionSort = !isAdpMode && activeSortOption?.id !== 'season' && activeSortOption?.id !== 'projected';
   const columnGridTemplate = isCompactPhone
-    ? 'auto 64px'
-    : (hideAvgColumn ? 'auto 80px' : 'auto 64px 80px');
+    ? 'auto 72px'
+    : (hideAvgColumn ? 'auto 96px' : 'auto 64px 96px');
   const nameCol = nameColPx ? `minmax(0,${nameColPx}px)` : 'minmax(0,1fr)';
   const rowTemplate = isCompactPhone
     ? '26px 36px minmax(0,1fr) auto'
@@ -1861,9 +1915,11 @@ function RankRow({ rank, player, activeSortOption, sortValueMode, projectedSort 
         !hideAvgColumn && (
           <CompanionPlayerMetric
             key="avg"
-            value={projectedSort
-              ? formatRankingsMetric(player.recentAvg)
-              : isActionSort ? formatRankingsMetric(getActionDisplayValue(player, sortValueMode, 'avg')) : (player.avgPPG != null ? player.avgPPG.toFixed(1) : '—')}
+            value={isActionSort && activeSortOption?.secondaryLabel
+              ? (player.sortContribution?.secondaryText ?? '—')
+              : projectedSort
+                ? formatRankingsMetric(player.recentAvg)
+                : isActionSort ? formatRankingsMetric(getActionDisplayValue(player, sortValueMode, 'avg')) : (player.avgPPG != null ? player.avgPPG.toFixed(1) : '—')}
             pending={statsPending && (projectedSort ? player.recentAvg == null : !isActionSort && player.avgPPG == null)}
             align="center"
           />
@@ -1875,9 +1931,15 @@ function RankRow({ rank, player, activeSortOption, sortValueMode, projectedSort 
             : projectedSort
               ? formatRankingsMetric(player.projected)
             : isActionSort
-              ? formatRankingsMetric(getActionDisplayValue(player, sortValueMode, 'season'))
+              ? formatActionSortValue(getActionDisplayValue(player, sortValueMode, 'season'), activeSortOption)
               : player.pts.toFixed(1)}
-          label={!isAdpMode && hideAvgColumn && projectedSort ? 'Week proj.' : !isAdpMode && hideAvgColumn && !isActionSort ? formatRankingsPpgLabel(player.avgPPG) : null}
+          label={!isAdpMode && hideAvgColumn && projectedSort
+            ? 'Week proj.'
+            : !isAdpMode && hideAvgColumn && isActionSort && activeSortOption?.secondaryLabel
+              ? (player.sortContribution?.secondaryText ?? null)
+              : !isAdpMode && hideAvgColumn && !isActionSort
+                ? formatRankingsPpgLabel(player.avgPPG)
+                : null}
           pending={!isAdpMode && statsPending && !isActionSort && (projectedSort ? player.projected == null : player.pts == null)}
           align="center"
         />,

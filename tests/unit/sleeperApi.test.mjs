@@ -38,6 +38,21 @@ describe('Sleeper stats aggregation', () => {
 
     assert.equal(seasonStats['defense-1'].gp, 2);
   });
+
+  it('keeps the season maximum for *_lng keys instead of summing across weeks', () => {
+    const seasonStats = aggregateSeasonStats({
+      'kicker-1': [
+        { week: 1, gp: 1, fgm: 2, fga: 2, fgm_lng: 58 },
+        { week: 2, gp: 1, fgm: 1, fga: 2, fgm_lng: 41 },
+        { week: 3, gp: 1, fgm: 3, fga: 3, fgm_lng: 63 },
+      ],
+    });
+
+    assert.equal(seasonStats['kicker-1'].gp, 3);
+    assert.equal(seasonStats['kicker-1'].fgm, 6);
+    assert.equal(seasonStats['kicker-1'].fga, 7);
+    assert.equal(seasonStats['kicker-1'].fgm_lng, 63);
+  });
 });
 
 test('live Sleeper draft endpoints bypass stale draft caches', async () => {

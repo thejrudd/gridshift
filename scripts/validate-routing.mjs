@@ -76,6 +76,7 @@ const validatedPaths = [
   expectRoundTrip({ activeTab: 'statistics', statisticsView: 'scores', statisticsScoresSeason: 2026, statisticsScoresPhase: 'preseason', statisticsScoresWeek: 2, statisticsScoresGameId: '1393548', statisticsScoresSection: 'players', statisticsScoresPlayerGroup: 'rushing' }, '/statistics/scores?season=2026&phase=preseason&week=2&game=1393548&tab=players&group=rushing'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'rosters' }, '/fantasy/rosters'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'rankings', rankingsPosition: 'QB' }, '/fantasy/rankings?pos=QB'),
+  expectRoundTrip({ activeTab: 'fantasy', companionView: 'rankings', rankingsPosition: 'K', rankingsSort: 'fg_long' }, '/fantasy/rankings?pos=K&sort=fg_long'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'injuries' }, '/fantasy/injuries'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'heatmap' }, '/fantasy/heatmap'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'heatmap', heatmapViewMode: 'defense', heatmapDefensePosition: 'LB', heatmapDefenseStatMode: 'idp_sack', heatmapScope: 'week', heatmapLocation: 'home', heatmapSortKey: 7, heatmapSortDir: 'asc', heatmapTeamSort: 'division', heatmapUseTeamColors: '1', heatmapVegasView: 'ou' }, '/fantasy/heatmap?mode=defense&defPos=LB&defStat=idp_sack&scope=week&loc=home&sort=7&dir=asc&teams=division&colors=1&odds=ou'),

@@ -332,7 +332,11 @@ export function aggregateSeasonStats(weeklyStats) {
       }
       for (const [key, val] of Object.entries(stats)) {
         if (typeof val === 'number') {
-          totals[key] = (totals[key] ?? 0) + val;
+          if (key.endsWith('_lng')) {
+            totals[key] = totals[key] == null ? val : Math.max(totals[key], val);
+          } else {
+            totals[key] = (totals[key] ?? 0) + val;
+          }
         }
       }
     }

@@ -1717,3 +1717,13 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Edge caching** - Public `/api/statistics/*` responses send ETags, answer `304 Not Modified`, and allow shared caching. Status, ESPN week, week export, live, fantasy, and error responses are not cached.
 - **Overnight history backfill** - Self-hosted servers can fill 2002–current history overnight with `npm run backfill:history` (default 02:00–06:00 America/Chicago). The run resumes from its last checkpoint.
 - **No-key mode** - History pages and search work from stored data only, with no live provider key.
+
+## v9.5.1 - Kicker Rankings Filters
+*2026-12-07*
+
+- **Kicker Rankings filters** - Fantasy Rankings adds four kicker sort options: `Field Goal %`, `Longest Field Goal`, `Extra Point %`, and `Overall Kick %`.
+- **League and position gating** - These kicker sorts appear only when the connected league rosters kickers and the active position filter includes `K`.
+- **Made and attempt context** - Each kicker sort shows made-of-attempted totals in a secondary column on desktop and under the value on mobile.
+- **Ties and exports** - The sort breaks ties by attempt volume or made field goals. PNG, CSV, and TXT exports include the selected kicker metric and context.
+- **Season longest-kick aggregation** - Season stat aggregation takes the highest weekly value for `*_lng` stats and does not add weeks together.
+- **Rankings header and menu fit** - The desktop `Sort` selector keeps a readable width, and the metric column fits kicker labels cleanly on desktop and phone screens.

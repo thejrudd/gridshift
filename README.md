@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.5.0 — Scores and Standings go back to 2002, team and player play-by-play pages go back to 2022, retired players have career profiles and appear in Search, and the server stores and caches NFL stats.** See the [changelog](CHANGELOG.md) for details and history.
+- **v9.5.1 — Fantasy Rankings adds `Field Goal %`, `Longest Field Goal`, `Extra Point %`, and `Overall Kick %` sorts for leagues with kickers.** Rows and exports show made-of-attempted context, and season stats keep the longest weekly kick. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

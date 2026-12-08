@@ -26,7 +26,8 @@ const DRAFT_VIEWS = new Set(['war-room', 'my-board', 'results']);
 const RANKINGS_POSITION_FILTERS = ['OFFENSE', 'DEFENSE', 'QB', 'RB', 'WR', 'TE', 'K', 'DEF', 'DL', 'LB', 'DB', 'TST', 'STP'];
 const RANKINGS_SORTS = new Set([
   'season', 'avg', 'projected', 'pass_yd', 'pass_td', 'pass_int', 'pass_sack', 'rush_yd', 'rush_td',
-  'rush_att', 'rec', 'rec_yd', 'rec_td', 'fum_lost', 'fgm', 'fgmiss', 'xpm', 'xpmiss',
+  'rush_att', 'rec', 'rec_yd', 'rec_td', 'fum_lost',
+  'fgm', 'fgmiss', 'fg_pct', 'fg_long', 'xpm', 'xpmiss', 'xp_pct', 'overall_pct',
   'idp_tkl', 'idp_tkl_loss', 'idp_sack', 'idp_int', 'idp_ff', 'idp_fr', 'idp_pd',
 ]);
 
