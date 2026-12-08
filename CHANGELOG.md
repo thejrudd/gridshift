@@ -1727,3 +1727,11 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Ties and exports** - The sort breaks ties by attempt volume or made field goals. PNG, CSV, and TXT exports include the selected kicker metric and context.
 - **Season longest-kick aggregation** - Season stat aggregation takes the highest weekly value for `*_lng` stats and does not add weeks together.
 - **Rankings header and menu fit** - The desktop `Sort` selector keeps a readable width, and the metric column fits kicker labels cleanly on desktop and phone screens.
+
+## v9.5.2 - Matchup Win Probability Lock Fix
+*2026-12-07*
+
+- **Both rosters must finish to lock 100%** - Fantasy Matchups no longer rules a matchup as `100%` won or `Final` while the leading roster still has players left to play. A matchup locks to `100%`, `0%`, or `50%` once every starter on both rosters finishes (or has a confirmed bye).
+- **No 100% rounding while unsettled** - Live Chart tooltips, selected-play callouts, and Matchup Preview now show `>99%` and `<1%` while unsettled and do not round `99.9%` to `100%`.
+- **Live clock and replay guards** - Live games at Q4 `0:00` keep a positive remaining fraction until official `Final` status arrives. Mid-game replay points stay unsettled until the final close.
+- **Pending confirmation copy and cache bump** - `Final details` notes pending official confirmation until Sleeper reconciles, and cached win-probability history moves to `v4`.

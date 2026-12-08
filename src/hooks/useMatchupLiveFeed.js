@@ -1637,7 +1637,7 @@ export default function useMatchupLiveFeed({
           });
           const replayA = projectSideOutlookAtMoment(winProb.outlookA, { currentByPlayer: context?.currentByPlayer, fractionByPlayer });
           const replayB = projectSideOutlookAtMoment(winProb.outlookB, { currentByPlayer: context?.currentByPlayer, fractionByPlayer });
-          const result = computeWinProbability(replayA, replayB);
+          const result = computeWinProbability(replayA, replayB, { allowSettle: false });
           return {
             a: replayA.current,
             b: replayB.current,

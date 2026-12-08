@@ -12,6 +12,7 @@
  */
 
 import { buildMatchupKeys, hashSeed, say, KEYS_TITLE_BY_PHASE } from './matchupPreviewKeys.js';
+import { formatWinProbabilityPair } from './liveWinProbability.js';
 import { getNoteworthyWeather } from './playerMatchupPresentation.js';
 
 // Number(null) is 0 and Number('') is 0, so absent values must be rejected
@@ -478,6 +479,7 @@ export function buildMatchupPreviewModel({
   const band = oddsBand(probabilityA, resolvedPhase, settled, liveNow);
   const bigLabel = resolvedPhase === 'post' ? 'final' : resolvedPhase === 'live' ? (liveNow ? 'live' : 'so far') : 'projected';
 
+  const formattedOdds = formatWinProbabilityPair(probabilityA, { settled });
   return {
     ...context,
     keysTitle: KEYS_TITLE_BY_PHASE[resolvedPhase] ?? KEYS_TITLE_BY_PHASE.pre,
@@ -492,8 +494,8 @@ export function buildMatchupPreviewModel({
     },
     odds: {
       probabilityA,
-      labelA: `${Math.round(probabilityA)}%`,
-      labelB: `${Math.round(100 - probabilityA)}%`,
+      labelA: formattedOdds.a,
+      labelB: formattedOdds.b,
       mid: settled ? '' : liveNow ? 'Live win chance' : 'Estimated win chance',
       band: band.band,
       bandTone: band.tone,

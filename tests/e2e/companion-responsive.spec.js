@@ -2252,6 +2252,225 @@ test('Fantasy Matchups locks a historical matchup after stale schedule metadata 
   await expect(page.getByTestId('matchup-forecast-details')).toContainText('no points remaining');
 });
 
+test('Fantasy Matchups does not rule a matchup 100% won while the leading team still has a starter yet to play', async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeDate = Date;
+    const fixedNow = new NativeDate('2026-09-07T23:00:00.000Z').getTime();
+    class FixedDate extends NativeDate {
+      constructor(...args) {
+        super(...(args.length ? args : [fixedNow]));
+      }
+
+      static now() {
+        return fixedNow;
+      }
+    }
+    globalThis.Date = FixedDate;
+  });
+
+  const makeGame = ({ id, away, home, kickoff, completed, awayScore = '24', homeScore = '17' }) => ({
+    id,
+    date: kickoff,
+    week: { number: 1 },
+    competitions: [{
+      date: kickoff,
+      status: {
+        type: completed
+          ? { completed: true, state: 'post', name: 'STATUS_FINAL', detail: 'Final' }
+          : { completed: false, state: 'pre', name: 'STATUS_SCHEDULED', detail: 'Mon 8:15 PM' },
+      },
+      competitors: [
+        { homeAway: 'away', team: { abbreviation: away, id: `${id}-a` }, score: awayScore },
+        { homeAway: 'home', team: { abbreviation: home, id: `${id}-h` }, score: homeScore },
+      ],
+    }],
+  });
+
+  const weekGames = [
+    makeGame({ id: 'g-1', away: 'BUF', home: 'MIA', kickoff: '2026-09-07T10:00:00.000Z', completed: true }),
+    makeGame({ id: 'g-2', away: 'KC', home: 'LAC', kickoff: '2026-09-07T10:00:00.000Z', completed: true }),
+    makeGame({ id: 'g-3', away: 'DET', home: 'CHI', kickoff: '2026-09-07T13:25:00.000Z', completed: true }),
+    makeGame({ id: 'g-4', away: 'DAL', home: 'CIN', kickoff: '2026-09-07T13:25:00.000Z', completed: true }),
+    makeGame({ id: 'g-5', away: 'BAL', home: 'ARI', kickoff: '2026-09-07T13:25:00.000Z', completed: true }),
+    // Starter 105 (SF) plays later on Monday night while every trailing opponent starter is Final.
+    makeGame({ id: 'g-6', away: 'SF', home: 'PHI', kickoff: '2026-09-08T00:15:00.000Z', completed: false, awayScore: '0', homeScore: '0' }),
+  ];
+
+  await page.route('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard*', async (route) => {
+    const url = new URL(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ events: url.searchParams.get('week') === '1' ? weekGames : [] }),
+    });
+  });
+  await page.route('**/api/statistics/scores/espn-week**', async (route) => {
+    const url = new URL(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ phase: 'regular', scoreboard: { events: url.searchParams.get('week') === '1' ? weekGames : [] } }),
+    });
+  });
+
+  const liveMatchups = [
+    {
+      roster_id: 1,
+      matchup_id: 1,
+      starters: ['101', '102', '103', '104', '105'],
+      players: ['101', '102', '103', '104', '105', '106'],
+      players_points: { 101: 45, 102: 38, 103: 24, 104: 31, 105: 0, 106: 5.7 },
+      points: 138,
+    },
+    {
+      roster_id: 2,
+      matchup_id: 1,
+      starters: ['202', '201', '204', '203', '205'],
+      players: ['201', '202', '203', '204', '205', '206'],
+      players_points: { 202: 18, 201: 22, 204: 16, 203: 19, 205: 14, 206: 6.2 },
+      points: 89,
+    },
+    ...matchupsForWeek(1).filter((row) => row.roster_id === 3),
+  ];
+
+  await page.route(sleeperMatchupsUrl(1), async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(liveMatchups),
+    });
+  });
+  await page.route(`https://api.sleeper.app/v1/stats/nfl/regular/${TEST_SEASON}/1`, async (route) => {
+    const stats = { ...weeklyStatsForWeek(1) };
+    delete stats['105'];
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stats) });
+  });
+
+  await page.goto('/fantasy/matchups?week=1');
+  await dismissWhatsNew(page);
+
+  const winProb = page.getByTestId('matchup-win-probability');
+  await expect(winProb).toBeVisible();
+  await expect(winProb).toContainText('>99%');
+  await expect(winProb).toContainText('<1%');
+  await expect(winProb).not.toContainText('100%');
+  await expect(winProb).not.toContainText('Final score');
+  await expect(winProb).toContainText('Live score');
+  await expect(page.locator('.companion-matchup-masthead__outcome')).toHaveCount(0);
+
+  await page.locator('.companion-matchup-masthead__axis').click();
+  const preview = page.locator('.matchup-preview-modal');
+  await expect(preview).toBeVisible();
+  await expect(preview.locator('.matchup-preview__odds')).toContainText('>99%');
+  await expect(preview.locator('.matchup-preview__odds')).toContainText('<1%');
+  await expect(preview.locator('.matchup-preview__odds')).not.toContainText('100%');
+  await expect(preview.locator('.matchup-preview__band')).not.toHaveText('Final');
+});
+
+test('Fantasy Matchups rules a matchup 100% won once all starters on both rosters finish', async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeDate = Date;
+    const fixedNow = new NativeDate('2026-09-08T12:00:00.000Z').getTime();
+    class FixedDate extends NativeDate {
+      constructor(...args) {
+        super(...(args.length ? args : [fixedNow]));
+      }
+
+      static now() {
+        return fixedNow;
+      }
+    }
+    globalThis.Date = FixedDate;
+  });
+
+  const makeFinalGame = ({ id, away, home, kickoff, awayScore = '24', homeScore = '17' }) => ({
+    id,
+    date: kickoff,
+    week: { number: 1 },
+    competitions: [{
+      date: kickoff,
+      status: {
+        type: { completed: true, state: 'post', name: 'STATUS_FINAL', detail: 'Final' },
+      },
+      competitors: [
+        { homeAway: 'away', team: { abbreviation: away, id: `${id}-a` }, score: awayScore },
+        { homeAway: 'home', team: { abbreviation: home, id: `${id}-h` }, score: homeScore },
+      ],
+    }],
+  });
+
+  const weekGames = [
+    makeFinalGame({ id: 'g-1', away: 'BUF', home: 'MIA', kickoff: '2026-09-07T10:00:00.000Z' }),
+    makeFinalGame({ id: 'g-2', away: 'KC', home: 'LAC', kickoff: '2026-09-07T10:00:00.000Z' }),
+    makeFinalGame({ id: 'g-3', away: 'DET', home: 'CHI', kickoff: '2026-09-07T13:25:00.000Z' }),
+    makeFinalGame({ id: 'g-4', away: 'DAL', home: 'CIN', kickoff: '2026-09-07T13:25:00.000Z' }),
+    makeFinalGame({ id: 'g-5', away: 'BAL', home: 'ARI', kickoff: '2026-09-07T13:25:00.000Z' }),
+    makeFinalGame({ id: 'g-6', away: 'SF', home: 'PHI', kickoff: '2026-09-07T13:25:00.000Z', awayScore: '28', homeScore: '20' }),
+  ];
+
+  await page.route('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard*', async (route) => {
+    const url = new URL(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ events: url.searchParams.get('week') === '1' ? weekGames : [] }),
+    });
+  });
+  await page.route('**/api/statistics/scores/espn-week**', async (route) => {
+    const url = new URL(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ phase: 'regular', scoreboard: { events: url.searchParams.get('week') === '1' ? weekGames : [] } }),
+    });
+  });
+
+  const settledMatchups = [
+    {
+      roster_id: 1,
+      matchup_id: 1,
+      starters: ['101', '102', '103', '104', '105'],
+      players: ['101', '102', '103', '104', '105', '106'],
+      players_points: { 101: 45, 102: 38, 103: 24, 104: 31, 105: 17.15, 106: 5.7 },
+      points: 155.15,
+    },
+    {
+      roster_id: 2,
+      matchup_id: 1,
+      starters: ['202', '201', '204', '203', '205'],
+      players: ['201', '202', '203', '204', '205', '206'],
+      players_points: { 202: 18, 201: 22, 204: 16, 203: 19, 205: 14, 206: 6.2 },
+      points: 89,
+    },
+    ...matchupsForWeek(1).filter((row) => row.roster_id === 3),
+  ];
+
+  await page.route(sleeperMatchupsUrl(1), async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(settledMatchups),
+    });
+  });
+
+  await page.goto('/fantasy/matchups?week=1');
+  await dismissWhatsNew(page);
+
+  const winProb = page.getByTestId('matchup-win-probability');
+  await expect(winProb).toBeVisible();
+  await expect(winProb).toContainText('100%');
+  await expect(winProb).toContainText('0%');
+  await expect(winProb).toContainText('Final score');
+  await expect(page.locator('.companion-matchup-masthead__outcome')).toHaveCount(2);
+
+  await page.locator('.companion-matchup-masthead__axis').click();
+  const preview = page.locator('.matchup-preview-modal');
+  await expect(preview).toBeVisible();
+  await expect(preview.locator('.matchup-preview__odds')).toContainText('100%');
+  await expect(preview.locator('.matchup-preview__odds')).toContainText('0%');
+  await expect(preview.locator('.matchup-preview__band')).toHaveText('Final');
+});
+
 test('Fantasy Matchups desktop controls fill the masthead and always show the bench', async ({ page }) => {
   const desktopViewports = [
     { width: 1280, height: 720 },

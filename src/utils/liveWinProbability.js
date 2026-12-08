@@ -7,8 +7,9 @@ import { getGameClock, isFinalGame, isLiveGame } from './liveScoringFeed.js';
 import { LIVE_WIN_PROBABILITY_MODEL } from '../data/liveWinProbabilityModel.js';
 
 const OT_REMAINING_FRACTION = 0.04;
-const HISTORY_VERSION = 3;
-const HISTORY_PREFIX = 'gs_live_winprob_v3:';
+const LIVE_MIN_REMAINING_FRACTION = 0.01;
+const HISTORY_VERSION = 4;
+const HISTORY_PREFIX = 'gs_live_winprob_v4:';
 const HISTORY_MAX_KEYS = 8;
 
 // Display-only setting for pace-adjusted projections (player rows and the
@@ -117,7 +118,7 @@ export function getRemainingGameFraction(game, { hasGameThisWeek = true } = {}) 
   if (period == null) return 1;
 
   const clockSeconds = parseClockToSeconds(time) ?? 450; // mid-quarter default
-  return Math.min(1, Math.max(0, (4 - period + clockSeconds / 900) / 4));
+  return Math.min(1, Math.max(LIVE_MIN_REMAINING_FRACTION, (4 - period + clockSeconds / 900) / 4));
 }
 
 /**
@@ -346,13 +347,14 @@ export function normalCdf(z) {
 
 /**
  * Win probability for side A given both side outlooks.
- * Settled (all games final/bye on both sides) snaps to 100/0/50.
+ * Settled (all starters final or confirmed bye on both rosters) snaps to 100/0/50.
  */
 export function computeWinProbability(
   sideA,
   sideB,
   {
     settledConfirmed = false,
+    allowSettle = true,
     model = LIVE_WIN_PROBABILITY_MODEL,
   } = {},
 ) {
@@ -360,7 +362,7 @@ export function computeWinProbability(
   const expectedB = sideB.current + sideB.remainingProj;
   const margin = expectedA - expectedB;
   const noRemainingPlayers = sideA.playersRemaining === 0 && sideB.playersRemaining === 0;
-  const settled = Boolean(settledConfirmed) && noRemainingPlayers;
+  const settled = Boolean(allowSettle) && noRemainingPlayers;
 
   if (settled) {
     const probA = margin > 0 ? 100 : margin < 0 ? 0 : 50;
@@ -372,27 +374,7 @@ export function computeWinProbability(
       expectedMarginA: margin,
       sigma: 0,
       settled: true,
-      modelId: model.modelId,
-    };
-  }
-
-  // A side with no starters left to play can no longer add points. If its
-  // final score already trails the other side's current score, the outcome
-  // is locked in — the trailing side can only lose, and the other side can
-  // only win — regardless of whether the opponent (or an official scoring
-  // reconciliation) has finished yet.
-  const aLockedLoss = sideA.playersRemaining === 0 && sideA.current < sideB.current;
-  const bLockedLoss = sideB.playersRemaining === 0 && sideB.current < sideA.current;
-  if (aLockedLoss || bLockedLoss) {
-    const probA = aLockedLoss ? 0 : 100;
-    return {
-      probA,
-      rawProbA: probA,
-      expectedA,
-      expectedB,
-      expectedMarginA: margin,
-      sigma: 0,
-      settled: true,
+      settlementPending: !settledConfirmed,
       modelId: model.modelId,
     };
   }
@@ -413,7 +395,7 @@ export function computeWinProbability(
     expectedMarginA: margin,
     sigma,
     settled: false,
-    settlementPending: noRemainingPlayers,
+    settlementPending: noRemainingPlayers && !settledConfirmed,
     modelId: model.modelId,
   };
 }

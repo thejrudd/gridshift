@@ -430,3 +430,50 @@ test('names the Superflex row and the kicker and defense row after the slots the
   assert.deepEqual(labels(['QB', 'K', 'DEF']), ['QB×1', 'K + DEF×2']);
   assert.deepEqual(labels(['QB', 'QB', 'RB']), ['QB×2', 'RB×1']);
 });
+
+test('formats unsettled extreme odds as >99% and <1% and allows 100% and 0% only once settled', () => {
+  const unsettledModel = buildMatchupPreviewModel({
+    ...baseInput,
+    nowMs: NOW_MS,
+    phase: 'live',
+    slots: underwaySlots(),
+    winProbability: {
+      probA: 99.9,
+      settled: false,
+      expectedA: 145,
+      expectedB: 90,
+      expectedMarginA: 55,
+      starterCount: 4,
+      projectedCount: 4,
+      explanation: { swing: 6 },
+    },
+  });
+  assert.equal(unsettledModel.odds.labelA, '>99%');
+  assert.equal(unsettledModel.odds.labelB, '<1%');
+  assert.equal(unsettledModel.odds.band, 'Week underway');
+
+  const settledSlots = underwaySlots().map((slot) => ({
+    ...slot,
+    mine: { ...slot.mine, gameStarted: true, scheduleEntry: finalGame },
+    opp: { ...slot.opp, gameStarted: true, scheduleEntry: finalGame },
+  }));
+  const settledModel = buildMatchupPreviewModel({
+    ...baseInput,
+    nowMs: NOW_MS,
+    phase: 'post',
+    slots: settledSlots,
+    winProbability: {
+      probA: 100,
+      settled: true,
+      expectedA: 145,
+      expectedB: 90,
+      expectedMarginA: 55,
+      starterCount: 4,
+      projectedCount: 4,
+      explanation: { swing: 0 },
+    },
+  });
+  assert.equal(settledModel.odds.labelA, '100%');
+  assert.equal(settledModel.odds.labelB, '0%');
+  assert.equal(settledModel.odds.band, 'Final');
+});

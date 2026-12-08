@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.5.1 — Fantasy Rankings adds `Field Goal %`, `Longest Field Goal`, `Extra Point %`, and `Overall Kick %` sorts for leagues with kickers.** Rows and exports show made-of-attempted context, and season stats keep the longest weekly kick. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.5.2 — Fantasy Matchups waits until every starter on both rosters finishes before locking a matchup to `100%` or `Final`.** Live Chart and Matchup Preview also show `>99%` and `<1%` while unsettled. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getPaceAdjustedProjection } from '../../src/utils/playerMatchupPresentation.js';
+import { formatWinProbabilityPair } from '../../src/utils/liveWinProbability.js';
 import {
   buildMatchupWinProbability,
   hasFinalMatchupGameEvidence,
@@ -172,7 +173,7 @@ test('a reconciled historical matchup locks the winning side at exact certainty'
   assert.equal(result.explanation.playersRemaining, 0);
 });
 
-test('a final-looking schedule with a leading score locks in ahead of official settlement confirmation', () => {
+test('a final-looking schedule with a leading score settles once every starter on both rosters finishes', () => {
   const result = buildMatchupWinProbability({
     myPlayers: [player({ id: 'mine', current: 100, started: true, completed: true })],
     opponentPlayers: [player({ id: 'opponent', current: 80, started: true, completed: true })],
@@ -180,7 +181,53 @@ test('a final-looking schedule with a leading score locks in ahead of official s
   });
 
   assert.equal(result.settled, true);
+  assert.equal(result.settlementPending, true);
   assert.equal(result.probA, 100);
+});
+
+test('does not rule a matchup 100% won while the leading side still has an unplayed or OUT starter', () => {
+  const futureKickoff = '2026-09-08T00:15:00.000Z';
+  const result = buildMatchupWinProbability({
+    myPlayers: [
+      player({ id: 'mine-done', current: 140, started: true, completed: true }),
+      {
+        ...player({
+          id: 'mine-yet',
+          position: 'DEF',
+          projected: 7,
+          current: 0,
+          started: false,
+          scheduleEntry: { kickoff: futureKickoff, completed: false },
+        }),
+        injury_status: 'Out',
+      },
+    ],
+    opponentPlayers: [player({ id: 'opp-done', current: 95, started: true, completed: true })],
+    now,
+  });
+
+  assert.equal(result.settled, false);
+  assert.equal(result.mode, 'live');
+  assert.equal(result.probA, 99.9);
+  assert.deepEqual(formatWinProbabilityPair(result.probA, { settled: result.settled }), { a: '>99%', b: '<1%' });
+  assert.equal(result.explanation.playersRemaining, 1);
+  assert.equal(result.mine.outlook.playersRemaining, 1);
+  assert.equal(result.opponent.outlook.playersRemaining, 0);
+});
+
+test('settles to 100% once trailing side finishes and remaining leading starter is on a confirmed bye', () => {
+  const result = buildMatchupWinProbability({
+    myPlayers: [
+      player({ id: 'mine-done', current: 140, started: true, completed: true }),
+      player({ id: 'mine-bye', projected: 0, current: 0, isBye: true, scheduleEntry: null }),
+    ],
+    opponentPlayers: [player({ id: 'opp-done', current: 95, started: true, completed: true })],
+    now,
+  });
+
+  assert.equal(result.settled, true);
+  assert.equal(result.probA, 100);
+  assert.equal(result.explanation.playersRemaining, 0);
 });
 
 test('Live pace-adjusted team projection equals the sum of the player-row projections', () => {

@@ -3165,14 +3165,17 @@ function MatchupMasthead({
       : null;
   const probabilityLabels = formatWinProbabilityPair(winProbability?.probA, { settled: winProbability?.settled });
   const isSettled = Boolean(winProbability?.settled);
+  const isSettlementPending = Boolean(isSettled && winProbability?.settlementPending);
   const modeLabel = winProbability?.mode === 'live' ? 'Live outlook' : 'Pregame forecast';
-  const sourceLabel = isSettled ? 'Official matchup totals' : getMatchupForecastSourceLabel(winProbability);
+  const sourceLabel = isSettled
+    ? isSettlementPending ? 'All starter games final' : 'Official matchup totals'
+    : getMatchupForecastSourceLabel(winProbability);
   const freshnessLabel = formatForecastFreshness(winProbability?.providerCollectedAt);
   const missingProjectionCount = Math.max(0, (winProbability?.starterCount ?? 0) - (winProbability?.projectedCount ?? 0));
   const confidenceLabel = !winProbability
     ? loading ? 'Forecast loading' : 'Coverage unavailable'
     : isSettled
-      ? 'Final score locked'
+      ? isSettlementPending ? 'Final score pending confirmation' : 'Final score locked'
     : winProbability.complete
       ? 'Complete lineup'
       : missingProjectionCount > 0
@@ -3382,9 +3385,9 @@ function MatchupMasthead({
             <div className="companion-matchup-masthead__details-meta" role={loading ? 'status' : undefined} data-testid={loading ? 'matchup-forecast-loading' : undefined}>
               <span><InfoIcon size={14} weight="bold" aria-hidden="true" /> {sourceLabel ?? 'Forecast source unavailable'}</span>
               {!isSettled && freshnessLabel ? <span><ClockIcon size={14} weight="bold" aria-hidden="true" /> {freshnessLabel}</span> : null}
-              <span title={isSettled ? 'Both teams have complete official starter points from the fantasy provider.' : 'Fallback estimates use a season average or position default and carry more uncertainty than a direct matchup projection.'}><ChartLineUpIcon size={14} weight="bold" aria-hidden="true" /> {isSettled ? confidenceLabel : `${coverageLabel ? `${coverageLabel} · ` : ''}${confidenceLabel}`}</span>
+              <span title={isSettled ? (isSettlementPending ? 'All starter games are final. Waiting for complete official starter points from the fantasy provider.' : 'Both teams have complete official starter points from the fantasy provider.') : 'Fallback estimates use a season average or position default and carry more uncertainty than a direct matchup projection.'}><ChartLineUpIcon size={14} weight="bold" aria-hidden="true" /> {isSettled ? confidenceLabel : `${coverageLabel ? `${coverageLabel} · ` : ''}${confidenceLabel}`}</span>
             </div>
-            <div>{isSettled ? 'Every starter game is final or a confirmed bye, and the official fantasy score is locked.' : winProbability.mode === 'live' ? 'Remaining points use game-time estimates.' : 'Win chance compares the projected final scores.'}</div>
+            <div>{isSettled ? (isSettlementPending ? 'Every starter game is final or a confirmed bye. Official score confirmation is pending.' : 'Every starter game is final or a confirmed bye, and the official fantasy score is locked.') : winProbability.mode === 'live' ? 'Remaining points use game-time estimates.' : 'Win chance compares the projected final scores.'}</div>
           </div>
         </details>
       )}

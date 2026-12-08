@@ -1,4 +1,5 @@
 import { startTransition, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { formatWinProbability } from '../../../utils/liveWinProbability.js';
 import { getSeriesPointAt, isNotablePlay } from '../../../utils/matchupReplay.js';
 
 // Win chance (default) or Lead over the week, on the kickoff-window axis.
@@ -187,9 +188,15 @@ export default function MatchupLiveChart({
   };
   const endDrag = () => { draggingRef.current = false; };
 
-  const winMine = (point) => {
+  const winMineLabel = (point) => {
     const p = Number(point?.p);
-    return Number.isFinite(p) ? Math.round(mineKey === 'a' ? p : 100 - p) : null;
+    if (!Number.isFinite(p)) return null;
+    return formatWinProbability(mineKey === 'a' ? p : 100 - p, { settled: Boolean(point?.settled) });
+  };
+  const winOppLabel = (point) => {
+    const p = Number(point?.p);
+    if (!Number.isFinite(p)) return null;
+    return formatWinProbability(mineKey === 'a' ? 100 - p : p, { settled: Boolean(point?.settled) });
   };
 
   return (
@@ -257,7 +264,7 @@ export default function MatchupLiveChart({
             const { cx, cy, event, point } = model.selected;
             const value = isLead
               ? `${valueOf(point) >= 0 ? 'UP' : 'DOWN'} ${Math.abs(valueOf(point)).toFixed(1)}`
-              : `${winMine(point)}% TO WIN`;
+              : `${winMineLabel(point) ?? '—'} TO WIN`;
             const lines = [
               event.sideGroups?.length > 1
                 ? event.sideGroups.map((part) => `${part.side === 'mine' ? 'YOU' : 'THEM'} ${signed(part.pts, 2)}`).join(' · ')
@@ -312,12 +319,12 @@ export default function MatchupLiveChart({
           role="presentation"
         >
           <div className="matchup-live-chart__tip-title">{axis.windowAt(hover.p)?.longLabel ?? ''}</div>
-          {[[mineColor, mineName, hover.point[mineKey], winMine(hover.point)], [oppColor, oppName, hover.point[oppKey], winMine(hover.point) == null ? null : 100 - winMine(hover.point)]]
+          {[[mineColor, mineName, hover.point[mineKey], winMineLabel(hover.point)], [oppColor, oppName, hover.point[oppKey], winOppLabel(hover.point)]]
             .map(([color, name, score, win]) => (
               <div className="matchup-live-chart__tip-row" key={name}>
                 <i style={{ background: color }} />
                 <span>{name}</span>
-                <b>{(Number(score) || 0).toFixed(2)}{win == null ? '' : ` · ${win}%`}</b>
+                <b>{(Number(score) || 0).toFixed(2)}{win == null ? '' : ` · ${win}`}</b>
               </div>
             ))}
           {hover.lastPlay && (

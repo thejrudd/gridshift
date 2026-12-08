@@ -14,6 +14,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Fantasy Matchups ruled a matchup as 100% won and Final when the trailing roster had no starters left, even while the leading roster still had players left to play; Matchup Preview and Live Chart tooltips also rounded unsettled 99.9% and 0.1% odds to 100% and 0%. | v9.5.2 |
 | Fantasy Heatmap drilldown and hover tooltips recalculated team scored PPG and NFL rank against unrostered players only when the Unrostered filter was enabled, flipping a low-scoring unit's NFL rank to near the top of the league. | v9.4.17 |
 | Fantasy Rosters and current-week Matchups do not show Sleeper injured-reserve assignments or empty IR slots separately. | v9.4.16 |
 | Dynasty pick values for years KTC does not list can land on the Early baseline, so a later pick year can be worth more than an earlier one. | v9.4.16 |

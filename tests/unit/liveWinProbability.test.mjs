@@ -7,6 +7,7 @@ import {
   computeWinProbability,
   explainWinProbability,
   formatWinProbabilityPair,
+  getRemainingGameFraction,
   getStarterOutlook,
   projectSideOutlookAtMoment,
   resolveStarterProjection,
@@ -103,26 +104,62 @@ describe('win-probability guardrails and calibration', () => {
     assert.deepEqual(formatWinProbabilityPair(Number.NaN), { a: '—', b: '—' });
   });
 
-  it('locks the outcome once a trailing side has no player time left, even before official reconciliation', () => {
+  it('locks the outcome only once every starter on both sides has zero time left', () => {
     const sideA = computeSideOutlook([starter({ current: 30, projected: 15, fraction: 0 })]);
     const sideB = computeSideOutlook([starter({ current: 20, projected: 15, fraction: 0 })]);
     const pending = computeWinProbability(sideA, sideB);
     const confirmed = computeWinProbability(sideA, sideB, { settledConfirmed: true });
+    const tied = computeWinProbability(sideB, sideB);
+    const replayMoment = computeWinProbability(sideA, sideB, { allowSettle: false });
 
     assert.equal(pending.settled, true);
+    assert.equal(pending.settlementPending, true);
     assert.equal(pending.probA, 100);
     assert.equal(confirmed.settled, true);
+    assert.equal(confirmed.settlementPending, false);
     assert.equal(confirmed.probA, 100);
-    assert.deepEqual(formatWinProbabilityPair(confirmed.probA, { settled: true }), { a: '100%', b: '0%' });
+    assert.deepEqual(formatWinProbabilityPair(pending.probA, { settled: pending.settled }), { a: '100%', b: '0%' });
+    assert.equal(tied.settled, true);
+    assert.equal(tied.probA, 50);
+    assert.equal(replayMoment.settled, false);
+    assert.equal(replayMoment.settlementPending, true);
+    assert.equal(replayMoment.probA, 99.9);
   });
 
-  it('locks the trailing side\'s loss even while the leading side still has players in progress', () => {
-    const sideA = computeSideOutlook([starter({ current: 30, projected: 40, fraction: 0.2 })]);
-    const sideB = computeSideOutlook([starter({ current: 20, projected: 15, fraction: 0 })]);
-    const result = computeWinProbability(sideA, sideB);
+  it('never rules a matchup 100% won while the leading side still has starters with time left', () => {
+    const defLeadingNarrow = computeSideOutlook([
+      getStarterOutlook({
+        current: 100.5,
+        position: 'DEF',
+        projection: { projected: 7, min: 4.2, max: 9.8 },
+        fraction: 1,
+      }),
+    ]);
+    const finishedTrailing = computeSideOutlook([starter({ current: 100, projected: 15, fraction: 0 })]);
+    const narrowResult = computeWinProbability(defLeadingNarrow, finishedTrailing);
 
-    assert.equal(result.settled, true);
-    assert.equal(result.probA, 100);
+    assert.equal(narrowResult.settled, false);
+    assert.ok(narrowResult.probA < 99 && narrowResult.probA > 50);
+    assert.ok(narrowResult.sigma > 0);
+    const narrowPair = formatWinProbabilityPair(narrowResult.probA, { settled: narrowResult.settled });
+    assert.notEqual(narrowPair.a, '100%');
+    assert.notEqual(narrowPair.b, '0%');
+
+    const blowoutLeadingInProgress = computeSideOutlook([starter({ current: 140, projected: 40, fraction: 0.2 })]);
+    const blowoutTrailingDone = computeSideOutlook([starter({ current: 100, projected: 15, fraction: 0 })]);
+    const blowoutResult = computeWinProbability(blowoutLeadingInProgress, blowoutTrailingDone);
+
+    assert.equal(blowoutResult.settled, false);
+    assert.equal(blowoutResult.probA, 99.9);
+    assert.deepEqual(formatWinProbabilityPair(blowoutResult.probA, { settled: blowoutResult.settled }), {
+      a: '>99%',
+      b: '<1%',
+    });
+  });
+
+  it('keeps a live Q4 0:00 game above zero remaining fraction until official Final', () => {
+    assert.equal(getRemainingGameFraction({ status: '4th Qtr', period: 4, time: '0:00' }), 0.01);
+    assert.equal(getRemainingGameFraction({ status: 'Final', period: 4, time: '0:00' }), 0);
   });
 
   it('applies bounded ahead-or-behind-pace carryover per starter', () => {
