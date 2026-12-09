@@ -106,6 +106,16 @@ export function getPlayerAvailabilityStatus(player, { isReserve = false } = {}) 
   return null;
 }
 
+// Statuses that mean the player will not play. Doubtful and Questionable
+// players may still play, so they stay out of this set.
+const RULED_OUT_STATUSES = new Set([
+  'Out', 'Injured Reserve', 'PUP', 'NFI', 'Suspended', 'Inactive', 'Exempt', 'Reserve',
+]);
+
+export function isPlayerRuledOut(player, options = {}) {
+  return RULED_OUT_STATUSES.has(getPlayerAvailabilityStatus(player, options));
+}
+
 function cleanAvailabilityDetail(value) {
   const cleaned = cleanStatus(value);
   return cleaned || null;

@@ -5,14 +5,14 @@ import { useTheme } from '../../context/ThemeContext';
 import { getStatisticsScoresEspnWeek } from '../../api/statisticsScoresApi.js';
 import { calcPoints, DEFAULT_SCORING } from '../../utils/scoringEngine';
 import { buildFantasyScoringBreakdown } from '../../utils/fantasyBreakdownRows.js';
-import { buildFilteredHeatmapMatchupTables, buildHeatmapMatchupRatings, getCachedOffenseAllowedTable, getHeatmapCompletedGameWeeks, getHeatmapLatestCompletedWeek, getHeatmapOffenseStatValue, getHeatmapPlayerActivity, getHeatmapPlayerActivityColumns, getHeatmapPlayerGameTeam, isHeatmapInactiveWeek, resolveHeatmapOffenseStatMode, sortHeatmapRowsByMatchupRank } from '../../utils/fantasyHeatmapData.js';
+import { buildFilteredHeatmapMatchupTables, buildHeatmapMatchupRatings, getCachedOffenseAllowedTable, getHeatmapCompletedGameWeeks, getHeatmapLatestCompletedWeek, getHeatmapOffenseStatValue, getHeatmapPlayerActivity, getHeatmapPlayerActivityColumns, getHeatmapPlayerGameTeam, getHeatmapPastByeWeeks, isHeatmapInactiveWeek, resolveHeatmapOffenseStatMode, sortHeatmapRowsByMatchupRank } from '../../utils/fantasyHeatmapData.js';
 import { getFantasyLeagueMaxWeek } from '../../utils/fantasySeasonWeeks.js';
 import { normalizeEspnScoreboardEvent, NFL_SEASON_PHASES } from '../../utils/espnNflScoreboard.js';
 import { resolveFantasyLiveAvailability } from '../../utils/fantasyLiveAvailability.js';
 import { isFinalScheduleGame } from '../../utils/statisticsSchedule.js';
 import { buildPlayerFormRows } from '../../utils/playerDefensePerformance.js';
 import { resolveStatisticsPlayerMetaFromSleeperId } from '../../utils/playerDrilldown.js';
-import { getPlayerAvailabilityStatus } from '../../utils/playerAvailabilityStatus.js';
+import { getPlayerAvailabilityStatus, isPlayerRuledOut } from '../../utils/playerAvailabilityStatus.js';
 import { isWaiverEligiblePlayerRecord } from '../../utils/playerEligibility.js';
 import { getEspnTeamDefensePlayerId } from '../../utils/espnFantasyAdapter.js';
 import { STADIUMS } from '../../data/stadiums';
@@ -855,6 +855,8 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
   const [matchupWindow, setMatchupWindow] = useState('season');
   const [capMatchupOutliers, setCapMatchupOutliers] = useState(false);
   const [unrosteredMatchupOnly, setUnrosteredMatchupOnly] = useState(false);
+  // Off by default: players ruled out now do not count toward matchup scoring.
+  const [includeOutMatchupPlayers, setIncludeOutMatchupPlayers] = useState(false);
   const [sortKey, setSortKey] = useState('avg');
   const [sortDir, setSortDir] = useState('desc');
   const [teamSort, setTeamSort] = useState('alpha');
@@ -1126,12 +1128,20 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
     return locationFilter === 'home' ? entry.home === true : entry.home === false;
   }, [locationFilter, scheduleMap]);
 
+  const ruledOutPlayerIds = useMemo(() => {
+    const ids = new Set();
+    for (const [playerId, player] of Object.entries(players ?? {})) {
+      if (isPlayerRuledOut(player)) ids.add(String(playerId));
+    }
+    return ids;
+  }, [players]);
+
   const matchupRatings = useMemo(() => {
     if (isGameStatMode) return {};
     const scoringTable = viewMode === 'offense' ? matchupOffenseTable : matchupDefenseTable;
     const positions = viewMode === 'offense' ? offensePositions : defensePositions;
     if (!scoringTable || (matchupFiltersApply && unrosteredMatchupOnly && !rosterDataReady)) return {};
-    const filteredTables = matchupFiltersApply && (capMatchupOutliers || unrosteredMatchupOnly)
+    const filteredTables = matchupFiltersApply && (capMatchupOutliers || unrosteredMatchupOnly || !includeOutMatchupPlayers)
       ? buildFilteredHeatmapMatchupTables({
           weeklyStats,
           players,
@@ -1143,6 +1153,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
           getTeam: viewMode === 'defense' ? (entry, player) => (entry.team || player.team)?.toUpperCase() : undefined,
           capOutliers: capMatchupOutliers,
           rosteredPlayerIds: unrosteredMatchupOnly ? rosteredPlayerIds : null,
+          excludedPlayerIds: includeOutMatchupPlayers ? null : ruledOutPlayerIds,
         })
       : null;
     return buildHeatmapMatchupRatings({
@@ -1154,7 +1165,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
       weeks: fantasySeasonWeeks,
       window: matchupWindow,
     });
-  }, [activeScoringSettings, capMatchupOutliers, defensePositions, fantasySeasonWeeks, isGameStatMode, matchupDefenseTable, matchupFiltersApply, matchupOffenseTable, matchupWindow, offensePositions, players, rosterDataReady, rosteredPlayerIds, scheduleMap, unrosteredMatchupOnly, viewMode, weeklyStats]);
+  }, [activeScoringSettings, capMatchupOutliers, defensePositions, fantasySeasonWeeks, includeOutMatchupPlayers, isGameStatMode, matchupDefenseTable, matchupFiltersApply, matchupOffenseTable, matchupWindow, offensePositions, players, rosterDataReady, rosteredPlayerIds, ruledOutPlayerIds, scheduleMap, unrosteredMatchupOnly, viewMode, weeklyStats]);
 
   const isFutureMatchupWeek = useCallback((week) => {
     const weekSchedule = scheduleMap?.[week] ?? scheduleMap?.[String(week)] ?? null;
@@ -1656,6 +1667,12 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
           week, team: gameTeam, opponent: scheduled.opp, isHome: scheduled.home, inactive: true,
         });
       }
+      // Show the team's past bye in place so the gap does not read as missing stats.
+      const playedWeeks = new Set(logGames.map(game => Number(game.week)));
+      const windowWeeks = Array.from({ length: Math.max(0, throughWeek - firstWeek + 1) }, (_, index) => firstWeek + index);
+      for (const week of getHeatmapPastByeWeeks(scheduleMap, team, windowWeeks)) {
+        if (!playedWeeks.has(week)) logGames.push({ week, team, bye: true });
+      }
     }
     return {
       ...row,
@@ -2088,8 +2105,9 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
     }
     if (matchupFiltersApply && capMatchupOutliers) summary.push({ id: 'cap-outliers', label: 'Cap Outliers' });
     if (matchupFiltersApply && unrosteredMatchupOnly) summary.push({ id: 'unrostered', label: 'Unrostered' });
+    if (matchupFiltersApply && includeOutMatchupPlayers) summary.push({ id: 'include-out', label: 'Include Out' });
     return summary;
-  }, [capMatchupOutliers, matchupFiltersApply, unrosteredMatchupOnly, activeLocationLabel, activePos, activeScopeLabel, activeStatLabel, isGameStatMode, matchupWindow, showFutureOpponents, statMode, vegasOddsView, viewMode]);
+  }, [capMatchupOutliers, includeOutMatchupPlayers, matchupFiltersApply, unrosteredMatchupOnly, activeLocationLabel, activePos, activeScopeLabel, activeStatLabel, isGameStatMode, matchupWindow, showFutureOpponents, statMode, vegasOddsView, viewMode]);
 
   const showFilterPanel = filtersOpen;
 
@@ -2258,6 +2276,13 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
                   : 'League rosters must be available to filter unrostered players.'}
               >
                 Unrostered
+              </Btn>
+              <Btn
+                active={includeOutMatchupPlayers}
+                onClick={() => setIncludeOutMatchupPlayers(enabled => !enabled)}
+                title="Count players ruled out, on injured reserve, or suspended in future matchup calculations. Opponent allowed totals always include all players."
+              >
+                Include Out
               </Btn>
             </FilterGroup>
           )}
@@ -2483,6 +2508,12 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
                   <Btn active={unrosteredMatchupOnly} disabled={!rosterDataReady}
                     onClick={() => setUnrosteredMatchupOnly(value => !value)}>
                     Unrostered
+                  </Btn>
+                )}
+                {upcomingPlayers && matchupFiltersApply && (
+                  <Btn active={includeOutMatchupPlayers}
+                    onClick={() => setIncludeOutMatchupPlayers(value => !value)}>
+                    Include Out
                   </Btn>
                 )}
               </FilterGroup>

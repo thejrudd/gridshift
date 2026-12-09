@@ -126,6 +126,7 @@ function GameLog({ row, season, counts }) {
     if (!game && !statsJson && !meta.isInactive) continue;
     gamesByWeek.set(week, {
       ...game,
+      bye: false,
       week,
       team: meta.myTeam ?? game?.team,
       inactive: meta.isInactive === true || (!statsJson && game?.inactive),
@@ -135,7 +136,7 @@ function GameLog({ row, season, counts }) {
   }
   const games = [...gamesByWeek.values()].sort((left, right) => right.week - left.week);
   const inactiveReasons = useInactiveReasons(games, row, season);
-  if (!games.length) return <p className="companion-heatmap-game-log-empty">No completed games in this window.</p>;
+  if (!games.some(game => !game.bye)) return <p className="companion-heatmap-game-log-empty">No completed games in this window.</p>;
 
   return (
     <table className="companion-heatmap-game-log" aria-label={row.name + ' game log'}>
@@ -149,6 +150,15 @@ function GameLog({ row, season, counts }) {
       </thead>
       <tbody>
         {games.map(game => {
+          if (game.bye) {
+            return (
+              <tr key={game.week} className="companion-heatmap-game-bye">
+                <th scope="row">{game.week}</th>
+                <td>BYE</td>
+                <td colSpan={(isTeamDefense ? 0 : 1) + activityColumns.length + 1} />
+              </tr>
+            );
+          }
           const officialOpp = game.officialOpponent?.match(/^(@|vs?)\s*([a-z]+)$/i);
           const opponent = officialOpp?.[2]?.toUpperCase() ?? game.opponent;
           const site = officialOpp ? (officialOpp[1] === '@' ? '@' : 'v ') : game.isHome === true ? 'v ' : game.isHome === false ? '@' : '';

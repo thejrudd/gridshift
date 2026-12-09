@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   getPlayerAvailabilityContext,
   getPlayerAvailabilityFilterOptions,
+  isPlayerRuledOut,
   matchesPlayerAvailabilityFilter,
 } from '../../src/utils/playerAvailabilityStatus.js';
 
@@ -63,4 +64,15 @@ test('availability filters expose and match every loaded designation', () => {
   assert.equal(matchesPlayerAvailabilityFilter(players[1], 'Injured Reserve'), true);
   assert.equal(matchesPlayerAvailabilityFilter(players[1], 'Questionable'), false);
   assert.equal(matchesPlayerAvailabilityFilter(players[0], 'healthy'), true);
+});
+
+test('ruled-out check covers players who will not play and keeps game-time decisions', () => {
+  assert.equal(isPlayerRuledOut({ injury_status: 'Out' }), true);
+  assert.equal(isPlayerRuledOut({ injury_status: 'IR' }), true);
+  assert.equal(isPlayerRuledOut({ injury_status: 'Sus' }), true);
+  assert.equal(isPlayerRuledOut({ injury_status: 'PUP' }), true);
+  assert.equal(isPlayerRuledOut({ injury_status: 'Doubtful' }), false);
+  assert.equal(isPlayerRuledOut({ injury_status: 'Questionable' }), false);
+  assert.equal(isPlayerRuledOut({ status: 'Active' }), false);
+  assert.equal(isPlayerRuledOut(null), false);
 });

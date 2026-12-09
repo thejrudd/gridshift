@@ -105,6 +105,15 @@ export function getHeatmapCompletedGameCount(scheduleMap, team, weeks, matchesLo
   return getHeatmapCompletedGameWeeks(scheduleMap, team, weeks, matchesLocation).length;
 }
 
+// A past bye: the team has no game that week, and another game that week is final.
+export function getHeatmapPastByeWeeks(scheduleMap, team, weeks) {
+  return (weeks ?? []).filter((week) => {
+    const weekSchedule = scheduleMap?.[week] ?? scheduleMap?.[String(week)] ?? null;
+    if (!weekSchedule || weekSchedule[team] || weekSchedule[String(team)]) return false;
+    return Object.values(weekSchedule).some(entry => isFinalScheduleGame(entry));
+  });
+}
+
 function rankDescendingValues(values) {
   const ranked = [...values.entries()].sort((left, right) => right[1] - left[1]);
   const ranks = new Map();
@@ -404,8 +413,9 @@ export function getHeatmapPlayerGameTeam(wEntry, player, playerWeeks = []) {
 /**
  * Build separate matchup inputs without changing the historical Heatmap table.
  * The positional threshold uses recorded player-games from finalized games,
- * including zeroes, across the season. Roster status is current and applies
- * retrospectively to scoring only; the opponent table always includes all players.
+ * including zeroes, across the season. Roster and availability status are
+ * current and apply retrospectively to scoring only; the opponent table always
+ * includes all players.
  */
 export function buildFilteredHeatmapMatchupTables({
   weeklyStats,
@@ -416,6 +426,7 @@ export function buildFilteredHeatmapMatchupTables({
   getTeam = getHeatmapPlayerGameTeam,
   capOutliers = false,
   rosteredPlayerIds = null,
+  excludedPlayerIds = null,
 } = {}) {
   const rows = [];
   const valuesByPosition = new Map();
@@ -456,7 +467,7 @@ export function buildFilteredHeatmapMatchupTables({
     const cap = caps.get(row.position);
     const value = cap == null ? row.value : Math.min(row.value, cap);
     add(allowedTable, row, value);
-    if (!rosteredPlayerIds?.has(row.playerId)) add(scoringTable, row, value);
+    if (!rosteredPlayerIds?.has(row.playerId) && !excludedPlayerIds?.has(row.playerId)) add(scoringTable, row, value);
   }
   return { scoringTable, allowedTable };
 }

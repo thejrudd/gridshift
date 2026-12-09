@@ -18272,6 +18272,10 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   white-space: nowrap;
 }
 
+.companion-heatmap-game-log .companion-heatmap-game-bye td {
+  color: var(--color-label-secondary);
+}
+
 .companion-heatmap-game-absence-note {
   display: block;
   inline-size: 100%;

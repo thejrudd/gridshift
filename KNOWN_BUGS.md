@@ -14,6 +14,8 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Fantasy Heatmap future matchups counted unrostered players who were ruled out or on injured reserve, so teams ranked higher on production those players will not supply. Out players now stay out of matchup scoring unless the new Include Out filter is on. | v9.5.3 |
+| Fantasy Heatmap drilldown game logs skipped a team's bye week, so the most recent completed week looked like missing stats. A BYE row now shows in that week's place. | v9.5.3 |
 | Fantasy Matchups ruled a matchup as 100% won and Final when the trailing roster had no starters left, even while the leading roster still had players left to play; Matchup Preview and Live Chart tooltips also rounded unsettled 99.9% and 0.1% odds to 100% and 0%. | v9.5.2 |
 | Fantasy Heatmap drilldown and hover tooltips recalculated team scored PPG and NFL rank against unrostered players only when the Unrostered filter was enabled, flipping a low-scoring unit's NFL rank to near the top of the league. | v9.4.17 |
 | Fantasy Rosters and current-week Matchups do not show Sleeper injured-reserve assignments or empty IR slots separately. | v9.4.16 |

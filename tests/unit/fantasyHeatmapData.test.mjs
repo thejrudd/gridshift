@@ -6,6 +6,7 @@ import {
   buildFilteredHeatmapMatchupTables,
   getCachedOffenseAllowedTable,
   getHeatmapCompletedGameCount,
+  getHeatmapPastByeWeeks,
   isHeatmapInactiveWeek,
   sortHeatmapRowsByMatchupRank,
 } from '../../src/utils/fantasyHeatmapData.js';
@@ -39,6 +40,23 @@ describe('Fantasy Heatmap game averages', () => {
 });
 
 describe('Fantasy Heatmap filtered matchup inputs', () => {
+  it('drops excluded players from scoring only and keeps them in allowed totals', () => {
+    const players = { starter: { position: 'QB' }, injured: { position: 'QB' } };
+    const weeklyStats = {
+      starter: [{ team: 'A', week: 1, points: 10 }],
+      injured: [{ team: 'A', week: 1, points: 25 }],
+    };
+    const scheduleMap = { 1: { A: { opp: 'B', completed: true }, B: { opp: 'A', completed: true } } };
+    const { scoringTable, allowedTable } = buildFilteredHeatmapMatchupTables({
+      weeklyStats, players, scheduleMap,
+      getPosition: player => player.position,
+      getValue: entry => entry.points,
+      excludedPlayerIds: new Set(['injured']),
+    });
+    assert.equal(scoringTable.A.QB[1], 10);
+    assert.equal(allowedTable.A.QB[1], 35);
+  });
+
   it('caps positional player-game outliers and uses current roster status only for scoring', () => {
     const players = { peak: { position: 'WR' }, future: { position: 'WR' } };
     const weeklyStats = {
@@ -463,5 +481,17 @@ describe('Heatmap inactive weeks', () => {
     assert.equal(isHeatmapInactiveWeek(playedZeroStats), false);
     assert.equal(isHeatmapInactiveWeek(injuredReserve), true);
     assert.equal(isHeatmapInactiveWeek({ week: 6, gp: 0 }), true);
+  });
+});
+
+describe('Fantasy Heatmap past bye weeks', () => {
+  it('returns weeks with no team game once other games that week are final', () => {
+    const scheduleMap = {
+      12: { IND: { opp: 'NYG', completed: true }, NYG: { opp: 'IND', completed: true } },
+      13: { NYG: { opp: 'SF', completed: true }, SF: { opp: 'NYG', completed: true } },
+      14: { IND: { opp: 'PHI' }, PHI: { opp: 'IND' } },
+      15: { NYG: { opp: 'SF' }, SF: { opp: 'NYG' } },
+    };
+    assert.deepEqual(getHeatmapPastByeWeeks(scheduleMap, 'IND', [12, 13, 14, 15, 16]), [13]);
   });
 });

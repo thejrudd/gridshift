@@ -1735,3 +1735,10 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **No 100% rounding while unsettled** - Live Chart tooltips, selected-play callouts, and Matchup Preview now show `>99%` and `<1%` while unsettled and do not round `99.9%` to `100%`.
 - **Live clock and replay guards** - Live games at Q4 `0:00` keep a positive remaining fraction until official `Final` status arrives. Mid-game replay points stay unsettled until the final close.
 - **Pending confirmation copy and cache bump** - `Final details` notes pending official confirmation until Sleeper reconciles, and cached win-probability history moves to `v4`.
+
+## v9.5.3 - Heatmap Out-Player Filter & Bye Week Rows
+*2026-12-08*
+
+- **Exclude ruled-out players by default** - Fantasy Heatmap future matchup rankings now exclude players ruled out (Out, IR, PUP, NFI, Suspended, Inactive, Exempt, and Reserve) by default, while keeping Doubtful and Questionable players.
+- **Include Out filter** - A new `Include Out` toggle in Matchup Filters and the drilldown lets you include ruled-out players on demand, with or without `Unrostered` active. Opponent allowed totals still include all players, and out players stay visible in the drilldown list with their status badge.
+- **Bye week rows in drilldown game logs** - Completed bye weeks now render as `BYE` rows in place in Heatmap drilldown game logs instead of leaving a gap between played weeks.
