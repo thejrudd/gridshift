@@ -79,14 +79,20 @@ A patch release that ships only bug fixes through the bug-report skill
 - The skill asks one interactive ship question after it presents evidence. A
   yes confirms that the bug is fixed, moves its KNOWN_BUGS.md entry to Fixed,
   and authorizes the merge to main and every step in Committing to main.
-- Skip the new-feature confirmation and the historical What's New tour gate.
-  The release has no new features and no What's New entry.
+- Like every bug-fix-only release (see Version-bump checklist), skip the
+  new-feature confirmation and the What's New tour gate, and add no What's
+  New entry.
 - Skip the TO_DO.md review and confirmation. If TO_DO.md lists the fixed bug,
   remove that item.
 
 Every other gate in this document still applies.
 
 ## Version-bump checklist
+
+Releases that contain only bug fixes (a patch bump, for example v9.4.7 to
+v9.4.8) skip the new-feature confirmation and the What's New tour gate below,
+and add no What's New entry. A release with any new user-facing capability
+follows the full checklist.
 
 For every commit that bumps the version, update all applicable release files:
 
@@ -179,6 +185,12 @@ Open and Fixed are both tables. An Open row is
 released version that shows the bug. A Fixed row is
 `| <user-facing description> | vX.Y.Z |`, newest version first. Write the
 description as user-facing behavior, not code detail.
+
+Every bug reported through GitHub is recorded in Open once it is confirmed as a
+real bug and not a duplicate. Attribute it to the version that is live when it
+is recorded (the latest release tag, which matches `package.json`) by writing
+"Open (found in vX.Y.Z)" in the Status column. Duplicates and reports that are
+not bugs are not recorded.
 
 Add a bug to Open before fixing it when it is user-visible, a regression, may
 survive the current session, or has separate tracking value.
