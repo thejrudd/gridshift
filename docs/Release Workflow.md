@@ -71,6 +71,21 @@ Commits to any other branch keep the no-push rule.
    What's New tour gate.
 8. Cross-check release metadata against the actual diff.
 
+## Bug-report skill releases
+
+A patch release that ships only bug fixes through the bug-report skill
+(.agents/skills/bug-report) changes these gates:
+
+- The skill asks one interactive ship question after it presents evidence. A
+  yes confirms that the bug is fixed, moves its KNOWN_BUGS.md entry to Fixed,
+  and authorizes the merge to main and every step in Committing to main.
+- Skip the new-feature confirmation and the historical What's New tour gate.
+  The release has no new features and no What's New entry.
+- Skip the TO_DO.md review and confirmation. If TO_DO.md lists the fixed bug,
+  remove that item.
+
+Every other gate in this document still applies.
+
 ## Version-bump checklist
 
 For every commit that bumps the version, update all applicable release files:
@@ -158,6 +173,12 @@ A successful build or unit-test run does not replace this gate.
 - If the target version is unclear, ask before writing the entry.
 
 ## KNOWN_BUGS.md
+
+Open and Fixed are both tables. An Open row is
+`| <user-facing description> | Open (found in vX.Y.Z) |`, where vX.Y.Z is the
+released version that shows the bug. A Fixed row is
+`| <user-facing description> | vX.Y.Z |`, newest version first. Write the
+description as user-facing behavior, not code detail.
 
 Add a bug to Open before fixing it when it is user-visible, a regression, may
 survive the current session, or has separate tracking value.

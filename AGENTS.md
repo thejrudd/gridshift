@@ -45,14 +45,14 @@
 Use docs/Agent Workflow.md for the full routing rubric, output contracts, completion states, and validation tiers.
 
 - Stay local for one coherent owner, a known isolated edit, or a rapid edit–inspect–adjust loop.
-- Use Luna for bounded lookup, code tracing, focused review, isolated implementation, and routine validation.
-- Use Terra for uncertain root causes, difficult debugging, multi-file or cross-surface behavior, and high-risk architecture or data work.
-- Sol/high may own complex multi-file implementation when first-pass quality is likely to reduce total expected cost. Sol/max is reserved for exceptional unresolved judgment, contradictory evidence, or an explicitly requested maximum-quality review.
-- Astra may be used for a demanding, clearly bounded end-to-end workflow, architectural reconciliation, or high-ambiguity cross-surface work when its stronger synthesis is likely to reduce rework. State Astra and its effort explicitly in the routing handoff. Do not use it for routine or one-file work.
+- Use Haiku for bounded lookups and screenshot capture.
+- Use Sonnet for code tracing, focused review, isolated implementation, and routine validation: tests, e2e checks, and evidence capture.
+- Use Opus for uncertain root causes, difficult debugging, multi-file or cross-surface behavior, high-risk architecture or data work, and heavy data analysis. Opus/max may own complex multi-file implementation when first-pass quality is likely to reduce total expected cost.
+- Fable is reserved for exceptional unresolved judgment, contradictory evidence, an explicitly requested maximum-quality review, or a demanding, clearly bounded end-to-end workflow or architectural reconciliation where its stronger synthesis is likely to reduce rework. State Fable and its effort explicitly in the routing handoff. Do not use it for routine or one-file work.
 - Delegate only when the work is independently separable and the expected confidence, latency, or rework benefit justifies the context and coordination cost.
 - Normal fan-out is zero to two read-only investigators, one implementation owner, and a reviewer only when a risk trigger applies. Do not recursively delegate without a new parent-owned decision.
 - Work on several items for one branch runs as one orchestrator thread plus a sub thread per item, so each item's history stays collated. The orchestrator owns the branch, integration, and status, and archives its sub threads together with itself once the branch's work ships.
-- The orchestrator assesses each sub thread's task for model capability and effort and uses the minimum viable model. Sonnet covers most evaluative work: tests, e2e checks, and validation. Opus covers reasoning, diagnosis, and heavy data analysis. Where this conflicts with the Luna/Terra/Sol/Astra routing above, this rule wins.
+- The orchestrator assesses each sub thread's task for model capability and effort and uses the minimum viable model. Follow the Haiku, Sonnet, Opus, and Fable routing above.
 - Prefer subagents to new threads. When a new thread is needed, hand the work off to it completely and archive the originating thread, unless that thread is the parent orchestrator.
 - Assign one writer per file or tightly coupled file set. The parent owns final integration, evidence synthesis, and the task status.
 - Keep delegated prompts compact, and include the purpose, selected model and effort, applicable skillset, and expected deliverable.
@@ -61,14 +61,15 @@ Use docs/Agent Workflow.md for the full routing rubric, output contracts, comple
 
 - Use proportionate checks; do not require a full suite or build for every copy, documentation, or isolated edit.
 - Local tests with disposable fixtures may run without repeated approval. Repair and rerun failures caused by the requested change.
-- For actual UI work, Codex verifies underlying behavior and basic interaction; the user owns detailed live UI testing unless a different boundary is explicitly agreed.
+- For actual UI work, Claude verifies underlying behavior and basic interaction; the user owns detailed live UI testing unless a different boundary is explicitly agreed.
 - For visual changes, have Sonnet or Haiku subagents capture screenshots of the implementation at desktop and mobile sizes in both light and dark mode, and present them for the user's review.
 - A blocked browser or environment launch is not a passing check. Report the exact gap and the user-owned scenario that remains.
 - Use the three statuses from docs/Agent Workflow.md: Implemented, Validated, and Complete. Do not imply that implementation, validation, user acceptance, or shipping are the same thing.
 
 ## Project skills
 
-- Project skills live under .agents/skills and are tracked only when they are focused, portable GridShift workflow assets.
+- Project skills live under .agents/skills and are tracked only when they are focused, portable GridShift workflow assets. .claude/skills is a tracked link to .agents/skills so Claude Code finds them.
+- Bug reports use the bug-report skill: patch branch, KNOWN_BUGS.md entry, triage, an interactive fix choice, regression tests, evidence, and a confirmed merge, release, and deploy.
 - Keep skill descriptions short and discriminating. Use SKILL.md as a router and load supporting references only when the current task needs them.
 - Skills must not override the model, expand authorization, or force exhaustive output. Preserve user intent and the project’s authority boundaries.
 - Optional creative-taste and image-generation skills moved out of the project are personal, explicit-only resources; general-purpose interface guidance may remain discoverable when its narrow trigger matches.
@@ -135,7 +136,7 @@ Use docs/Agent Workflow.md for the full routing rubric, output contracts, comple
 - Read docs/Release Workflow.md before committing, preparing a release, changing release metadata, or generating release notes.
 - A request to commit or merge to main also covers pushing main and its tag, creating the GitHub release with release notes, and deploying that tag on the GridShift VPS (`ssh -t gridshift deploy-gridshift --ref <tag>`), and archiving the sessions whose work just shipped. Follow the Committing to main section of docs/Release Workflow.md. Other branches keep the no-push rule.
 - After a branch is merged to main, delete it locally and on origin. When a release fixes an issue reported on GitHub, the GitHub release notes reference it (for example `(#9)`). Close the issue as the final step of the release, with a comment that thanks the reporter, says what was fixed in plain language, and gives evidence: the release link, the fix commit, the passing check, and the deployed version.
-- Before running the What's New tour gate for a commit, present the genuinely new user-facing capabilities in the proposed commit scope (or say there are none) and wait for the user's confirmation.
+- Before running the What's New tour gate for a commit (bug-report skill releases skip it; see docs/Release Workflow.md), present the genuinely new user-facing capabilities in the proposed commit scope (or say there are none) and wait for the user's confirmation.
 
 ## User-facing copy
 

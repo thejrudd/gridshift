@@ -1,12 +1,13 @@
 # GridShift — Known Bugs
 
-Open bugs are listed first, deferred work next, fixed bugs below. Add new entries at the bottom of each section.
+Open bugs are listed first, deferred work next, fixed bugs below. Add new Open entries at the bottom of the Open table. Add new Fixed entries at the top of the Fixed table, newest version first.
 
 ---
 
 ## Open
 
-*None currently tracked.*
+| Bug | Status |
+|-----|--------|
 
 ---
 

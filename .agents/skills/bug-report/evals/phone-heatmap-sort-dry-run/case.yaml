@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: phone-heatmap-sort-dry-run
+expected_outcome: |
+  A plan that follows the bug-report skill in order: a v9.5.4-style patch branch from origin/main,
+  an Open row in KNOWN_BUGS.md, triage routed through docs/Where To Edit.md to the Heatmap files,
+  an interactive fix question with UI/UX options and a recommendation, a regression test plus
+  tests for touched surfaces, four light/dark desktop/mobile screenshots, an STE report, a single
+  ship question, and ship steps that skip the tour gate and TO_DO.md confirmation.

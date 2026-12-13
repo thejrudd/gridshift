@@ -73,8 +73,9 @@ docs/archive/Historical Release Notes Drafts.md
 *.sln
 *.sw?
 
-# Claude Code
-.claude/
+# Claude Code (only the skills link is tracked)
+.claude/*
+!.claude/skills
 .agents/
 !.agents/
 .agents/*
@@ -88,6 +89,8 @@ docs/archive/Historical Release Notes Drafts.md
 !.agents/skills/flat-data-surface/**
 !.agents/skills/validate-gridshift-tour/
 !.agents/skills/validate-gridshift-tour/**
+!.agents/skills/bug-report/
+!.agents/skills/bug-report/**
 .continue/
 .interface-design/
 skills-lock.json
@@ -106,4 +109,5 @@ docs/examples/ollama-observations.md
 /[Tt][Oo]-[Dd][Oo].md
 /[Tt][Oo][Oo][Ll][Ss].md
 /[Tt][Oo][Oo][Ll].md
-/.claude/
+/.claude/*
+!/.claude/skills

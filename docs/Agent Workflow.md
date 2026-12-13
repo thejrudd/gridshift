@@ -41,36 +41,37 @@ defined slice correctly on its first useful pass.
 
 | Task shape | Default model and effort | Delegation |
 | --- | --- | --- |
-| One known, isolated, reversible change with one coherent owner | Parent locally, or Luna / medium | None |
-| Targeted lookup, code tracing, documentation lookup, or routine test review | Luna / low | One read-only worker only when it removes genuine uncertainty |
-| Isolated implementation, focused test work, or bounded UI refinement | Luna / medium | One worker when it owns a separate file set |
-| Bounded but unusually difficult investigation | Luna / max | Use only when it is still self-contained and cheaper than Terra |
-| Uncertain root cause, difficult debugging, multi-file or cross-surface behavior | Terra / high | Up to two independent investigators, then one owner |
-| Architecture, scoring, provider semantics, secrets, data integrity, production recovery, or high-impact regression | Terra / xhigh | One owner plus independent review |
-| Complex multi-file implementation where stronger first-pass quality is likely to reduce total cost | Sol / high | One owner; parent integrates and reviews |
-| Contradictory evidence, exceptional unresolved judgment, or explicitly requested maximum-quality review | Sol / max | Narrow the decision before using it; avoid broad fan-out |
-| Demanding, clearly bounded end-to-end work or architectural reconciliation | Astra / medium | Explicitly announce Astra and its effort; use only for this class of work |
-| Independent high-impact review after a lower-tier implementation | Lowest sufficient review tier | Use Astra / xhigh only when the task also meets an approved Astra class and a stronger review is likely to reduce risk |
+| One known, isolated, reversible change with one coherent owner | Parent locally, or Sonnet / medium | None |
+| Targeted lookup, documentation lookup, or screenshot capture | Haiku / low | One read-only worker only when it removes genuine uncertainty |
+| Code tracing or routine test review | Sonnet / low | One read-only worker only when it removes genuine uncertainty |
+| Isolated implementation, focused test work, or bounded UI refinement | Sonnet / medium | One worker when it owns a separate file set |
+| Bounded but unusually difficult investigation | Sonnet / max | Use only when it is still self-contained and cheaper than Opus |
+| Uncertain root cause, difficult debugging, multi-file or cross-surface behavior | Opus / high | Up to two independent investigators, then one owner |
+| Architecture, scoring, provider semantics, secrets, data integrity, production recovery, or high-impact regression | Opus / xhigh | One owner plus independent review |
+| Complex multi-file implementation where stronger first-pass quality is likely to reduce total cost | Opus / max | One owner; parent integrates and reviews |
+| Contradictory evidence, exceptional unresolved judgment, or explicitly requested maximum-quality review | Fable / high | Narrow the decision before using it; avoid broad fan-out |
+| Demanding, clearly bounded end-to-end work or architectural reconciliation | Fable / medium | Explicitly announce Fable and its effort; use only for this class of work |
+| Independent high-impact review after a lower-tier implementation | Lowest sufficient review tier | Use Fable / xhigh only when the task also meets an approved Fable class and a stronger review is likely to reduce risk |
 
 Model escalation must answer a concrete question: what uncertainty, missed
 dependency, or rework risk does the higher tier remove? If there is no answer,
 stay at the lower-cost tier. Task size alone is not an escalation reason.
 
 Sub thread and subagent work is also assessed for the minimum viable model.
-Sonnet covers most evaluative work: tests, e2e checks, and validation. Opus
-covers reasoning, diagnosis, and heavy data analysis. Where this conflicts with
-the Luna/Terra/Sol/Astra rubric above, this rule wins.
+Haiku covers lookups and screenshot capture. Sonnet covers most evaluative
+work: tests, e2e checks, and validation. Opus covers reasoning, diagnosis, and
+heavy data analysis.
 
-Sol/high is allowed as an implementation owner when first-pass quality matters
+Opus/max is allowed as an implementation owner when first-pass quality matters
 for a complex multi-file slice. It is not the default for ordinary large or
-time-consuming work; Terra is the normal cross-cutting tier.
+time-consuming work; Opus/high is the normal cross-cutting tier.
 
-Astra has standing approval only for a demanding, clearly bounded end-to-end
+Fable has standing approval only for a demanding, clearly bounded end-to-end
 workflow, architectural reconciliation, or high-ambiguity cross-surface task
-where stronger synthesis is likely to reduce rework. State Astra and the effort
-in the routing handoff. Do not use Astra for routine exploration, a one-file
-change, simple visual polish, routine lint, or a task that lacks acceptance
-criteria.
+where stronger synthesis is likely to reduce rework, and for the exceptional
+judgment calls in the table above. State Fable and the effort in the routing
+handoff. Do not use Fable for routine exploration, a one-file change, simple
+visual polish, routine lint, or a task that lacks acceptance criteria.
 
 ## Delegation design
 
@@ -95,7 +96,7 @@ Every delegated handoff contains four compact fields:
 3. Skillset or supporting references.
 4. Expected deliverable and evidence format.
 
-Announce routing when the choice is non-obvious, when Astra is used, or when a
+Announce routing when the choice is non-obvious, when Fable is used, or when a
 higher tier changes the cost or authority boundary. Routine low-cost routing
 does not need a long explanation.
 
@@ -211,7 +212,7 @@ checks without repeated approval when fixtures are disposable and have no
 production access. Repair failures caused by the requested change and rerun the
 affected checks.
 
-For UI work, Codex verifies underlying behavior and basic interaction; the user
+For UI work, Claude verifies underlying behavior and basic interaction; the user
 owns detailed live UI testing unless a different boundary is agreed. Give the
 user exact setup, action, expected result, and edge cases for that follow-up.
 
