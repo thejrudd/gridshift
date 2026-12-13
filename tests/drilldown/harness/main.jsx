@@ -27,6 +27,8 @@ createRoot(document.getElementById('root')).render(
     onViewStats={record('viewStats')}
     onViewBenchPlayer={record('viewBench')}
     onViewScheduleGame={record('viewScheduleGame')}
+    // ?scores=1 mounts it as Fantasy Matchups does, with a Statistics Scores target.
+    onViewScoresGame={params.get('scores') === '1' ? record('viewScoresGame') : null}
     onOpenInjuries={record('openInjuries')}
   />,
 );

@@ -14,6 +14,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Live Fantasy Matchups player cards packed the clock, the play text, the opponent, the rank, and the weather onto one line, so the line cut off mid-word, especially on phones. Live cards now show only the clock, the game score, and the opponent. | v9.5.4 |
 | Fantasy Heatmap future matchups counted unrostered players who were ruled out or on injured reserve, so teams ranked higher on production those players will not supply. Out players now stay out of matchup scoring unless the new Include Out filter is on. | v9.5.3 |
 | Fantasy Heatmap drilldown game logs skipped a team's bye week, so the most recent completed week looked like missing stats. A BYE row now shows in that week's place. | v9.5.3 |
 | Fantasy Matchups ruled a matchup as 100% won and Final when the trailing roster had no starters left, even while the leading roster still had players left to play; Matchup Preview and Live Chart tooltips also rounded unsettled 99.9% and 0.1% odds to 100% and 0%. | v9.5.2 |

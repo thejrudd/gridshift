@@ -201,6 +201,9 @@ export default function CompanionPlayerRow({
   teamThemeOptions = undefined,
   subtleTeamGradient = false,
   separateAction = false,
+  // Optional { label, onClick }: the team logo becomes its own button (Matchups
+  // opens the game in Statistics Scores). Needs `separateAction`.
+  teamLogoAction = null,
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
@@ -423,17 +426,33 @@ export default function CompanionPlayerRow({
         )}
         {detail ? <div className="companion-player-row__detail">{detail}</div> : null}
       </div>
-      {showTeamLogo && teamLogoUrl && !teamLogoFailed ? (
-        <img
-          src={teamLogoUrl}
-          aria-hidden="true"
-          alt=""
-          className="companion-player-row__team-logo"
-          loading={loading}
-          decoding="async"
-          onError={() => setFailedTeamLogoUrl(teamLogoUrl)}
-        />
-      ) : showTeamLogo ? (
+      {showTeamLogo && teamLogoUrl && !teamLogoFailed ? (() => {
+        const logo = (
+          <img
+            src={teamLogoUrl}
+            aria-hidden="true"
+            alt=""
+            className="companion-player-row__team-logo"
+            loading={loading}
+            decoding="async"
+            onError={() => setFailedTeamLogoUrl(teamLogoUrl)}
+          />
+        );
+        return teamLogoAction && hasSeparateAction ? (
+          <button
+            type="button"
+            className="companion-player-row__team-logo-action"
+            aria-label={teamLogoAction.label}
+            onClick={(event) => {
+              event.stopPropagation();
+              teamLogoAction.onClick(event);
+            }}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {logo}
+          </button>
+        ) : logo;
+      })() : showTeamLogo ? (
         <span className="companion-player-row__team-logo-spacer" aria-hidden="true" />
       ) : null}
       {normalizedColumns.length > 0 && (

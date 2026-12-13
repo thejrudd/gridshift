@@ -623,7 +623,7 @@ function NextWeekSection({ playerId, players, weeklyStats, scheduleMap, scoring,
   </Section>;
 }
 
-export default function PlayerMatchupBreakdown({ playerId, week, projection, baseline = null, enrichedPlayer, onClose, onViewStats, onViewScheduleGame = null, onOpenInjuries = null, benchComparison = null, onViewBenchPlayer }) {
+export default function PlayerMatchupBreakdown({ playerId, week, projection, baseline = null, enrichedPlayer, onClose, onViewStats, onViewScheduleGame = null, onViewScoresGame = null, onOpenInjuries = null, benchComparison = null, onViewBenchPlayer }) {
   const { platform, players, weeklyStats, activeScoringSettings, espnIdOverrides, season, scheduleMap, selectedLeagueId } = useSleeperBase();
   const { darkMode } = useTheme();
   const [espnDerivedWeekEntryState, setEspnDerivedWeekEntryState] = useState({ key: '', row: null });
@@ -825,7 +825,8 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     }, { mode: statisticsMode });
   };
 
-  // The phase strip's matchup opens the same NFL game on Statistics › Schedule.
+  // The phase strip's matchup opens the same NFL game on Statistics › Scores
+  // (Fantasy Matchups), else on Statistics › Schedule.
   const scheduleTeam = player?.team ? String(player.team).toUpperCase() : null;
   const scheduleOpponent = enrichedPlayer?.oppTeam ? String(enrichedPlayer.oppTeam).toUpperCase() : null;
   const scheduleIsHome = typeof enrichedPlayer?.isHome === 'boolean' ? enrichedPlayer.isHome
@@ -833,10 +834,24 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
   const scheduleGameId = season && week != null && scheduleTeam && scheduleOpponent && scheduleIsHome != null
     ? `${season}-W${week}-${scheduleIsHome ? scheduleOpponent : scheduleTeam}-${scheduleIsHome ? scheduleTeam : scheduleOpponent}`
     : null;
-  const canOpenScheduleGame = Boolean(onViewScheduleGame && scheduleGameId);
+  const canOpenScoresGame = Boolean(onViewScoresGame && scheduleGameId);
+  const canOpenScheduleGame = canOpenScoresGame || Boolean(onViewScheduleGame && scheduleGameId);
   const openScheduleGame = () => {
     if (!canOpenScheduleGame) return;
     onClose();
+    if (canOpenScoresGame) {
+      // Scores finds the game by week and teams when the id is not its own.
+      onViewScoresGame({
+        id: scheduleGameId,
+        season,
+        phase: 'regular',
+        week: Number(week),
+        awayTeamId: scheduleIsHome ? scheduleOpponent : scheduleTeam,
+        homeTeamId: scheduleIsHome ? scheduleTeam : scheduleOpponent,
+        section: 'team',
+      });
+      return;
+    }
     onViewScheduleGame({ week: Number(week), gameId: scheduleGameId });
   };
 
@@ -1275,7 +1290,7 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
           return canOpenScheduleGame
             ? <button type="button" className="pmd-strip__row pmd-strip__link" onClick={openScheduleGame}>
               {matchup}
-              <span className="sr-only">Open this game in Statistics Schedule</span>
+              <span className="sr-only">{canOpenScoresGame ? 'Open this game in Statistics Scores' : 'Open this game in Statistics Schedule'}</span>
               <svg className="pmd-strip__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
             : <div className="pmd-strip__row">{matchup}</div>;

@@ -2834,6 +2834,7 @@ function AppInner() {
                       }, { replace: true })}
                       onOpenInjuries={openFantasyInjuriesPlayer}
                       onViewScheduleGame={navigateToStatisticsScheduleGame}
+                      onViewScoresGame={navigateToStatisticsGame}
                       onViewPlayer={(id, meta, options = {}) => {
                         navigateToStatisticsPlayer({ id, ...meta }, {
                           backLabel: 'Matchups',

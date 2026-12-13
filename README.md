@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.5.3 — Fantasy Heatmap excludes ruled-out players by default and marks bye weeks in drilldown game logs.** Use the new `Include Out` filter to count ruled-out, IR, and suspended players in future matchup rankings, and see `BYE` rows for past bye weeks. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.5.4 — Live Fantasy Matchups player cards no longer overflow.** Live cards show the clock, the game score, and the opponent, and the team logo opens the game in Statistics Scores. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

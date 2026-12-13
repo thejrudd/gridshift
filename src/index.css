@@ -20659,6 +20659,49 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.20));
 }
 
+/* A team logo that is its own link (teamLogoAction). It sits above the row's
+   primary action, and its ::before keeps a 44px hit area. No transition: the
+   ring answers the pointer at once. */
+.companion-player-row__team-logo-action {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.companion-player-row__team-logo-action::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+}
+
+@media (hover: hover) {
+  .companion-player-row__team-logo-action:hover::before {
+    box-shadow: inset 0 0 0 2px var(--companion-player-fg, var(--color-label));
+  }
+}
+
+.companion-player-row__team-logo-action:focus-visible {
+  outline: none;
+}
+
+.companion-player-row__team-logo-action:focus-visible::before {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
 .companion-player-row__columns {
   display: grid;
   grid-auto-flow: column;
@@ -32546,6 +32589,29 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   white-space: nowrap;
 }
 
+/* Live game line "3-3 v. KC": score and opponent wrap as whole parts into a
+   one-line box, so a card too narrow for both hides the opponent instead of
+   cutting a word. */
+.companion-matchup-game-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.3em;
+  min-width: 0;
+  height: 1.25em;
+  line-height: 1.25em;
+  overflow: hidden;
+}
+
+.companion-matchup-game-line > span {
+  white-space: nowrap;
+}
+
+/* Keep the item's "·" separator on the same row as the box. */
+.companion-player-row__meta-item:has(> .companion-matchup-game-line) {
+  display: flex;
+  align-items: center;
+}
+
 .companion-matchup-stat-line__value {
   font-size: calc(var(--type-micro) - 1px);
   font-weight: 700;
@@ -32716,6 +32782,7 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   }
 
   .companion-player-row.companion-matchup-player-row .companion-player-row__team-logo,
+  .companion-player-row.companion-matchup-player-row .companion-player-row__team-logo-action,
   .companion-player-row.companion-matchup-player-row .companion-player-row__team-logo-spacer,
   .companion-player-row.companion-matchup-player-row .companion-player-row__meta-item + .companion-player-row__meta-item {
     display: none;
@@ -32795,8 +32862,3 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   opacity: 0.78;
 }
 
-/* Matchups rows: the stop reason matches the row's stat-line size so it never wraps the line on a phone. */
-.companion-matchup-live-status .live-game-clock__reason {
-  font-size: calc(var(--type-micro) - 1px);
-  letter-spacing: 0.04em;
-}

@@ -50,14 +50,14 @@ const EXPECTED = {
   },
 };
 
-async function openDrilldown(page, { phase, theme = 'light', source = 'balldontlie', bdl = true }) {
+async function openDrilldown(page, { phase, theme = 'light', source = 'balldontlie', bdl = true, scores = false }) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', (message) => {
     // Remote logos and headshots may be unreachable in CI; everything else is a defect.
     if (message.type() === 'error' && !/Failed to load resource|net::ERR_/.test(message.text())) errors.push(message.text());
   });
-  await page.goto(`/?phase=${phase}&theme=${theme}&source=${source}${bdl ? '' : '&bdl=0'}`);
+  await page.goto(`/?phase=${phase}&theme=${theme}&source=${source}${bdl ? '' : '&bdl=0'}${scores ? '&scores=1' : ''}`);
   await expect(page.locator('.pmd-body')).toHaveAttribute('data-game-phase', phase);
   await page.evaluate(() => document.fonts?.ready);
   // Charts redraw once their container width is measured.
@@ -528,6 +528,20 @@ test.describe('edge states', () => {
       const events = await page.evaluate(() => window.__drilldownEvents.map(event => [event.name, event.args[0] ?? null]));
       // Week 7, CIN at PIT: the schedule's season-week-away-home id.
       expect(events).toEqual([['close', null], ['viewScheduleGame', { week: 7, gameId: '2026-W7-CIN-PIT' }]]);
+    }
+  });
+
+  test('from Fantasy Matchups the matchup in the phase strip opens that game on Statistics Scores, with or without a live data key', async ({ page }) => {
+    for (const bdl of [true, false]) {
+      for (const phase of Object.keys(EXPECTED)) {
+        await openDrilldown(page, { phase, bdl, scores: true });
+        await page.getByRole('button', { name: /Open this game in Statistics Scores/ }).click();
+        const events = await page.evaluate(() => window.__drilldownEvents.map(event => [event.name, event.args[0] ?? null]));
+        // Scores finds week 7, CIN at PIT, by week and teams.
+        expect(events).toEqual([['close', null], ['viewScoresGame', {
+          id: '2026-W7-CIN-PIT', season: '2026', phase: 'regular', week: 7, awayTeamId: 'CIN', homeTeamId: 'PIT', section: 'team',
+        }]]);
+      }
     }
   });
 

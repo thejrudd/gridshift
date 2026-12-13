@@ -38,6 +38,7 @@ import useCardGlow from '../../hooks/useCardGlow.jsx';
 import useMediaQuery from '../../hooks/useMediaQuery.js';
 import { buildCardStatLine, getGameStatLine } from '../../utils/matchupStatChips.js';
 import { formatLocalKickoffDayTime } from '../../utils/statisticsScoresTime.js';
+import { getLiveGameLineParts, getLiveTeamScore, getMatchupDetailSegments, getMatchupGameLabel } from '../../utils/matchupGameLine.js';
 import { getPlayerRowTeamTheme } from '../../utils/playerRowTheme';
 import { getPlayerAvailabilityStatus } from '../../utils/playerAvailabilityStatus.js';
 import { getSleeperAvatarUrl, POSITION_COLORS } from '../../utils/companionAssetVisuals.js';
@@ -336,6 +337,7 @@ export default function CompanionMatchup(props) {
 function CompanionMatchupView({
   onViewPlayer,
   onViewScheduleGame = null,
+  onViewScoresGame = null,
   onOpenInjuries = null,
   onComparePlayers = null,
   onOpenHistoricalMatchup = null,
@@ -2126,25 +2128,55 @@ function CompanionMatchupView({
     // The shared ticking clock's game (live, not replaying, BALLDONTLIE);
     // the row's LiveGameClock leaf is then the only part that ticks.
     let clockGame = null;
+    // The game score, player's team first, live and not replaying only: a
+    // replay moment's clock is implied, and the current score would not match it.
+    let liveScore = null;
     if (state === 'live' && !tracked && effectiveReplayAt == null && liveLayerActive) {
       // Bench players are not tracked per player; find their game by team.
       const team = getTeamAbbr(player.team);
       const game = (live.games ?? []).find((entry) => getTeamAbbr(entry?.home_team) === team || getTeamAbbr(entry?.visitor_team) === team);
       clock = game ? getLiveGameClockLabel(game) ?? null : null;
       clockGame = game ? live.clockGamesById.get(String(game.id)) ?? null : null;
+      liveScore = getLiveTeamScore(game, player.team);
     } else if (state === 'live' && tracked) {
       if (effectiveReplayAt == null) {
         const game = live.starterGameStateById.get(String(player.id))?.game;
         clock = getLiveGameClockLabel(game) ?? null;
         clockGame = game ? live.clockGamesById.get(String(game.id)) ?? null : null;
+        liveScore = getLiveTeamScore(game, player.team);
       } else {
         const quarter = Math.min(4, Math.floor(progress * 4) + 1);
         const seconds = Math.floor((1 - ((progress * 4) % 1)) * 900);
         clock = `Q${quarter} ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
       }
     }
-    return { state, clock, clockGame };
+    return { state, clock, clockGame, liveScore };
   }, [effectiveReplayAt, live.clockGamesById, live.games, live.starterGameStateById, liveGameStateFor, liveLayerActive]);
+
+  // A desktop card's team logo opens the player's NFL game in Statistics
+  // Scores. Scores finds it by the live game id when there is one, else by
+  // week and teams (no live data key, or before kickoff).
+  const openScoresGame = useCallback((player) => {
+    if (!onViewScoresGame || !player?.team || !player?.oppTeam) return;
+    const isHome = typeof player.isHome === 'boolean' ? player.isHome
+      : typeof player.scheduleEntry?.home === 'boolean' ? player.scheduleEntry.home : null;
+    if (isHome == null) return;
+    const team = getTeamAbbr(player.team);
+    const opponent = getTeamAbbr(player.oppTeam);
+    const awayTeamId = isHome ? opponent : team;
+    const homeTeamId = isHome ? team : opponent;
+    const liveGame = live.starterGameStateById.get(String(player.id))?.game
+      ?? (live.games ?? []).find((entry) => getTeamAbbr(entry?.home_team) === team || getTeamAbbr(entry?.visitor_team) === team);
+    onViewScoresGame({
+      id: liveGame?.id ?? `${season}-W${week}-${awayTeamId}-${homeTeamId}`,
+      season,
+      phase: 'regular',
+      week,
+      awayTeamId,
+      homeTeamId,
+      section: 'team',
+    });
+  }, [live.games, live.starterGameStateById, onViewScoresGame, season, week]);
 
   const cardStatLineFor = useCallback((player) => {
     const status = cardGameStatusFor(player);
@@ -2357,7 +2389,7 @@ function CompanionMatchupView({
       const seconds = Math.floor((1 - ((progress * 4) % 1)) * 900);
       return `Q${quarter} ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     };
-    const gameLabel = getGameLabel(player) ?? '';
+    const gameLabel = getMatchupGameLabel(player) ?? '';
     const kickoffWindow = liveGame ? live.axis.windowByGameId.get(String(liveGame.id)) : null;
     const kickoffLabel = kickoffWindow ? `Kicks off ${kickoffWindow.longLabel}` : gameLabel;
     const clockLabel = state === 'live' ? quarterClock() : state === 'final' ? gameLabel : kickoffLabel;
@@ -2637,6 +2669,7 @@ function CompanionMatchupView({
                 statLineFor={cardStatLineFor}
                 gameStatusFor={cardGameStatusFor}
                 onOpenInjuries={platform === 'sleeper' ? onOpenInjuries : null}
+                onOpenScoresGame={onViewScoresGame ? openScoresGame : null}
                 onSelectMine={() => mine?.id && setSelectedPlayer({ id: mine.id, projection: mine.projection ?? null, enriched: mine })}
                 onSelectOpp={() => opp?.id && setSelectedPlayer({ id: opp.id, projection: opp.projection ?? null, enriched: opp })}
               />
@@ -2670,6 +2703,7 @@ function CompanionMatchupView({
                 statLineFor={cardStatLineFor}
                 gameStatusFor={cardGameStatusFor}
                 onOpenInjuries={platform === 'sleeper' ? onOpenInjuries : null}
+                onOpenScoresGame={onViewScoresGame ? openScoresGame : null}
                 onComparePlayers={slot.mine && slot.opp ? () => openTaleOfTape(slot.mine, slot.opp, slot.slotPos) : null}
                 onSelectMine={() => slot.mine?.id && setSelectedPlayer({ id: slot.mine.id, projection: slot.mine.projection ?? null, enriched: slot.mine })}
                 onSelectOpp={() => slot.opp?.id && setSelectedPlayer({ id: slot.opp.id, projection: slot.opp.projection ?? null, enriched: slot.opp })}
@@ -2983,6 +3017,7 @@ function CompanionMatchupView({
           onClose={() => setSelectedPlayer(null)}
           onViewStats={onViewPlayer}
           onViewScheduleGame={onViewScheduleGame}
+          onViewScoresGame={onViewScoresGame}
           onOpenInjuries={platform === 'sleeper' ? onOpenInjuries : null}
         />
       )}
@@ -3586,7 +3621,7 @@ function MatchupProgressBar({ player, align }) {
   );
 }
 
-function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAnchor = false, mineLineupUnavailable = false, oppLineupUnavailable = false, onSelectMine, onSelectOpp, onComparePlayers, onOpenInjuries, sharedPlayerNameFontSize, showProgress = false, statLineFor = null, gameStatusFor = null }) {
+function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAnchor = false, mineLineupUnavailable = false, oppLineupUnavailable = false, onSelectMine, onSelectOpp, onComparePlayers, onOpenInjuries, sharedPlayerNameFontSize, showProgress = false, statLineFor = null, gameStatusFor = null, onOpenScoresGame = null }) {
   const { darkMode } = useTheme();
   const isCompactPhone = useMediaQuery(COMPACT_PHONE_QUERY);
   const slotLabel = slotPos ? (SLOT_LABELS[slotPos] ?? slotPos) : (mine?.position ?? opp?.position ?? '?');
@@ -3613,6 +3648,7 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAncho
             compact={isCompactPhone}
             onSelect={onSelectMine}
             onOpenInjuries={onOpenInjuries}
+            onOpenScoresGame={onOpenScoresGame}
             nameFontSize={sharedPlayerNameFontSize}
           />
           {showProgress && <MatchupProgressBar player={mine} align="left" />}
@@ -3655,6 +3691,7 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAncho
           compact={isCompactPhone}
           onSelect={onSelectOpp}
           onOpenInjuries={onOpenInjuries}
+          onOpenScoresGame={onOpenScoresGame}
           nameFontSize={sharedPlayerNameFontSize}
           align="right"
         />
@@ -3663,30 +3700,6 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAncho
       </div>
     </div>
   );
-}
-
-// "JAX @ BAL" before and during a game; "JAX W 33-10 @ BAL" once it is final,
-// with the player's team's score first. `includeTeam: false` drops the
-// player's own team for the phone row, where the line is narrow.
-function getGameLabel(player, { includeTeam = true, dropTeamLive = false } = {}) {
-  if (!player?.team) return null;
-  if (!player.oppTeam) return player.team;
-  const venue = player.isHome === true ? 'v.' : player.isHome === false ? '@' : 'vs';
-  const result = getFinalGameResult(player);
-  const team = dropTeamLive || (!includeTeam && result) ? '' : `${player.team} `;
-  return result
-    ? `${team}${result} ${venue} ${player.oppTeam}`
-    : `${team}${venue} ${player.oppTeam}`;
-}
-
-function getFinalGameResult(player) {
-  const entry = player?.scheduleEntry;
-  if (player?.hideGameResult || entry?.completed !== true) return null;
-  const teamScore = Number(entry.ptsFor);
-  const oppScore = Number(entry.ptsAgainst);
-  if (entry.ptsFor == null || entry.ptsAgainst == null || !Number.isFinite(teamScore) || !Number.isFinite(oppScore)) return null;
-  const outcome = teamScore > oppScore ? 'W' : teamScore < oppScore ? 'L' : 'T';
-  return `${outcome} ${teamScore}-${oppScore}`;
 }
 
 function isPlayerGameFinal(player) {
@@ -3716,16 +3729,17 @@ function getPlayerPerformanceTarget(player, actualScore, projectedPts) {
 // markup, with the row's own separator) and, while it is held for a known
 // reason, that reason. Only this leaf re-renders each second.
 const MatchupRowLiveClock = memo(function MatchupRowLiveClock({ game, fallbackLabel }) {
-  const { label, stopReason } = useLiveGameClock(game, { fallbackLabel });
+  // The stop reason ("Timeout") stays on the hover card and Statistics
+  // Scores; the card's game line has no room for it.
+  const { label } = useLiveGameClock(game, { fallbackLabel });
   return (
     <span className="live-game-clock">
       <span className="live-game-clock__time">{String(label ?? fallbackLabel ?? 'Live').replace(' · ', ' ')}</span>
-      {stopReason && <span className="live-game-clock__reason">{stopReason}</span>}
     </span>
   );
 });
 
-function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null, darkMode, compact = false, align = 'left', onSelect, onOpenInjuries = null, nameFontSize = 13, statLine = null, gameStatus = null }) {
+function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null, darkMode, compact = false, align = 'left', onSelect, onOpenInjuries = null, nameFontSize = 13, statLine = null, gameStatus = null, onOpenScoresGame = null }) {
   const isRight = align === 'right';
   if (lineupUnavailable) {
     return (
@@ -3789,15 +3803,25 @@ function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null
   const projMin = player.projection?.min ?? null;
   const projMax = player.projection?.max ?? null;
 
+  const finalGame = isPlayerGameFinal(player);
+  const cardState = gameStatus?.state ?? (finalGame ? 'final' : player.gameStarted ? 'live' : 'pre');
   // Every card carries the position beside the name, leaving this line to the
-  // game. Phones drop the player's own team once the game has a result; every
-  // live row drops it so the live dot and clock fit (desktop shows the team logo).
-  const matchupMeta = getGameLabel(player, { includeTeam: !compact, dropTeamLive: gameStatus?.state === 'live' });
+  // game (src/utils/matchupGameLine.js). Phones drop the player's own team once
+  // the game has a result; every live row drops it and shows the score, so the
+  // live dot, clock, score and opponent fit (desktop shows the team logo).
+  const liveLineParts = cardState === 'live' && player.oppTeam
+    ? getLiveGameLineParts(player, { liveScore: gameStatus?.liveScore ?? null, compact })
+    : null;
+  const matchupMeta = liveLineParts
+    ? (
+      <span key="game" className="companion-matchup-game-line">
+        {liveLineParts.filter(Boolean).map((part) => <span key={part}>{part}</span>)}
+      </span>
+    )
+    : getMatchupGameLabel(player, { includeTeam: !compact, state: cardState });
   const rankText = player.weekRank ? `${player.weekRank.posLabel}${player.weekRank.rank}` : player.rank ? `${player.rank.posLabel}${player.rank.rank} Overall` : null;
   const actualScore = !isBye && player.gameStarted ? (weekPts ?? 0) : null;
-  const finalGame = isPlayerGameFinal(player);
-  // Weather only matters before and during a game, not once it is over.
-  const weatherText = player.weather && !finalGame ? formatWeather(player.weather) : null;
+  const weatherText = player.weather ? formatWeather(player.weather) : null;
   const performanceTarget = getPlayerPerformanceTarget(player, actualScore, projectedPts);
   const scoreTone = finalGame ? 'default' : getProjectionScoreTone(actualScore, performanceTarget);
   const paceAdjustedProjection = !finalGame
@@ -3841,9 +3865,16 @@ function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null
     </div>,
   ] : null;
   const hasMetricSlot = Boolean(scoreColumns) || isBye;
+  // Rank, weather and range describe the game ahead: desktop, pregame only.
   const detailSegments = compact
     ? []
-    : [rankText, weatherText, projectionRangeText].filter(Boolean);
+    : getMatchupDetailSegments({ state: cardState, rankText, weatherText, rangeText: projectionRangeText });
+  const scoresGameLabel = getMatchupGameLabel(player);
+  // Scores needs to know which team is home; without it the logo stays a picture.
+  const homeKnown = typeof player.isHome === 'boolean' || typeof player.scheduleEntry?.home === 'boolean';
+  const teamLogoAction = !compact && !isTeamDefense && !isBye && onOpenScoresGame && player.oppTeam && homeKnown
+    ? { label: `Open ${scoresGameLabel} in Statistics Scores`, onClick: () => onOpenScoresGame(player) }
+    : null;
   const injuryStatus = player.availabilityStatus
     ? onOpenInjuries && player.id != null
       ? (
@@ -3925,7 +3956,8 @@ function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null
       identityAccessory={compact ? null : injuryStatus}
       gridTemplate={gridTemplate}
       columnGridTemplate={compact ? 'minmax(34px, auto)' : undefined}
-      separateAction={Boolean(onOpenInjuries && player.availabilityStatus && player.id != null)}
+      separateAction={Boolean(onOpenInjuries && player.availabilityStatus && player.id != null) || Boolean(teamLogoAction)}
+      teamLogoAction={teamLogoAction}
       name={player.name}
       // No native tooltip: on desktop the Matchups hover card names the player,
       // and a browser title bubble would sit on top of it. The accessible name

@@ -1742,3 +1742,10 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Exclude ruled-out players by default** - Fantasy Heatmap future matchup rankings now exclude players ruled out (Out, IR, PUP, NFI, Suspended, Inactive, Exempt, and Reserve) by default, while keeping Doubtful and Questionable players.
 - **Include Out filter** - A new `Include Out` toggle in Matchup Filters and the drilldown lets you include ruled-out players on demand, with or without `Unrostered` active. Opponent allowed totals still include all players, and out players stay visible in the drilldown list with their status badge.
 - **Bye week rows in drilldown game logs** - Completed bye weeks now render as `BYE` rows in place in Heatmap drilldown game logs instead of leaving a gap between played weeks.
+
+## v9.5.4 - Matchup Live Card Overflow
+*2026-12-13*
+
+- **Shorter live game line** - Live Fantasy Matchups player cards now show only the clock, the game score, and the opponent (for example `Q2 8:44 · 14-7 IND`), so the line no longer cuts off on phones. When space runs out, the opponent drops whole instead of mid-word.
+- **Pregame-only details** - Positional rank and weather show only before kickoff. Play text and stop reasons such as `Official Timeout` move to the hover card.
+- **Open the game in Scores** - On desktop, the team logo on a player card opens that game in Statistics Scores. The game row in the player drilldown also opens Statistics Scores.
