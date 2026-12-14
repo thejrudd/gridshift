@@ -105,6 +105,7 @@ const PlayerBrowser = lazy(() => import('./components/PlayerBrowser'));
 const StatisticsSchedule = lazy(() => import('./components/StatisticsSchedule'));
 const StatisticsScores = lazy(() => import('./components/statistics/scores/StatisticsScores'));
 const StatisticsStandings = lazy(() => import('./components/StatisticsStandings'));
+const StatisticsPlayoffPicture = lazy(() => import('./components/StatisticsPlayoffPicture'));
 const FavoriteTeamPicker = lazy(() => import('./components/FavoriteTeamPicker'));
 const DisplaySettingsModal = lazy(() => import('./components/DisplaySettingsModal'));
 const LegalModal = lazy(() => import('./components/LegalModal'));
@@ -1309,6 +1310,10 @@ function AppInner() {
       applyRoute({ activeTab: 'statistics', statisticsView: 'standings' });
       return;
     }
+    if (view === 'playoffs') {
+      applyRoute({ activeTab: 'statistics', statisticsView: 'playoffs' });
+      return;
+    }
     if (view === 'scores') {
       applyRoute({ activeTab: 'statistics', statisticsView: 'scores' });
       return;
@@ -2412,7 +2417,7 @@ function AppInner() {
             <div className="companion-subnav-row">
               <div className="min-w-0 flex-1">
                 <StatisticsSubNav
-                  activeView={['schedule', 'scores', 'standings'].includes(statisticsView) ? statisticsView : 'stats'}
+                  activeView={['schedule', 'scores', 'standings', 'playoffs'].includes(statisticsView) ? statisticsView : 'stats'}
                   onViewChange={navigateStatisticsSubView}
                 />
               </div>
@@ -2602,7 +2607,17 @@ function AppInner() {
             </Suspense>
           )}
 
-          {activeTab === 'statistics' && statisticsView !== 'schedule' && statisticsView !== 'scores' && statisticsView !== 'standings' && (
+          {activeTab === 'statistics' && statisticsView === 'playoffs' && (
+            <Suspense fallback={<SectionLoading label="Loading playoff picture" />}>
+              <StatisticsPlayoffPicture
+                teams={predictionTeams}
+                scheduleData={predictionSchedule}
+                onOpenSchedule={navigateToStatisticsScheduleTeam}
+              />
+            </Suspense>
+          )}
+
+          {activeTab === 'statistics' && !['schedule', 'scores', 'standings', 'playoffs'].includes(statisticsView) && (
             <Suspense fallback={<SectionLoading label="Loading statistics" />}>
             <PlayerBrowser
               teams={scheduleData.teams}

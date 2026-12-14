@@ -4,6 +4,7 @@ import {
   getScheduleWeeks,
   isFinalScheduleGame,
 } from './statisticsSchedule.js';
+import { buildPlayoffPicture } from './nflPlayoffPicture.js';
 
 export const CONFERENCE_ORDER = ['AFC', 'NFC'];
 
@@ -143,13 +144,18 @@ export function compareStandingRows(left, right, scope = 'division') {
   return compareText(left, right);
 }
 
-function withRanks(rows, scope) {
+function withRanks(rows, scope, orderIds = null) {
+  if (orderIds) {
+    const byId = new Map(rows.map((row) => [row.teamId, row]));
+    return orderIds(rows.map((row) => row.teamId))
+      .map((id, index) => ({ ...byId.get(id), rank: index + 1 }));
+  }
   return [...rows]
     .sort((left, right) => compareStandingRows(left, right, scope))
     .map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
-function groupRows(rows, order, key, scope) {
+function groupRows(rows, order, key, scope, orderIds = null) {
   const rowsByGroup = rows.reduce((acc, row) => {
     const group = row[key] ?? 'Unassigned';
     acc.set(group, [...(acc.get(group) ?? []), row]);
@@ -166,7 +172,7 @@ function groupRows(rows, order, key, scope) {
   return orderedGroups.map((group) => ({
     id: group,
     label: group,
-    rows: withRanks(rowsByGroup.get(group) ?? [], scope),
+    rows: withRanks(rowsByGroup.get(group) ?? [], scope, orderIds),
   }));
 }
 
@@ -199,12 +205,21 @@ export function buildStatisticsStandings({ teams = [], scheduleData = {} } = {})
     }
   }
 
-  const rows = [...recordsById.values()].map(withDerivedFields);
+  // NFL tiebreakers order equal records, so a division leader here is the
+  // same club the playoff picture seeds as that division's winner.
+  const playoffPicture = buildPlayoffPicture({ teams: knownTeams, scheduleData });
+  const rows = [...recordsById.values()].map((record) => {
+    const derived = withDerivedFields(record);
+    const status = playoffPicture.statusById.get(derived.teamId);
+    return { ...derived, seed: status?.seed ?? null, playoffMark: status?.mark ?? null };
+  });
 
   return {
     rows,
-    divisionGroups: groupRows(rows, DIVISION_ORDER, 'division', 'division'),
-    conferenceGroups: groupRows(rows, CONFERENCE_ORDER, 'conference', 'conference'),
+    divisionGroups: groupRows(rows, DIVISION_ORDER, 'division', 'division', playoffPicture.ordering.division),
+    conferenceGroups: groupRows(rows, CONFERENCE_ORDER, 'conference', 'conference', playoffPicture.ordering.conference),
+    playoffPicture,
+    showPlayoffMarks: playoffPicture.hasMarks,
     completedGames,
     scoredGames,
     scheduledGames: weeks.reduce((sum, week) => sum + (week.games?.length ?? 0), 0),

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import useMediaQuery from '../hooks/useMediaQuery';
 import { buildStatisticsStandings, compareStandingRows, CONFERENCE_ORDER, DIVISION_ORDER } from '../utils/statisticsStandings';
-import { getTeamVisualTheme } from '../utils/teamVisualTheme';
 import { CURRENT_SEASON } from '../utils/playerApi';
 import { getHistoricalSeasons, getHistoricalStandings } from '../api/historyApi';
+import { formatRecord, getStandingRowStyle, getTeamName } from './statistics/standings/standingsFormat';
+import { PlayoffMarkLegend, TeamIdentity } from './statistics/standings/standingsShared';
 
 const SCOPE_LABELS = { division: 'Division', conference: 'Conference' };
 
@@ -18,16 +19,6 @@ const COLUMNS = [
   { key: 'differential', full: 'Point differential', short: '+/-' },
 ];
 
-const teamLogo = (teamId) => `https://a.espncdn.com/i/teamlogos/nfl/500/${String(teamId).toLowerCase()}.png`;
-
-function getTeamName(team = {}) {
-  return team.name || [team.city, team.nickname].filter(Boolean).join(' ') || team.id || 'TBD';
-}
-
-function formatRecord(wins = 0, losses = 0, ties = 0) {
-  return ties > 0 ? `${wins}-${losses}-${ties}` : `${wins}-${losses}`;
-}
-
 function formatPct(value = 0) {
   const safeValue = Number.isFinite(value) ? value : 0;
   return safeValue.toFixed(3).replace(/^0/, '');
@@ -36,18 +27,6 @@ function formatPct(value = 0) {
 function formatDiff(value = 0) {
   if (value > 0) return `+${value}`;
   return String(value);
-}
-
-function getStandingRowStyle(team, darkMode) {
-  const theme = getTeamVisualTheme(team?.id, darkMode, { logoSide: 'start' });
-  if (!theme?.gradient) return undefined;
-
-  return {
-    '--statistics-standings-row-bg': theme.gradient,
-    '--statistics-standings-row-fg': theme.gradientFullForeground ?? theme.gradientForeground,
-    '--statistics-standings-row-muted': theme.gradientFullMuted ?? theme.gradientMuted,
-    '--statistics-standings-row-border': theme.borderColor,
-  };
 }
 
 function buildHistoricalStandingGroups(rows = []) {
@@ -106,29 +85,7 @@ function buildHistoricalStandingGroups(rows = []) {
   };
 }
 
-function TeamIdentity({ team, compact }) {
-  const name = getTeamName(team);
-  return (
-    <span className="statistics-standings-team">
-      {team?.id && (
-        <img
-          src={teamLogo(team.id)}
-          alt=""
-          className="statistics-standings-team-logo"
-          loading="lazy"
-          decoding="async"
-          onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
-        />
-      )}
-      <span className="statistics-standings-team-copy">
-        <abbr className="statistics-standings-team-code" title={name}>{team?.id ?? 'TBD'}</abbr>
-        {!compact && <span className="statistics-standings-team-name">{name}</span>}
-      </span>
-    </span>
-  );
-}
-
-function StandingRow({ row, darkMode, compact, onOpenSchedule, interactive = true }) {
+function StandingRow({ row, darkMode, compact, onOpenSchedule, interactive = true, showPlayoff = false }) {
   const teamName = getTeamName(row.team);
   const clickable = interactive && Boolean(row.teamId && onOpenSchedule);
   return (
@@ -146,7 +103,12 @@ function StandingRow({ row, darkMode, compact, onOpenSchedule, interactive = tru
       }}
     >
       <div className="statistics-standings-cell" role="cell"><span className="statistics-standings-rank">{row.rank}</span></div>
-      <div className="statistics-standings-cell" role="cell"><TeamIdentity team={row.team} compact={compact} /></div>
+      <div className="statistics-standings-cell" role="cell"><TeamIdentity
+          team={row.team}
+          compact={compact}
+          mark={showPlayoff ? row.playoffMark : null}
+          seed={showPlayoff ? row.seed : null}
+        /></div>
       <div className="statistics-standings-cell statistics-standings-record" role="cell">{formatRecord(row.wins, row.losses, row.ties)}</div>
       <div className="statistics-standings-cell" role="cell">{formatPct(row.winPct)}</div>
       <div className="statistics-standings-cell" role="cell">{formatRecord(row.divisionWins, row.divisionLosses, row.divisionTies)}</div>
@@ -167,7 +129,16 @@ function StandingRow({ row, darkMode, compact, onOpenSchedule, interactive = tru
 // groups don't bound sticky descendants), so every group's header would lock
 // into the same slot and stack instead of releasing; a plain div doesn't have
 // that problem, and needs no JS to work around it.
-function StandingsSection({ scope, groups, darkMode, compact, abbreviate, onOpenSchedule, interactive = true }) {
+function StandingsSection({
+  scope,
+  groups,
+  darkMode,
+  compact,
+  abbreviate,
+  onOpenSchedule,
+  interactive = true,
+  showPlayoff = false,
+}) {
   const scopeLabel = SCOPE_LABELS[scope] ?? scope;
   return (
     <section className="statistics-standings-section">
@@ -196,11 +167,18 @@ function StandingsSection({ scope, groups, darkMode, compact, abbreviate, onOpen
                 compact={compact}
                 onOpenSchedule={onOpenSchedule}
                 interactive={interactive}
+                showPlayoff={showPlayoff}
               />
             ))}
           </div>
         ))}
       </div>
+      {showPlayoff && (
+        <PlayoffMarkLegend
+          showSeed
+          marks={groups.flatMap((group) => group.rows.map((row) => row.playoffMark))}
+        />
+      )}
     </section>
   );
 }
@@ -285,6 +263,9 @@ export default function StatisticsStandings({
   );
 
   const displayed = historicalStandings ?? liveStandings;
+  // Seeds and clinch marks appear on the live division breakdown once the
+  // first club clinches or is eliminated.
+  const showPlayoff = !isHistorical && Boolean(liveStandings.showPlayoffMarks);
   const handleRowAction = isHistorical
     ? (selectedSeason >= 2022 && onOpenTeam ? (teamId) => onOpenTeam({ id: teamId }, selectedSeason) : undefined)
     : onOpenSchedule;
@@ -337,6 +318,7 @@ export default function StatisticsStandings({
             abbreviate={abbreviate}
             onOpenSchedule={handleRowAction}
             interactive={Boolean(handleRowAction)}
+            showPlayoff={showPlayoff}
           />
 
           <StandingsSection

@@ -21,6 +21,7 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Provider gateway, quotas, caches, sidecar server | [Live Data Server, Budgets, And Scaling](#live-data-server-budgets-and-scaling) |
 | Sleeper connection and league loading | [Fantasy Connection And League Data](#fantasy-connection-and-league-data) |
 | League history, season standings, transactions | [League History, Standings, And Activity](#league-history-standings-and-activity) |
+| Statistics Standings seeds, clinch marks, Playoff Picture tab | [[Playoff Picture]] |
 | ESPN player search, profiles, stat tables | [ESPN Player Data And Profiles](#espn-player-data-and-profiles) |
 | Player page tabs: Overview, position tabs, Every play | [Statistics Player Dashboard](#statistics-player-dashboard) |
 | Team page: Season / Players (position leaders, stat tables) / Depth / League tabs | [Statistics Team Dashboard](#statistics-team-dashboard) |

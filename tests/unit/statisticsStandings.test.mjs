@@ -40,7 +40,9 @@ test('statistics standings build division and conference records from final sche
   });
 
   const afcEast = standings.divisionGroups.find((group) => group.id === 'AFC East');
-  assert.deepEqual(afcEast.rows.map((row) => row.teamId), ['NE', 'BUF', 'MIA', 'NYJ']);
+  // MIA and NYJ are both 0-1; NYJ wins the NFL strength-of-schedule step
+  // (its loss came against 1-0 NE, MIA's against 1-1 BUF).
+  assert.deepEqual(afcEast.rows.map((row) => row.teamId), ['NE', 'BUF', 'NYJ', 'MIA']);
 
   const buffalo = standings.rows.find((row) => row.teamId === 'BUF');
   assert.equal(buffalo.wins, 1);
@@ -52,7 +54,9 @@ test('statistics standings build division and conference records from final sche
   assert.equal(buffalo.pointDifferential, 4);
 
   const afc = standings.conferenceGroups.find((group) => group.id === 'AFC');
-  assert.deepEqual(afc.rows.slice(0, 3).map((row) => row.teamId), ['NE', 'BAL', 'BUF']);
+  // CIN (0-0-1) and BUF (1-1) share a .500 percentage; CIN wins strength of
+  // victory (its tie came against 1-0-1 BAL, BUF's win against 0-1 MIA).
+  assert.deepEqual(afc.rows.slice(0, 3).map((row) => row.teamId), ['NE', 'BAL', 'CIN']);
 
   assert.equal(standings.completedGames, 4);
   assert.equal(standings.scoredGames, 4);

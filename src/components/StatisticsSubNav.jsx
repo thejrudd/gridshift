@@ -6,6 +6,7 @@ const VIEWS = [
   { id: 'schedule', label: 'Schedule' },
   { id: 'scores', label: 'Scores', beta: true },
   { id: 'standings', label: 'Standings' },
+  { id: 'playoffs', label: 'Playoff Picture' },
 ];
 
 export default function StatisticsSubNav({ activeView = 'stats', onViewChange }) {

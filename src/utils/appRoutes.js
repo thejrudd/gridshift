@@ -12,7 +12,7 @@ const FANTASY_VIEW_ALIASES = new Map([
 ]);
 const LEAGUE_VIEWS = new Set(['standings', 'history', 'activity']);
 const TRADE_VIEWS = new Set(['agent', 'intelligence', 'upgrade', 'history', 'inbox']);
-const STATISTICS_VIEWS = new Set(['browser', 'team', 'player', 'schedule', 'scores', 'standings']);
+const STATISTICS_VIEWS = new Set(['browser', 'team', 'player', 'schedule', 'scores', 'standings', 'playoffs']);
 const STATISTICS_MODES = new Set(['game', 'fantasy', 'visual']);
 const STATISTICS_SCHEDULE_MODES = new Set(['week', 'team']);
 const STATISTICS_SCHEDULE_FILTERS = new Set(['international', 'primetime', 'holiday', 'home', 'away']);
@@ -359,6 +359,10 @@ export function normalizeAppRoute(route = {}) {
       };
     }
 
+    if (statisticsView === 'playoffs') {
+      return { ...DEFAULT_ROUTE, activeTab: 'statistics', statisticsView: 'playoffs' };
+    }
+
     if (statisticsView === 'scores') {
       const statisticsScoresSeason = normalizeStatisticsScoresSeason(route.statisticsScoresSeason);
       const statisticsScoresPhase = normalizeStatisticsScoresPhase(route.statisticsScoresPhase);
@@ -605,6 +609,9 @@ export function parseAppRoute(pathname = '/', search = '') {
           statisticsStandingsSeason: parseQueryValue(searchParams, 'season'),
         });
       }
+      if (statisticsSubview === 'playoffs') {
+        return normalizeAppRoute({ activeTab: 'statistics', statisticsView: 'playoffs' });
+      }
       if (statisticsSubview === 'scores') {
         return normalizeAppRoute({
           activeTab: 'statistics',
@@ -774,6 +781,9 @@ export function buildAppPath(route) {
         return `/statistics/standings${buildQueryString([
           ['season', normalized.statisticsStandingsSeason],
         ])}`;
+      }
+      if (normalized.statisticsView === 'playoffs') {
+        return '/statistics/playoffs';
       }
       if (normalized.statisticsView === 'scores') {
         return `/statistics/scores${buildQueryString([

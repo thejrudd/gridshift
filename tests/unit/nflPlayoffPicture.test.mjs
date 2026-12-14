@@ -1,0 +1,179 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { buildPlayoffPicture, PLAYOFF_MARKS } from '../../src/utils/nflPlayoffPicture.js';
+
+const DIVISIONS = {
+  'AFC East': ['BUF', 'MIA', 'NE', 'NYJ'],
+  'AFC North': ['BAL', 'CIN', 'CLE', 'PIT'],
+  'AFC South': ['HOU', 'IND', 'JAX', 'TEN'],
+  'AFC West': ['DEN', 'KC', 'LV', 'LAC'],
+  'NFC East': ['DAL', 'NYG', 'PHI', 'WSH'],
+  'NFC North': ['CHI', 'DET', 'GB', 'MIN'],
+  'NFC South': ['ATL', 'CAR', 'NO', 'TB'],
+  'NFC West': ['ARI', 'LAR', 'SF', 'SEA'],
+};
+
+const TEAMS = Object.entries(DIVISIONS).flatMap(([division, ids]) => ids.map((id) => ({
+  id,
+  name: id,
+  division,
+  conference: division.split(' ')[0],
+})));
+
+const publishedSchedule = JSON.parse(readFileSync(new URL('../../public/season-schedule.json', import.meta.url), 'utf8'));
+const SCHEDULE_WEEKS = Object.entries(publishedSchedule.weeks)
+  .map(([week, games]) => ({ week: Number(week), games }))
+  .sort((left, right) => left.week - right.week);
+
+function rng(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+function strengths(seed) {
+  const random = rng(seed);
+  return new Map(TEAMS.map((team) => [team.id, random()]));
+}
+
+function playGame(game, random, strength) {
+  const away = strength.get(game.awayTeam);
+  const home = strength.get(game.homeTeam);
+  const roll = random();
+  if (roll < 0.01) return { ...game, status: 'STATUS_FINAL', awayScore: 20, homeScore: 20 };
+  const awayWins = random() < away / (away + home + 0.0001);
+  const winnerScore = 17 + Math.floor(random() * 21);
+  const loserScore = Math.floor(random() * winnerScore);
+  return {
+    ...game,
+    status: 'STATUS_FINAL',
+    awayScore: awayWins ? winnerScore : loserScore,
+    homeScore: awayWins ? loserScore : winnerScore,
+  };
+}
+
+function seasonThrough(throughWeek, seed) {
+  const random = rng(seed * 7919);
+  const strength = strengths(seed);
+  return SCHEDULE_WEEKS.map(({ week, games }) => ({
+    week,
+    games: games.map((game) => (week <= throughWeek ? playGame(game, random, strength) : { ...game, status: 'scheduled' })),
+  }));
+}
+
+// Each finish draws its own, often extreme, team strengths so that runs reach
+// the edge cases (a leader losing out, a trailer winning out).
+function completeSeason(weeks, seed) {
+  const random = rng(seed);
+  const strength = new Map(TEAMS.map((team) => {
+    const roll = random();
+    return [team.id, roll < 0.3 ? 0.02 : (roll > 0.7 ? 0.98 : roll)];
+  }));
+  return weeks.map((week) => ({
+    ...week,
+    games: week.games.map((game) => (game.status === 'STATUS_FINAL' ? game : playGame(game, random, strength))),
+  }));
+}
+
+test('seeds four division leaders first and three wild cards per conference', () => {
+  const picture = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks: seasonThrough(10, 3) } });
+  for (const conference of ['AFC', 'NFC']) {
+    const { seeds, wildCardGames, bye } = picture.conferences[conference];
+    assert.equal(seeds.length, 7);
+    assert.equal(new Set(seeds.slice(0, 4).map((row) => row.division)).size, 4);
+    assert.equal(bye.seed, 1);
+    assert.deepEqual(wildCardGames.map((game) => [game.home.seed, game.away.seed]), [[2, 7], [3, 6], [4, 5]]);
+    for (const leader of seeds.slice(0, 4)) {
+      const ordered = picture.ordering.division(DIVISIONS[leader.division]);
+      assert.equal(ordered[0], leader.teamId);
+    }
+    for (let index = 5; index < 7; index += 1) {
+      assert.ok(seeds[index - 1].winPct >= seeds[index].winPct - 1e-9, 'wild cards ordered by record');
+    }
+  }
+});
+
+test('no marks before any game or when the schedule is incomplete', () => {
+  const empty = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks: seasonThrough(0, 1) } });
+  assert.equal(empty.hasMarks, false);
+  assert.equal(empty.completedGames, 0);
+
+  const partialTeams = TEAMS.filter((team) => team.id !== 'BUF');
+  const missing = buildPlayoffPicture({ teams: partialTeams, scheduleData: { weeks: seasonThrough(17, 1) } });
+  assert.equal(missing.marksSupported, false);
+  assert.equal(missing.hasMarks, false);
+});
+
+test('a finished season marks every seed as clinched and every other club as eliminated', () => {
+  const picture = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks: seasonThrough(18, 5) } });
+  assert.equal(picture.remainingGames, 0);
+  assert.equal(picture.seasonComplete, true);
+  for (const conference of ['AFC', 'NFC']) {
+    const { seeds, hunt, eliminated } = picture.conferences[conference];
+    assert.equal(seeds[0].mark, PLAYOFF_MARKS.topSeed);
+    for (const row of seeds.slice(1, 4)) assert.equal(row.mark, PLAYOFF_MARKS.division);
+    for (const row of seeds.slice(4)) assert.equal(row.mark, PLAYOFF_MARKS.wildCard);
+    assert.equal(hunt.length, 0);
+    assert.equal(eliminated.length, 9);
+    assert.ok(seeds.every((row) => row.seedLocked));
+    assert.equal(picture.conferences[conference].lockedSeeds, 7);
+    assert.ok(picture.conferences[conference].wildCardGames.every((game) => game.set));
+  }
+});
+
+test('two-club division tie goes to the head-to-head winner', () => {
+  const teams = TEAMS.filter((team) => team.division === 'AFC East');
+  const final = (awayTeam, homeTeam, awayScore, homeScore) => ({ awayTeam, homeTeam, status: 'STATUS_FINAL', awayScore, homeScore });
+  const picture = buildPlayoffPicture({
+    teams,
+    scheduleData: {
+      weeks: [
+        { week: 1, games: [final('MIA', 'BUF', 10, 3), final('NE', 'NYJ', 3, 10)] },
+        { week: 2, games: [final('BUF', 'NE', 30, 0), final('NYJ', 'MIA', 3, 10)] },
+        { week: 3, games: [final('BUF', 'NYJ', 30, 0), final('MIA', 'NE', 0, 10)] },
+      ],
+    },
+  });
+  // BUF and MIA are 2-1; MIA beat BUF, despite BUF's better point differential.
+  assert.deepEqual(picture.ordering.division(['BUF', 'MIA', 'NE', 'NYJ']).slice(0, 2), ['MIA', 'BUF']);
+});
+
+// Soundness: from many mid- and late-season states, finish the season many
+// ways. A mark must hold in every finished season.
+test('clinch and elimination marks hold for every way the season can finish', () => {
+  let checkedMarks = 0;
+  const kinds = new Map();
+  for (const seed of [2, 11, 23, 41, 59]) {
+    for (const throughWeek of [12, 14, 15, 16, 17]) {
+      const weeks = seasonThrough(throughWeek, seed);
+      const now = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks } });
+      const marked = [...now.statusById.values()].filter((row) => row.mark || row.eliminatedDivision || row.lockedSeed);
+      if (!marked.length) continue;
+      for (const row of marked.filter((entry) => entry.lockedSeed)) kinds.set('lockedSeed', (kinds.get('lockedSeed') ?? 0) + 1);
+      for (const row of marked) kinds.set(row.mark?.id ?? 'divisionOut', (kinds.get(row.mark?.id ?? 'divisionOut') ?? 0) + 1);
+
+      for (let run = 0; run < 60; run += 1) {
+        const final = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks: completeSeason(weeks, seed * 1000 + throughWeek * 50 + run) } });
+        for (const row of marked) {
+          const end = final.statusById.get(row.teamId);
+          const context = `${row.teamId} seed ${seed} week ${throughWeek} run ${run}`;
+          if (row.clinchedTopSeed) assert.equal(end.seed, 1, context);
+          if (row.clinchedDivision) assert.ok(end.seed != null && end.seed <= 4, context);
+          if (row.clinchedPlayoff) assert.ok(end.seed != null, context);
+          if (row.eliminated) assert.equal(end.seed, null, context);
+          if (row.lockedSeed) assert.equal(end.seed, row.lockedSeed, `${context} locked seed`);
+          if (row.eliminatedDivision) assert.ok(end.seed == null || end.seed > 4, context);
+          checkedMarks += 1;
+        }
+      }
+    }
+  }
+  assert.ok(checkedMarks > 1000, `checked ${checkedMarks} marks`);
+  for (const kind of ['topSeed', 'division', 'playoff', 'eliminated', 'lockedSeed']) {
+    assert.ok(kinds.get(kind) > 0, `exercised ${kind}: ${JSON.stringify([...kinds])}`);
+  }
+});
