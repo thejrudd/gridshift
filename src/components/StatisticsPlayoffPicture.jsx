@@ -401,7 +401,7 @@ export default function StatisticsPlayoffPicture({ teams = [], scheduleData = {}
   }
 
   return (
-    <div ref={rootRef} className="statistics-playoffs">
+    <div ref={rootRef} className="statistics-playoffs" data-tour="statistics-playoffs">
       {body}
     </div>
   );

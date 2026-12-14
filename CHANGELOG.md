@@ -1749,3 +1749,13 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Shorter live game line** - Live Fantasy Matchups player cards now show only the clock, the game score, and the opponent (for example `Q2 8:44 · 14-7 IND`), so the line no longer cuts off on phones. When space runs out, the opponent drops whole instead of mid-word.
 - **Pregame-only details** - Positional rank and weather show only before kickoff. Play text and stop reasons such as `Official Timeout` move to the hover card.
 - **Open the game in Scores** - On desktop, the team logo on a player card opens that game in Statistics Scores. The game row in the player drilldown also opens Statistics Scores.
+
+## v9.6.0 - Playoff Picture
+*2026-12-14*
+
+- **Playoff Picture tab** - Statistics adds a `Playoff Picture` tab that shows each conference's seven seeds and the playoff bracket as if the regular season ended today. Desktop shows the full bracket; phones show one conference at a time with an `AFC`/`NFC` switch.
+- **Clinched seeds and set matchups** - A lock marks each seed that can no longer change, and each Wild Card game is tagged `SET` or `PROJECTED`. A banner states that the bracket is final only after Week 18.
+- **Teams still in the race** - Below the bracket, `On the bubble`, `In the hunt`, and `Eliminated` list every other team, with games back from the last seed.
+- **Seeds and clinch marks in Standings** - Once a team clinches or is eliminated, the current-season division standings show playoff seeds and the marks `*` (top seed and bye), `z` (division), `y` (wild card), `x` (playoff berth), and `e` (eliminated), with a key below the table.
+- **NFL tiebreakers** - Standings and seeds follow the NFL tiebreaker procedure for division and wild-card ties. Clinch and elimination marks use safe math, so a mark is never shown before it is certain.
+- **No-key mode** - The Playoff Picture and Standings marks use the season schedule and live results and need no provider key.

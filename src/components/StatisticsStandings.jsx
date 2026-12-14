@@ -141,7 +141,7 @@ function StandingsSection({
 }) {
   const scopeLabel = SCOPE_LABELS[scope] ?? scope;
   return (
-    <section className="statistics-standings-section">
+    <section className="statistics-standings-section" data-tour={`standings-${scope}`}>
       <div className="statistics-standings-table" role="table" aria-label={`${scopeLabel} standings`}>
         <div className="statistics-standings-thead-row" role="row">
           {COLUMNS.map((column) => (

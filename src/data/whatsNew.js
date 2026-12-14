@@ -776,4 +776,36 @@ export const WHATS_NEW = [
       },
     ],
   },
+  {
+    version: '9.6.0',
+    title: 'Playoff Picture',
+    features: [
+      {
+        id: 'statistics-playoff-picture',
+        name: 'Playoff Picture',
+        description: 'See the playoff seeds and bracket as if the regular season ended today.',
+        steps: [{
+          route: { activeTab: 'statistics', statisticsView: 'playoffs' },
+          anchor: '[data-tour="statistics-playoffs"]',
+          anchorMobile: null,
+          title: 'Playoff Picture',
+          body: 'See each conference\'s seven seeds and the bracket as if the season ended today. A lock marks a clinched seed, and teams still in the race are listed below.',
+          placement: 'auto',
+        }],
+      },
+      {
+        id: 'standings-playoff-marks',
+        name: 'Seeds and clinch marks in Standings',
+        description: 'The division standings show playoff seeds and clinch marks once a team clinches or is eliminated.',
+        steps: [{
+          route: { activeTab: 'statistics', statisticsView: 'standings' },
+          anchor: '[data-tour="standings-division"]',
+          anchorMobile: null,
+          title: 'Seeds and clinch marks',
+          body: 'Once a team clinches or is eliminated, each division shows playoff seeds and marks such as z for a division title. The key below the table explains each mark.',
+          placement: 'auto',
+        }],
+      },
+    ],
+  },
 ];
