@@ -1,12 +1,17 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { buildPlayoffPicture, PLAYOFF_CONFERENCES, PLAYOFF_SEED_COUNT } from '../utils/nflPlayoffPicture';
+import { SCHEDULE_GAME_WINDOW_MS } from '../utils/scheduleResultsPolling';
+import { getStartedScheduleWeeks } from '../utils/seasonScheduleResults';
 import { formatRecord, getStandingRowStyle, getTeamName } from './statistics/standings/standingsFormat';
 import { PlayoffMark, PlayoffMarkLegend } from './statistics/standings/standingsShared';
 
 // Full two-sided bracket when the page has room for seven columns; below
 // that, one conference at a time with the rounds stacked.
 const FULL_BRACKET_MIN_WIDTH = 1000;
+// Results load after the page opens; wait this long before calling them
+// unavailable, so a fresh load does not flash the failure message.
+const RESULTS_GRACE_MS = 10_000;
 
 const teamLogo = (teamId) => `https://a.espncdn.com/i/teamlogos/nfl/500/${String(teamId).toLowerCase()}.png`;
 
@@ -331,7 +336,7 @@ function ConferenceSwitch({ value, onChange }) {
   );
 }
 
-function BracketKey({ marks }) {
+function BracketKey({ marks, showGamesBack = false }) {
   return (
     <PlayoffMarkLegend
       marks={marks}
@@ -342,10 +347,18 @@ function BracketKey({ marks }) {
         </li>
       )}
       trailing={(
-        <li>
-          <MatchupTag set />
-          <span>Matchup final</span>
-        </li>
+        <>
+          <li>
+            <MatchupTag set />
+            <span>Matchup final</span>
+          </li>
+          {showGamesBack && (
+            <li>
+              <span className="statistics-playoffs-hunt-gb-head" aria-hidden="true">GB</span>
+              <span>Games behind the 7 seed</span>
+            </li>
+          )}
+        </>
       )}
     />
   );
@@ -355,6 +368,12 @@ export default function StatisticsPlayoffPicture({ teams = [], scheduleData = {}
   const { darkMode } = useTheme();
   const [rootRef, width] = useContainerWidth();
   const [selectedConference, setSelectedConference] = useState(PLAYOFF_CONFERENCES[0]);
+  const [openedAt] = useState(() => Date.now());
+  const [graceOver, setGraceOver] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setGraceOver(true), RESULTS_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const picture = useMemo(() => buildPlayoffPicture({ teams, scheduleData }), [teams, scheduleData]);
   const conferences = PLAYOFF_CONFERENCES
     .map((id) => picture.conferences[id])
@@ -364,13 +383,23 @@ export default function StatisticsPlayoffPicture({ teams = [], scheduleData = {}
   if (conferences.length !== PLAYOFF_CONFERENCES.length) {
     body = <div className="statistics-playoffs-empty" role="status">The playoff picture is not available.</div>;
   } else if (picture.completedGames === 0) {
-    body = <div className="statistics-playoffs-empty" role="status">The playoff picture starts after Week 1.</div>;
+    // A Week 1 game that should be final by now means the results failed to
+    // load, not that the season has not started.
+    const resultsDue = getStartedScheduleWeeks(scheduleData, openedAt - SCHEDULE_GAME_WINDOW_MS).length > 0;
+    body = (
+      <div className="statistics-playoffs-empty" role="status">
+        {!resultsDue
+          ? 'The playoff picture starts after Week 1.'
+          : (graceOver ? 'Game results are not available right now.' : 'Loading game results…')}
+      </div>
+    );
   } else {
     const [afc, nfc] = conferences;
     const cardProps = { darkMode, onOpenSchedule };
     const marks = conferences.flatMap((conference) => [
       ...conference.seeds, ...conference.bubble, ...conference.hunt, ...conference.eliminated,
     ].map((row) => row.mark));
+    const showGamesBack = conferences.some((conference) => conference.bubble.length || conference.hunt.length);
     const wide = width >= FULL_BRACKET_MIN_WIDTH;
     const active = conferences.find((conference) => conference.id === selectedConference) ?? afc;
 
@@ -378,7 +407,7 @@ export default function StatisticsPlayoffPicture({ teams = [], scheduleData = {}
       <>
         <Banner complete={picture.seasonComplete} />
         <FullBracket afc={afc} nfc={nfc} cardProps={cardProps} />
-        <BracketKey marks={marks} />
+        <BracketKey marks={marks} showGamesBack={showGamesBack} />
         <div className="statistics-playoffs-hunt-grid">
           <HuntSection conference={afc} onOpenSchedule={onOpenSchedule} />
           <HuntSection conference={nfc} onOpenSchedule={onOpenSchedule} />
@@ -395,7 +424,7 @@ export default function StatisticsPlayoffPicture({ teams = [], scheduleData = {}
           <Slot>AFC champion</Slot>
           <Slot>NFC champion</Slot>
         </section>
-        <BracketKey marks={marks} />
+        <BracketKey marks={marks} showGamesBack={showGamesBack} />
       </>
     );
   }

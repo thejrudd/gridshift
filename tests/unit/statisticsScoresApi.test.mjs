@@ -113,3 +113,60 @@ test('Statistics Scores reports a stale local sidecar instead of rendering the w
     globalThis.fetch = originalFetch;
   }
 });
+
+async function withFetch(handler, run) {
+  const originalFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url, options) => {
+    urls.push(String(url));
+    return handler(String(url), options);
+  };
+  try {
+    return { result: await run(), urls };
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+const SERVER_BLOCKED = () => ({
+  ok: false,
+  status: 502,
+  json: async () => ({ ok: false, provider: 'espn', error: 'ESPN scoreboard returned 403.' }),
+});
+
+test('ESPN week falls back to the browser when ESPN refuses the server', async () => {
+  const scoreboard = { events: [{ id: '401' }] };
+  const { result, urls } = await withFetch(
+    (url) => (url.startsWith('/api/') ? SERVER_BLOCKED() : { ok: true, json: async () => scoreboard }),
+    () => getStatisticsScoresEspnWeek({ season: 2026, phase: 'regular', week: 14 }),
+  );
+
+  assert.equal(urls.length, 2);
+  assert.equal(urls[1], 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=14&dates=2026');
+  assert.deepEqual(result.scoreboard, scoreboard);
+  assert.equal(result.phase, 'regular');
+  assert.equal(result.week, 14);
+  assert.equal(result.source, 'browser');
+  assert.ok(Number.isFinite(Date.parse(result.cache.fetchedAt)));
+});
+
+test('ESPN week reports the server error when the browser fallback also fails', async () => {
+  await assert.rejects(
+    withFetch(
+      (url) => (url.startsWith('/api/') ? SERVER_BLOCKED() : { ok: false, status: 403, json: async () => ({}) }),
+      () => getStatisticsScoresEspnWeek({ season: 2026, phase: 'regular', week: 14 }),
+    ),
+    /ESPN scoreboard returned 403\./,
+  );
+});
+
+test('ESPN week does not fall back after the caller aborts', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const { urls } = await withFetch(
+    () => { throw new DOMException('Aborted', 'AbortError'); },
+    () => getStatisticsScoresEspnWeek({ season: 2026, phase: 'regular', week: 14, signal: controller.signal })
+      .catch(() => null),
+  );
+  assert.equal(urls.length, 1);
+});

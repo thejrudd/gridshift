@@ -1759,3 +1759,10 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Seeds and clinch marks in Standings** - Once a team clinches or is eliminated, the current-season division standings show playoff seeds and the marks `*` (top seed and bye), `z` (division), `y` (wild card), `x` (playoff berth), and `e` (eliminated), with a key below the table.
 - **NFL tiebreakers** - Standings and seeds follow the NFL tiebreaker procedure for division and wild-card ties. Clinch and elimination marks use safe math, so a mark is never shown before it is certain.
 - **No-key mode** - The Playoff Picture and Standings marks use the season schedule and live results and need no provider key.
+
+## v9.6.1 - Live Results Fallback
+*2026-12-14*
+
+- **Game results stay current** - Standings, Playoff Picture, Schedule, and Scores keep updating as games end, even when the server cannot reach the score service. Your browser now loads the week's results directly, so records, clinch marks, and eliminated teams match the latest finals.
+- **Clear status when results are missing** - The Playoff Picture says `Loading game results…` while results load and `Game results are not available right now.` if none arrive, instead of saying the playoff picture starts after Week 1.
+- **Games back in the key** - The Playoff Picture key now explains `GB` as games behind the 7 seed, so it reads on touch screens too.

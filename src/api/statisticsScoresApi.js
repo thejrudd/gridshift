@@ -1,3 +1,4 @@
+import { fetchEspnScoreboardWeek, NFL_SEASON_PHASES } from '../utils/espnNflScoreboard.js';
 import { normalizeStatisticsScoresProvider } from '../utils/statisticsScoresProvider.js';
 
 async function parseScoresResponse(response, fallbackMessage) {
@@ -58,7 +59,7 @@ export async function getStatisticsScoresGames({ season, phase, source, signal }
   return payload;
 }
 
-export async function getStatisticsScoresEspnWeek({ season, phase, week, signal } = {}) {
+async function getServerEspnWeek({ season, phase, week, signal }) {
   const params = appendPhase(new URLSearchParams({
     season: String(season),
     week: String(week),
@@ -73,6 +74,36 @@ export async function getStatisticsScoresEspnWeek({ season, phase, week, signal 
     throw new Error('The Statistics Scores ESPN response used the wrong NFL phase.');
   }
   return payload;
+}
+
+// The server proxy is the first choice. ESPN can refuse the server's network
+// (a 403 for a blocked host) while it still answers browsers, so a failed
+// proxy request asks ESPN from the browser and returns the same envelope.
+// Every scoreboard consumer (Standings, Playoff Picture, Schedule, Scores,
+// heatmap) reads this function, so the records stay current either way.
+export async function getStatisticsScoresEspnWeek({ season, phase, week, signal } = {}) {
+  try {
+    return await getServerEspnWeek({ season, phase, week, signal });
+  } catch (serverError) {
+    if (signal?.aborted) throw serverError;
+    const resolvedPhase = normalizePhase(phase) ?? NFL_SEASON_PHASES.REGULAR;
+    try {
+      const scoreboard = await fetchEspnScoreboardWeek({ season, week, phase: resolvedPhase, signal });
+      return {
+        ok: true,
+        provider: 'espn',
+        source: 'browser',
+        season: Number(season),
+        phase: resolvedPhase,
+        week: Number(week),
+        scoreboard,
+        cache: { hit: false, fetchedAt: new Date().toISOString() },
+      };
+    } catch (browserError) {
+      if (signal?.aborted) throw browserError;
+      throw serverError;
+    }
+  }
 }
 
 export async function getStatisticsScoresLiveWeek({ season, phase, week, signal } = {}) {

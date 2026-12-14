@@ -1,6 +1,6 @@
 # Playoff Picture
 
-Statistics → Standings (division breakdown) and Statistics → Playoff Picture (`/statistics/playoffs`). Current season only. All data comes from the published schedule plus final ESPN scores, so both views work with no provider key.
+Statistics → Standings (division breakdown) and Statistics → Playoff Picture (`/statistics/playoffs`). Current season only. All data comes from the published schedule plus final ESPN scores, so both views work with no provider key. Scores come through the server proxy first; when it fails (for example, ESPN refuses the server's network), the browser asks ESPN's public scoreboard directly (`getStatisticsScoresEspnWeek` in `src/api/statisticsScoresApi.js`).
 
 ## Files
 
@@ -37,10 +37,10 @@ Marks are safe: a mark appears only when no remaining result can undo it. A mark
 ## Display rules
 
 - The division breakdown shows seeds and marks only after the first club clinches or is eliminated. The key under the table lists only the marks in use. The key is the touch answer for the mark's hover title.
-- The Playoff Picture shows a centered message until Week 1 has a final score.
+- The Playoff Picture shows a centered message until Week 1 has a final score. When a Week 1 game should be final by now but no result loaded, the message says results are loading, then, after 10 seconds without results, that they are not available.
 - Layout: when the page is at least 1000px wide, a two-sided bracket (AFC flows right, NFC flows left, Super Bowl in the middle), then the key, then both conferences' outside-the-seeds lists. Below that width: an AFC/NFC switch, then one conference's rounds stacked, its outside-the-seeds list, the Super Bowl, and the key. Width comes from the page container, not the viewport, because the sidebar takes room on desktop.
 - A banner says the bracket is projected and final after Week 18; after the last game it says the seeds are final. Each conference shows "N of 7 seeds locked"; each Wild Card game carries a Projected or Set tag.
-- Outside the seeds: "On the bubble" (within `BUBBLE_GAMES_BACK`, 1 game, of the 7 seed), "In the hunt" (the rest not eliminated), and "Eliminated" chips. GB is games behind the 7 seed.
+- Outside the seeds: "On the bubble" (within `BUBBLE_GAMES_BACK`, 1 game, of the 7 seed), "In the hunt" (the rest not eliminated), and "Eliminated" chips. GB is games behind the 7 seed. The key lists GB whenever a bubble or hunt list shows, because the column heading's hover title does not work on touch.
 - The key lists the lock, the marks in use, and the Set tag. It is the touch answer for hover titles.
 - Cards and hunt rows are buttons that open the team's schedule.
 - Design mockups: the GridShift playoff bracket design canvas (options A desktop and C mobile were chosen).

@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.6.0 — Playoff Picture.** Statistics adds a Playoff Picture tab with seeds and the bracket as if the season ended today, and Standings shows playoff seeds and clinch marks. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.6.1 — Live results fallback.** Standings and the Playoff Picture keep updating as games end, even when the server cannot reach the score service. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 
