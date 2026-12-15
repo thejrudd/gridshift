@@ -11,7 +11,7 @@ const players = {
 const scoringSettings = { pass_yd: 0.04, pass_td: 4, pass_int: -2, rush_yd: 0.1, rec: 1, rec_yd: 0.1, rec_td: 6 };
 const touchdown = { id: 'td', period: 2, clock_display: '8:10', type_slug: 'passing-touchdown', team: { abbreviation: 'NYG' }, short_text: "Wan'Dale Robinson 39 Yd pass from Jameis Winston", text: 'J.Winston pass deep left to W.Robinson for 39 yards, TOUCHDOWN.', stat_yardage: 39, scoring_play: true };
 const negativeRush = { id: 'loss', period: 1, clock_display: '2:00', type_slug: 'rush', team: { abbreviation: 'NYG' }, text: 'J.Winston up the middle to NYG 20 for -3 yards.', short_text: 'Jameis Winston -3 Yd Rush', stat_yardage: -3 };
-const options = { leagueId: 'league-1', platform: 'sleeper', season: 2026, week: 2, playerId: 'passer', players, team: 'NYG', opponent: 'DAL', scoringSettings };
+const options = { leagueId: 'league-1', season: 2026, week: 2, playerId: 'passer', players, team: 'NYG', opponent: 'DAL', scoringSettings };
 const access = { live: { enabled: true, leagueAllowed: true, accessCodeRequired: false, capabilities: { plays: true } }, session: { enabled: true } };
 
 function fakeApi(status = access) {
@@ -76,7 +76,7 @@ test('non-allowlisted, unsupported and locked sessions never request provider ga
     assert.deepEqual(api.calls.map(([name]) => name), ['status']);
   }
   const api = fakeApi();
-  assert.equal((await loadPlayerMatchupTimeline({ ...options, platform: 'espn' }, api)).status, 'unavailable');
+  assert.equal((await loadPlayerMatchupTimeline({ ...options, leagueId: null }, api)).status, 'unavailable');
   assert.equal(api.calls.length, 0);
 });
 

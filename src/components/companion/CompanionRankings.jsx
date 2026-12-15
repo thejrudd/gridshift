@@ -491,7 +491,7 @@ export default function CompanionRankings({
     leagueUsers,
     league,
     season,
-    platform, selectedLeagueId,
+    selectedLeagueId,
     currentFantasyWeek,
     myRoster,
     getUserDisplayName,
@@ -1435,7 +1435,7 @@ export default function CompanionRankings({
           gesture come from the --gs-load-* tokens; see docs/Loading Motion.md. */}
       <LoadingSwap
         loading={rowsPending}
-        navigationScope={`rankings:${platform}:${selectedLeagueId}:${season}`}
+        navigationScope={`rankings:${selectedLeagueId}:${season}`}
         resetKey={`${selectedSeasonKey}:${isAdpMode ? 'adp' : 'scoring'}`}
         skeleton={<SkeletonRows count={6} height="3.5rem" className="px-4 py-4" />}
       >

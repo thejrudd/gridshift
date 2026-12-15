@@ -248,13 +248,12 @@ function buildStatRankMaps(statKeys, sleeperIdA, sleeperIdB, seasonStats, player
  */
 export default function CompareFantasyPanel({ sleeperIdA, sleeperIdB, onEdgeSummaryChange }) {
   const {
-    platform, hasLeague, players, league,
+    hasLeague, players, league,
     currentFantasyWeek,
     seasonStats, weeklyStats,
     scoringSettings, scheduleMap,
     statsLoading, loadSeasonStats,
   } = useSleeperBase();
-  const fantasyPlatformLabel = platform === 'espn' ? 'ESPN' : 'Sleeper';
 
   // Trigger stats load if not yet loaded (same pattern as all Companion views)
   useEffect(() => {
@@ -385,7 +384,7 @@ export default function CompareFantasyPanel({ sleeperIdA, sleeperIdB, onEdgeSumm
     return (
       <div className="flex flex-col items-center justify-center py-20 px-6 gap-3">
         <span className="text-sm text-center" style={{ color: 'var(--color-label-secondary)' }}>
-          Connect a {fantasyPlatformLabel} league in the Companion tab to see fantasy stats.
+          Connect a Sleeper league in the Companion tab to see fantasy stats.
         </span>
       </div>
     );
@@ -398,7 +397,7 @@ export default function CompareFantasyPanel({ sleeperIdA, sleeperIdB, onEdgeSumm
           Select players above to see fantasy comparison.
         </span>
         <span className="text-xs text-center" style={{ color: 'var(--color-label-quaternary)' }}>
-          Players not found in your {fantasyPlatformLabel} league will show &ldquo;—&rdquo;.
+          Players not found in your Sleeper league will show &ldquo;—&rdquo;.
         </span>
       </div>
     );

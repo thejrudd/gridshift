@@ -274,7 +274,7 @@ export default function CompanionDefense({
 }) {
   const {
     hasLeague,
-    platform, selectedLeagueId,
+    selectedLeagueId,
     season,
     players,
     weeklyStats,
@@ -585,7 +585,7 @@ export default function CompanionDefense({
           </div>
           <LoadingSwap
             loading={loading}
-            navigationScope={`defenses:${platform}:${selectedLeagueId}:${season}`}
+            navigationScope={`defenses:${selectedLeagueId}:${season}`}
             resetKey={`${season}:${state.stat}:${state.mode}`}
             className="companion-defense-row-list"
             skeletonClassName="companion-defense-row-list"

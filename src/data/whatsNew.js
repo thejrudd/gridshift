@@ -284,7 +284,7 @@ export const WHATS_NEW = [
           anchor: '[data-tour="matchup-live-layer"]',
           anchorMobile: null,
           title: 'Fantasy Live · Alpha',
-          body: 'Follow live fantasy matchups with scores from your connected platform. This early preview will keep improving as more in-season data becomes available.',
+          body: 'Follow live fantasy matchups with scores from Sleeper. This early preview will keep improving as more in-season data becomes available.',
           placement: 'auto',
         }],
       },

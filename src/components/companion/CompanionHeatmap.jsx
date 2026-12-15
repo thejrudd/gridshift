@@ -14,7 +14,6 @@ import { buildPlayerFormRows } from '../../utils/playerDefensePerformance.js';
 import { resolveStatisticsPlayerMetaFromSleeperId } from '../../utils/playerDrilldown.js';
 import { getPlayerAvailabilityStatus, isPlayerRuledOut } from '../../utils/playerAvailabilityStatus.js';
 import { isWaiverEligiblePlayerRecord } from '../../utils/playerEligibility.js';
-import { getEspnTeamDefensePlayerId } from '../../utils/espnFantasyAdapter.js';
 import { STADIUMS } from '../../data/stadiums';
 import { getBundledNflTeamLogoUrl } from '../../utils/companionAssetVisuals.js';
 import { TEAM_COLORS, TEAM_NAMES, getTeamPalette } from '../../data/teamColors';
@@ -715,7 +714,6 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
     league,
     season,
     nflState,
-    platform,
     selectedLeagueId,
   } = useSleeperBase();
   const statsEnhancing = useSleeperStatsEnhancing();
@@ -723,14 +721,13 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
     if (!providerPlayers) return null;
     const defenses = {};
     for (const team of ALL_TEAMS) {
-      const playerId = platform === 'espn' ? getEspnTeamDefensePlayerId(team) : team;
-      if (!playerId || providerPlayers[playerId]) continue;
+      if (providerPlayers[team]) continue;
       // League rosters and weekly stat feeds can contain D/ST without player metadata.
       const name = TEAM_NAMES[TEAM_COLOR_KEY[team] ?? team.toLowerCase()] ?? team;
-      defenses[playerId] = { team, position: 'DEF', full_name: name };
+      defenses[team] = { team, position: 'DEF', full_name: name };
     }
     return Object.keys(defenses).length ? { ...providerPlayers, ...defenses } : providerPlayers;
-  }, [platform, providerPlayers]);
+  }, [providerPlayers]);
   const rosteredPlayerIds = useMemo(() => {
     const ids = new Set();
     for (const roster of rosters ?? []) {
@@ -755,8 +752,8 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
   const liveGameTeams = liveGameState?.season === activeLiveSeason && liveGameState?.week === activeLiveWeek
     ? liveGameState.teams
     : EMPTY_HEATMAP_LIVE_TEAMS;
-  const liveStatsScopeKey = activeLiveSeason && activeLiveWeek && platform && selectedLeagueId
-    ? `${platform}:${selectedLeagueId}:${activeLiveSeason}:${activeLiveWeek}`
+  const liveStatsScopeKey = activeLiveSeason && activeLiveWeek && selectedLeagueId
+    ? `${selectedLeagueId}:${activeLiveSeason}:${activeLiveWeek}`
     : null;
   const [liveStatsRefreshKey, setLiveStatsRefreshKey] = useState(null);
   const liveStatsReadyWeek = liveStatsScopeKey && liveStatsRefreshKey === liveStatsScopeKey
@@ -1702,7 +1699,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
       displayName: row.name,
       position: row.position,
       teamId: row.team,
-      ...(platform === 'sleeper' ? { sleeperId: row.playerId } : {}),
+      sleeperId: row.playerId,
     });
   };
 
@@ -2347,7 +2344,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
           grid's sideways scroll and push later weeks off screen. */}
       <LoadingSwap
         loading={!loaded}
-        navigationScope={`heatmap:${platform}:${selectedLeagueId}:${season}`}
+        navigationScope={`heatmap:${selectedLeagueId}:${season}`}
         entrance="fade"
         resetKey={league?.league_id ?? ''}
         skeleton={(

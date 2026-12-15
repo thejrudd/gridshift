@@ -91,12 +91,11 @@ export function getFantasyPlayoffPictureFor(snapshot, currentWeek, finalWeeks = 
 
 /**
  * Current-season playoff picture data for the connected Sleeper league.
- * Other seasons and other platforms return `enabled: false`.
+ * Other seasons return `enabled: false`.
  */
 export default function useFantasyPlayoffPicture() {
-  const { platform, selectedLeagueId, league, rosters, leagueUsers, season, currentFantasyWeek } = useFantasyLeague();
-  const enabled = platform === 'sleeper'
-    && Boolean(selectedLeagueId && league)
+  const { selectedLeagueId, league, rosters, leagueUsers, season, currentFantasyWeek } = useFantasyLeague();
+  const enabled = Boolean(selectedLeagueId && league)
     && String(season) === String(AVAILABLE_SLEEPER_SEASONS[0]);
   const [state, setState] = useState({ key: null, snapshot: null, error: false, scope: null });
   const [tick, setTick] = useState(0);

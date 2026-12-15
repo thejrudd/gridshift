@@ -29,7 +29,6 @@ Resolved: built on the current `v9.3-dashboard-updates` working tree; group colo
 | Group colours | `.pmd-proj [data-group=…]` tones in `PlayerMatchupBreakdown.css` |
 | Live projected finish | `getPaceAdjustedProjection()` per starter; team value `paceExpectedA/B` from `buildMatchupWinProbability()` |
 | Pregame projection once settled | Recorded baselines (`useMatchupProjectionBaselines`, `summarizeRecordedPregameProjection`), then current external projection, then forecast — same order as the masthead |
-| ESPN derived rows | The `loadEspnFantasyGameLogWeekRow` effect inside `TeamScoreBreakdown` |
 | Dialog frame and reveal | `PlayerMatchupBreakdown` dialog (`Modal`, mobile sheet, container queries), `gridshift-reveal` |
 | Demo data | `src/dev/liveSandbox/*` (Sandbox Squad, 2025 Week 12) |
 
@@ -44,10 +43,10 @@ The drilldown receives values Matchups has already computed rather than recomput
 
 ## Steps
 
-1. **Model** — new pure `src/utils/teamScoringDrilldownModel.js`. Input: one side's `enrichedSlots` entries with `slotPos`, the totals above, scoring settings, weekly stats, player points, recorded baselines, ESPN derived rows, phase. Output: `phase`, `spots[]` (key, label, player or empty, game status, projected / actual / pace values, grouped projected and actual rows), group totals, category rows tagged with spot, player and group, and team totals. Export `getFantasyBreakdownGroupId` if the model needs it rather than duplicating the mapping.
+1. **Model** — new pure `src/utils/teamScoringDrilldownModel.js`. Input: one side's `enrichedSlots` entries with `slotPos`, the totals above, scoring settings, weekly stats, player points, recorded baselines, phase. Output: `phase`, `spots[]` (key, label, player or empty, game status, projected / actual / pace values, grouped projected and actual rows), group totals, category rows tagged with spot, player and group, and team totals. Export `getFantasyBreakdownGroupId` if the model needs it rather than duplicating the mapping.
 2. **Component** — new `src/components/companion/TeamScoringDrilldown.jsx` and `TeamScoringDrilldown.css` (`tsd-*` classes, semantic tokens only). Phase rule: no starter started → Pregame; started and not settled → Live; `matchupIsSettled` → Final. Cross-filter state `{ spot, group }` lives in the component; bars keep stable keys and change by class and width transitions, so selection never remounts a chart. Interactive parts are buttons with `aria-pressed`; the category table stays a real table. A source line names where the numbers come from.
-3. **Wire up** — replace both `TeamScoreBreakdown` mounts (bye week and normal) and pass the side's slots and totals; opponent scorecards open the same drilldown. Move the ESPN derived-row effect into the new component, then delete `TeamScoreBreakdown`.
-4. **Tests** — `tests/unit/teamScoringDrilldownModel.test.mjs`: totals equal the masthead values at pregame, a live replay moment and final (sandbox fixture: 125.07 / pace / 244.84); empty and extra lineup spots; negative groups; adjustment rows; ESPN path. Add a rendering test modelled on `playerMatchupRendering.test.mjs`. Keep `fantasyMatchupBreakdown.test.mjs` passing.
+3. **Wire up** — replace both `TeamScoreBreakdown` mounts (bye week and normal) and pass the side's slots and totals; opponent scorecards open the same drilldown. Then delete `TeamScoreBreakdown`.
+4. **Tests** — `tests/unit/teamScoringDrilldownModel.test.mjs`: totals equal the masthead values at pregame, a live replay moment and final (sandbox fixture: 125.07 / pace / 244.84); empty and extra lineup spots; negative groups; adjustment rows. Add a rendering test modelled on `playerMatchupRendering.test.mjs`. Keep `fantasyMatchupBreakdown.test.mjs` passing.
 5. **Docs** — `docs/Fantasy Live.md` (drill-ins), `docs/Where To Edit.md` (new files), `docs/Scoring Call Sites.md` (new scoring call site), `docs/Loading Motion.md` (reveal), and a `TO_DO.md` entry. AGENTS.md / CLAUDE.md unchanged.
 
 ## Validation

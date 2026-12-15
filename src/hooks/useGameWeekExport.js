@@ -189,7 +189,6 @@ const INITIAL_STATE = {
 
 export default function useGameWeekExport() {
   const {
-    platform,
     selectedLeagueId,
     league,
     rosters,
@@ -236,7 +235,7 @@ export default function useGameWeekExport() {
     nflDetail = 'box_score',
     exportMode = 'full',
   } = {}) => {
-    if (platform !== 'sleeper' || !selectedLeagueId || !league) {
+    if (!selectedLeagueId || !league) {
       throw new Error('Connect a Sleeper league before exporting stats.');
     }
 
@@ -469,7 +468,6 @@ export default function useGameWeekExport() {
         fantasyWeek: normalizedWeek,
         nflPhase: 'regular',
         nflWeek: normalizedWeek,
-        platform,
         league,
         rosters,
         leagueUsers,
@@ -583,7 +581,6 @@ export default function useGameWeekExport() {
     linkedLeagueHistory,
     loadMatchups,
     loadPlayers,
-    platform,
     players,
     rosters,
     season,

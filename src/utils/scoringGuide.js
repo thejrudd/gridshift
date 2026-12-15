@@ -221,7 +221,6 @@ export function filterScoringGroups(groups, {
     stats: group.stats.filter((stat) => {
       const meta = getScoringRuleMeta(stat.key);
       if (!includeIDP && IDP_KEY.test(stat.key) && showActiveOnly) return false;
-      if (stat.espnOnly && scoring?.provider !== 'espn') return false;
       if (showActiveOnly && !isScoringRuleRosterEligible(stat.key, rosterPositions)) return false;
       if (position !== 'ALL' && !meta.roles.has(position)) return false;
       if (playType !== 'ALL' && !meta.playTypes.has(playType)) return false;

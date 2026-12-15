@@ -59,12 +59,9 @@ export const DEFAULT_SCORING = {
   fum_ret_td: 6.0,
   st_td: 6.0,
   // GridShift-only and never in a Sleeper stat line: Sleeper pays a return TD
-  // through `st_td`, ESPN through `kr_td` / `pr_td`. A nonzero default here
+  // through `st_td`. A nonzero default here
   // scored phantom points in every Sleeper league, which never lists it.
   ret_td: 0.0,
-  team_win: 0.0,       // ESPN-only NFL team result bonus
-  team_loss: 0.0,      // ESPN-only NFL team result penalty
-  team_tie: 0.0,       // ESPN-only NFL team result bonus/penalty
   kr_td: 0.0,          // kickoff return TD
   pr_td: 0.0,          // punt return TD
   blk_kick: 2.0,
@@ -179,7 +176,7 @@ export const DEFAULT_SCORING = {
   def_kr_yd: 0.0,
   def_pr_yd: 0.0,
   sack: 0.0,              // team DST sack (distinct from idp_sack)
-  sack_half: 0.0,         // ESPN "1/2 Sack" scoring unit
+  sack_half: 0.0,         // half-sack scoring unit
   sack_yd: 0.0,           // team DST sack yards
   int: 0.0,               // team DST interception
   int_ret_yd: 0.0,        // team DST INT return yards
@@ -187,14 +184,14 @@ export const DEFAULT_SCORING = {
   tkl: 0.0,               // team DST tackles
   tkl_solo: 0.0,
   tkl_ast: 0.0,
-  tkl_3: 0.0,             // ESPN "Every 3 Total Tackles"
-  tkl_5: 0.0,             // ESPN "Every 5 Total Tackles"
+  tkl_3: 0.0,             // every 3 total tackles
+  tkl_5: 0.0,             // every 5 total tackles
   tkl_loss: 0.0,
   qb_hit: 0.0,            // team DST QB hit
-  def_kr_yd_10: 0.0,      // ESPN "Every 10 kickoff return yards"
-  def_kr_yd_25: 0.0,      // ESPN "Every 25 kickoff return yards"
-  def_pr_yd_10: 0.0,      // ESPN "Every 10 punt return yards"
-  def_pr_yd_25: 0.0,      // ESPN "Every 25 punt return yards"
+  def_kr_yd_10: 0.0,      // every 10 kickoff return yards
+  def_kr_yd_25: 0.0,      // every 25 kickoff return yards
+  def_pr_yd_10: 0.0,      // every 10 punt return yards
+  def_pr_yd_25: 0.0,      // every 25 punt return yards
   pts_allow: 0.0,         // per-point-allowed (rate; mutually exclusive with tier brackets)
   pts_allow_0: 0.0,
   pts_allow_1_6: 0.0,
@@ -221,15 +218,6 @@ export const DEFAULT_SCORING = {
 };
 
 const ROUND_2 = (value) => Math.round(value * 100) / 100;
-export const ESPN_APPLIED_STAT_FALLBACK_PREFIX = 'espn_stat_';
-
-const IDP_POSITIONS = new Set(['DL', 'DE', 'DT', 'LB', 'ILB', 'OLB', 'DB', 'CB', 'S', 'SS', 'FS']);
-const IDP_SCORING_KEYS = new Set([
-  'idp_tkl', 'idp_tkl_solo', 'idp_tkl_ast', 'idp_tkl_loss', 'idp_sack', 'idp_sack_yd',
-  'idp_int', 'idp_int_ret_yd', 'idp_int_td', 'idp_ff', 'idp_fr', 'idp_fr_yd', 'idp_fr_td',
-  'idp_def_td', 'idp_pd', 'idp_qbhit', 'idp_safety', 'idp_blk_kick',
-  'bonus_sack_2p', 'bonus_tkl_10p', 'idp_pass_def_3p',
-]);
 
 function normalizePosition(position) {
   const pos = String(position ?? '').toUpperCase();
@@ -277,148 +265,16 @@ function getCachedPositionScoringSettings(scoring, position) {
   return merged;
 }
 
-function remapLegacyEspnScoringProfile(scoring, flat) {
-  const sourceMeta = scoring?.sourceMeta ?? {};
-  const statIdMap = sourceMeta.statIdMap;
-  const rawRows = sourceMeta.rawScoringItems;
-  const hasStatIdMap = statIdMap && typeof statIdMap === 'object';
-  const hasRawRows = Array.isArray(rawRows) && rawRows.length > 0;
-  if (
-    scoring?.provider !== 'espn'
-    || (!hasStatIdMap && !hasRawRows)
-  ) {
-    return {
-      settings: flat,
-      positionOverrides: scoring?.positionOverrides ?? {},
-      sourceMeta: scoring?.sourceMeta ?? null,
-    };
-  }
-
-  const nextSettings = { ...flat };
-  const nextOverrides = {};
-  for (const [position, overrides] of Object.entries(scoring?.positionOverrides ?? {})) {
-    nextOverrides[position] = { ...overrides };
-  }
-  const nextStatIdMap = {};
-  const staleKeys = new Set();
-  const stillCurrentKeys = new Set();
-  const seenStatIds = new Set();
-
-  const applyEspnMapping = (statId, legacyKey, points = null, pointsOverrides = null) => {
-    const nextKey = mapEspnStatIdToSettingKey(statId);
-    const normalizedOverrides = normalizeEspnPointsOverrides(pointsOverrides);
-    if (!nextKey && Object.keys(normalizedOverrides).length === 0) return null;
-    if (nextKey) nextStatIdMap[statId] = nextKey;
-    seenStatIds.add(String(statId));
-
-    if (legacyKey === nextKey) {
-      stillCurrentKeys.add(legacyKey);
-    } else if (legacyKey) {
-      staleKeys.add(legacyKey);
-    }
-
-    const rawValue = points === null || points === undefined ? NaN : Number(points);
-    const legacyValue = Number(flat[legacyKey]);
-    if (nextKey && Number.isFinite(rawValue)) {
-      nextSettings[nextKey] = rawValue;
-    } else if (nextKey && Number.isFinite(legacyValue)) {
-      nextSettings[nextKey] = legacyValue;
-    }
-
-    for (const [position, overrideValue] of Object.entries(normalizedOverrides)) {
-      if (!Number.isFinite(Number(overrideValue))) continue;
-      const overrideKey = mapEspnStatIdToSettingKey(statId, { position }) ?? nextKey;
-      if (!overrideKey) continue;
-      stillCurrentKeys.add(overrideKey);
-      nextOverrides[position] = {
-        ...(nextOverrides[position] ?? {}),
-        [overrideKey]: Number(overrideValue),
-      };
-    }
-
-    if (Object.keys(normalizedOverrides).length === 0 && legacyKey) {
-      for (const [position, overrides] of Object.entries(nextOverrides)) {
-        const legacyOverride = overrides?.[legacyKey];
-        if (Number.isFinite(Number(legacyOverride))) {
-          const overrideKey = mapEspnStatIdToSettingKey(statId, { position }) ?? nextKey;
-          if (overrideKey) {
-            overrides[overrideKey] = Number(legacyOverride);
-            stillCurrentKeys.add(overrideKey);
-          }
-        }
-      }
-    }
-
-    return nextKey;
-  };
-
-  const nextRawRows = hasRawRows
-    ? rawRows.map((item) => ({
-        ...item,
-        mappedKey: applyEspnMapping(item?.statId, item?.mappedKey, item?.points, item?.pointsOverrides),
-        pointsOverrides: normalizeEspnPointsOverrides(item?.pointsOverrides),
-      }))
-    : rawRows;
-
-  if (hasStatIdMap) {
-    for (const [statId, legacyKey] of Object.entries(statIdMap)) {
-      if (seenStatIds.has(String(statId))) continue;
-      applyEspnMapping(statId, legacyKey);
-    }
-  }
-
-  for (const staleKey of staleKeys) {
-    if (!staleKey || stillCurrentKeys.has(staleKey) || !(staleKey in DEFAULT_SCORING)) continue;
-    nextSettings[staleKey] = DEFAULT_SCORING[staleKey];
-    for (const overrides of Object.values(nextOverrides)) {
-      if (overrides && staleKey in overrides) delete overrides[staleKey];
-    }
-  }
-
-  return {
-    settings: nextSettings,
-    positionOverrides: nextOverrides,
-    sourceMeta: {
-      ...sourceMeta,
-      statIdMap: nextStatIdMap,
-      rawScoringItems: nextRawRows,
-      migratedLegacyStatIdMap: true,
-    },
-  };
-}
-
 export function normalizeScoringProfile(scoring, provider = 'sleeper') {
   const flat = getFlatScoringSettings(scoring);
   const normalizedProvider = scoring?.provider ?? provider;
-  const scoringInput = scoring && typeof scoring === 'object' ? scoring : {};
-  const remapped = remapLegacyEspnScoringProfile({ ...scoringInput, provider: normalizedProvider }, flat);
   return {
-    ...remapped.settings,
+    ...flat,
     provider: normalizedProvider,
-    settings: remapped.settings,
-    positionOverrides: remapped.positionOverrides,
-    sourceMeta: remapped.sourceMeta,
+    settings: flat,
+    positionOverrides: scoring?.positionOverrides ?? {},
+    sourceMeta: scoring?.sourceMeta ?? null,
   };
-}
-
-function normalizeEspnAppliedStatId(statId) {
-  const normalized = String(statId ?? '').trim();
-  return normalized ? normalized.replace(/[^A-Za-z0-9-]/g, '_') : null;
-}
-
-export function getEspnAppliedStatFallbackKey(statId) {
-  const normalized = normalizeEspnAppliedStatId(statId);
-  return normalized ? `${ESPN_APPLIED_STAT_FALLBACK_PREFIX}${normalized}` : null;
-}
-
-export function isEspnAppliedStatFallbackKey(key) {
-  return String(key ?? '').startsWith(ESPN_APPLIED_STAT_FALLBACK_PREFIX);
-}
-
-export function getEspnAppliedStatFallbackId(key) {
-  return isEspnAppliedStatFallbackKey(key)
-    ? String(key).slice(ESPN_APPLIED_STAT_FALLBACK_PREFIX.length)
-    : null;
 }
 
 function getAppliedFantasyPoints(stats) {
@@ -483,9 +339,6 @@ export const STAT_TO_SCORING_KEY = {
   fum_rec_td: 'fum_ret_td',    // Sleeper alternate key
   st_td: 'st_td',
   ret_td: 'ret_td',
-  team_win: 'team_win',
-  team_loss: 'team_loss',
-  team_tie: 'team_tie',
   kr_td: 'kr_td',
   pr_td: 'pr_td',
   blk_kick: 'blk_kick',
@@ -658,17 +511,14 @@ function calcPointsWithSettings(stats, settings, position = null) {
   let pts = 0;
 
   let hasRawStats = false;
-  const hasPosition = position != null && String(position).trim() !== '';
   // Sleeper scores IDP stats for whoever records them — a receiver's tackle
   // after an interception earns the league's solo-tackle points (checked
-  // against Sleeper's awarded totals). ESPN profiles keep IDP scoring to
-  // defensive positions.
-  const idpEligible = !hasPosition || settings?.provider !== 'espn' || IDP_POSITIONS.has(normalizePosition(position));
+  // against Sleeper's awarded totals).
   for (const [statKey, scoringKey] of getStatScoringEntries()) {
     const statVal = stats[statKey];
     if (!statVal) continue;
     hasRawStats = true;
-    if (positionSettings[scoringKey] && (!IDP_SCORING_KEYS.has(scoringKey) || idpEligible)) {
+    if (positionSettings[scoringKey]) {
       pts += statVal * positionSettings[scoringKey];
     }
   }
@@ -794,8 +644,6 @@ const SCORING_SETTINGS_ALIASES = {
   rush_40p:     'bonus_rush_40p',
 };
 
-const ESPN_ONLY_SCORING_KEYS = new Set(['team_win', 'team_loss', 'team_tie']);
-
 /**
  * Convert a Sleeper league's scoring_settings object to our scoring format.
  * Handles cases where scoring_settings key names differ from weekly stat key names.
@@ -805,7 +653,6 @@ export function importLeagueScoring(leagueScoringSettings) {
   const result = {};
   for (const [key, val] of Object.entries(leagueScoringSettings)) {
     const internalKey = SCORING_SETTINGS_ALIASES[key] ?? key;
-    if (ESPN_ONLY_SCORING_KEYS.has(internalKey)) continue;
     // Accept keys that are stat-scoring keys OR any key in DEFAULT_SCORING
     // (covers position-specific bonuses like bonus_rec_te that aren't stat keys)
     if (internalKey in STAT_TO_SCORING_KEY || internalKey in DEFAULT_SCORING) {
@@ -813,434 +660,6 @@ export function importLeagueScoring(leagueScoringSettings) {
     }
   }
   return result;
-}
-
-export const ESPN_SLOT_TO_POSITION = {
-  0: 'QB',
-  2: 'RB',
-  4: 'WR',
-  6: 'TE',
-  16: 'DEF',
-  17: 'K',
-};
-
-function normalizeEspnPointsOverrides(pointsOverrides = {}) {
-  const normalized = {};
-  for (const [slotId, points] of Object.entries(pointsOverrides ?? {})) {
-    if (!Number.isFinite(Number(points))) continue;
-    const normalizedSlot = normalizePosition(slotId);
-    const position = ESPN_SLOT_TO_POSITION[slotId]
-      ?? (['QB', 'RB', 'WR', 'TE', 'DEF', 'K'].includes(normalizedSlot) ? normalizedSlot : `slot:${slotId}`);
-    normalized[position] = Number(points);
-  }
-  return normalized;
-}
-
-export const ESPN_STAT_ID_TO_SCORING_KEY = {
-  0: 'pass_att',
-  1: 'pass_cmp',
-  2: 'pass_inc',
-  3: 'pass_yd',
-  4: 'pass_td',
-  15: 'pass_td_40p',
-  16: 'pass_td_50p',
-  17: 'bonus_pass_yd_300',
-  18: 'bonus_pass_yd_400',
-  19: 'pass_2pt',
-  20: 'pass_int',
-  23: 'rush_att',
-  24: 'rush_yd',
-  25: 'rush_td',
-  26: 'rush_2pt',
-  35: 'rush_td_40p',
-  36: 'rush_td_50p',
-  37: 'bonus_rush_yd_100',
-  38: 'bonus_rush_yd_200',
-  41: 'rec',
-  42: 'rec_yd',
-  43: 'rec_td',
-  44: 'rec_2pt',
-  45: 'rec_td_40p',
-  46: 'rec_td_50p',
-  53: 'rec',
-  56: 'bonus_rec_yd_100',
-  57: 'bonus_rec_yd_200',
-  58: 'rec_fd',
-  63: 'fum_rec_td',
-  64: 'pass_sack',
-  68: 'fum',
-  72: 'fum_lost',
-  74: 'fgm_50_59',
-  77: 'fgm_40_49',
-  80: 'fgm_0_39',
-  82: 'fgmiss_0_39',
-  83: 'fgm',
-  85: 'fgmiss',
-  86: 'xpm',
-  88: 'xpmiss',
-  89: 'pts_allow_0',
-  90: 'pts_allow_1_6',
-  91: 'pts_allow_7_13',
-  92: 'pts_allow_14_17',
-  93: 'blk_kick_ret_td',
-  94: 'def_td',
-  95: 'int',
-  96: 'fum_rec',
-  97: 'blk_kick',
-  98: 'safe',
-  99: 'sack',
-  100: 'sack_half',
-  101: 'kr_td',
-  102: 'pr_td',
-  103: 'def_int_td',
-  104: 'def_fum_td',
-  105: 'def_td',
-  106: 'def_ff',
-  107: 'tkl_ast',
-  108: 'tkl_solo',
-  109: 'tkl',
-  110: 'tkl_3',
-  111: 'tkl_5',
-  112: 'tkl_loss',
-  113: 'def_pass_def',
-  114: 'kr_yd',
-  115: 'pr_yd',
-  116: 'def_kr_yd_10',
-  117: 'def_kr_yd_25',
-  118: 'def_pr_yd_10',
-  119: 'def_pr_yd_25',
-  120: 'pts_allow',
-  121: 'pts_allow_18_21',
-  122: 'pts_allow_22_27',
-  123: 'pts_allow_28_34',
-  124: 'pts_allow_35_45',
-  125: 'pts_allow_46p',
-  127: 'yds_allow',
-  128: 'yds_allow_0_100',
-  129: 'yds_allow_100_199',
-  130: 'yds_allow_200_299',
-  131: 'yds_allow_300_349',
-  132: 'yds_allow_350_399',
-  133: 'yds_allow_400_449',
-  134: 'yds_allow_450_499',
-  135: 'yds_allow_500_549',
-  136: 'yds_allow_550p',
-  155: 'team_win',
-  156: 'team_loss',
-  157: 'team_tie',
-  187: 'pts_allow',
-  188: 'pts_allow_0',
-  189: 'pts_allow_1_6',
-  190: 'pts_allow_7_13',
-  191: 'pts_allow_14_17',
-  192: 'pts_allow_18_21',
-  193: 'pts_allow_22_27',
-  194: 'pts_allow_28_34',
-  195: 'pts_allow_35_45',
-  196: 'pts_allow_46p',
-  198: 'fgm_50_59',
-  200: 'fgmiss_50_59',
-  201: 'fgm_60p',
-  203: 'fgmiss_60p',
-  205: 'def_2pt',
-  206: 'def_2pt',
-  209: 'def_1pt_safe',
-  211: 'pass_fd',
-  212: 'rush_fd',
-  213: 'rec_fd',
-  214: 'fgm_yds',
-};
-
-const ESPN_DEFENSE_POSITION_STAT_ID_TO_SCORING_KEY = {
-  114: 'def_kr_yd',
-  115: 'def_pr_yd',
-};
-
-function getEspnMappingPosition(context = {}) {
-  const rawPosition = typeof context === 'string' ? context : context?.position;
-  return normalizePosition(rawPosition);
-}
-
-export function mapEspnStatIdToScoringKey(statId, context = {}) {
-  const position = getEspnMappingPosition(context);
-  if (position === 'DEF') {
-    const defenseKey = ESPN_DEFENSE_POSITION_STAT_ID_TO_SCORING_KEY[String(statId)]
-      ?? ESPN_DEFENSE_POSITION_STAT_ID_TO_SCORING_KEY[Number(statId)];
-    if (defenseKey) return defenseKey;
-  }
-  return ESPN_STAT_ID_TO_SCORING_KEY[String(statId)] ?? ESPN_STAT_ID_TO_SCORING_KEY[Number(statId)] ?? null;
-}
-
-export function mapEspnStatIdToSettingKey(statId, context = {}) {
-  const statKey = mapEspnStatIdToScoringKey(statId, context);
-  return STAT_TO_SCORING_KEY[statKey] ?? statKey;
-}
-
-export function mapEspnStatIdToContributionKey(statId, context = {}) {
-  return mapEspnStatIdToSettingKey(statId, context) ?? getEspnAppliedStatFallbackKey(statId);
-}
-
-export function importEspnScoringProfile(scoringSettings = {}) {
-  const scoringItems = Array.isArray(scoringSettings)
-    ? scoringSettings
-    : scoringSettings.scoringItems ?? [];
-  const flat = {};
-  const positionOverrides = {};
-  const statIdMap = {};
-  const rawScoringItems = [];
-  const unmappedScoringItems = [];
-
-  for (const item of scoringItems) {
-    const scoringKey = mapEspnStatIdToSettingKey(item?.statId);
-    const normalizedOverrides = normalizeEspnPointsOverrides(item?.pointsOverrides);
-    const rawItem = {
-      statId: item?.statId,
-      points: Number.isFinite(Number(item?.points)) ? Number(item.points) : null,
-      pointsOverrides: normalizedOverrides,
-      mappedKey: scoringKey,
-    };
-    rawScoringItems.push(rawItem);
-    const mappedOverrideKeys = Object.keys(normalizedOverrides)
-      .map((position) => mapEspnStatIdToSettingKey(item?.statId, { position }))
-      .filter(Boolean);
-    if (!scoringKey && mappedOverrideKeys.length === 0) {
-      unmappedScoringItems.push(rawItem);
-      continue;
-    }
-    if (scoringKey) statIdMap[item.statId] = scoringKey;
-    if (scoringKey && Number.isFinite(Number(item.points))) {
-      flat[scoringKey] = Number(item.points);
-    }
-
-    for (const [position, points] of Object.entries(normalizedOverrides)) {
-      if (!position || !Number.isFinite(Number(points))) continue;
-      const overrideKey = mapEspnStatIdToSettingKey(item?.statId, { position }) ?? scoringKey;
-      if (!overrideKey) continue;
-      positionOverrides[position] = {
-        ...(positionOverrides[position] ?? {}),
-        [overrideKey]: Number(points),
-      };
-    }
-  }
-
-  return normalizeScoringProfile({
-    provider: 'espn',
-    settings: { ...DEFAULT_SCORING, ...flat },
-    positionOverrides,
-    sourceMeta: {
-      provider: 'espn',
-      statIdMap,
-      rawScoringItems,
-      unmappedScoringItems,
-    },
-  }, 'espn');
-}
-
-export function getEspnScoringImportAudit(scoring) {
-  const sourceMeta = scoring?.sourceMeta ?? {};
-  const flat = getFlatScoringSettings(scoring);
-  const rawRows = Array.isArray(sourceMeta.rawScoringItems) ? sourceMeta.rawScoringItems : [];
-
-  if (rawRows.length > 0) {
-    const rows = rawRows.map((item) => {
-      const mappedKey = item.mappedKey ?? mapEspnStatIdToSettingKey(item.statId);
-      return {
-        statId: item.statId,
-        espnPoints: item.points,
-        espnPositionOverrides: item.pointsOverrides ?? {},
-        gridshiftKey: mappedKey,
-        gridshiftValue: mappedKey ? (flat[mappedKey] ?? null) : null,
-        status: mappedKey ? 'mapped' : 'unmapped',
-      };
-    });
-    return {
-      provider: sourceMeta.provider ?? scoring?.provider ?? null,
-      rows,
-      unmappedRows: rows.filter((row) => row.status === 'unmapped'),
-      positionOverrides: scoring?.positionOverrides ?? {},
-    };
-  }
-
-  const rows = Object.entries(sourceMeta.statIdMap ?? {}).map(([statId, mappedKey]) => ({
-    statId,
-    espnPoints: null,
-    espnPositionOverrides: {},
-    gridshiftKey: mappedKey,
-    gridshiftValue: flat[mappedKey] ?? null,
-    status: mappedKey ? 'mapped' : 'unmapped',
-  }));
-  return {
-    provider: sourceMeta.provider ?? scoring?.provider ?? null,
-    rows,
-    unmappedRows: [],
-    positionOverrides: scoring?.positionOverrides ?? {},
-  };
-}
-
-export const ESPN_DST_SCORING_INDEX_BY_POINTS = {
-  1: { group: 'Team Defense / Special Teams', label: 'Kickoff Return Yards (KR)', expectedKey: 'def_kr_yd' },
-  2: { group: 'Team Defense / Special Teams', label: 'Punt Return Yards (PR)', expectedKey: 'def_pr_yd' },
-  3: { group: 'Team Defense / Special Teams', label: 'Each Sack (SK)', expectedKey: 'sack' },
-  4: { group: 'Team Defense / Special Teams', label: 'Total Tackles (TK)', expectedKey: 'tkl' },
-  5: { group: 'Team Defense / Special Teams', label: 'Interception Return TD (INTTD)', expectedKey: 'def_int_td' },
-  6: { group: 'Team Defense / Special Teams', label: 'Fumble Return TD (FRTD)', expectedKey: 'def_fum_td' },
-  7: { group: 'Team Defense / Special Teams', label: 'Kickoff Return TD (KRTD)', expectedKey: 'kr_td' },
-  8: { group: 'Team Defense / Special Teams', label: 'Punt Return TD (PRTD)', expectedKey: 'pr_td' },
-  9: { group: 'Team Defense / Special Teams', label: 'Blocked Punt or FG return for TD (BLKKRTD)', expectedKey: 'blk_kick_ret_td' },
-  10: { group: 'Team Defense / Special Teams', label: 'Blocked Punt, PAT or FG (BLKK)', expectedKey: 'blk_kick' },
-  11: { group: 'Team Defense / Special Teams', label: 'Each Interception (INT)', expectedKey: 'int' },
-  12: { group: 'Team Defense / Special Teams', label: 'Each Fumble Recovered (FR)', expectedKey: 'fum_rec' },
-  13: { group: 'Team Defense / Special Teams', label: 'Each Fumble Forced (FF)', expectedKey: 'def_ff' },
-  14: { group: 'Team Defense / Special Teams', label: 'Each Safety (SF)', expectedKey: 'safe' },
-  15: { group: 'Team Defense / Special Teams', label: 'Stuffs (ST)', expectedKey: 'tkl_loss' },
-  16: { group: 'Team Defense / Special Teams', label: 'Passes Defensed (PD)', expectedKey: 'def_pass_def' },
-  17: { group: 'Team Defense / Special Teams', label: 'Points Allowed (PA)', expectedKey: 'pts_allow' },
-  18: { group: 'Team Defense / Special Teams', label: '0 points allowed (PA0)', expectedKey: 'pts_allow_0' },
-  19: { group: 'Team Defense / Special Teams', label: '1-6 points allowed (PA1)', expectedKey: 'pts_allow_1_6' },
-  20: { group: 'Team Defense / Special Teams', label: '7-13 points allowed (PA7)', expectedKey: 'pts_allow_7_13' },
-  21: { group: 'Team Defense / Special Teams', label: '14-17 points allowed (PA14)', expectedKey: 'pts_allow_14_17' },
-  22: { group: 'Team Defense / Special Teams', label: '18-21 points allowed (PA18)', expectedKey: 'pts_allow_18_21' },
-  23: { group: 'Team Defense / Special Teams', label: '22-27 points allowed (PA22)', expectedKey: 'pts_allow_22_27' },
-  24: { group: 'Team Defense / Special Teams', label: '28-34 points allowed (PA28)', expectedKey: 'pts_allow_28_34' },
-  25: { group: 'Team Defense / Special Teams', label: '35-45 points allowed (PA35)', expectedKey: 'pts_allow_35_45' },
-  26: { group: 'Team Defense / Special Teams', label: '46+ points allowed (PA46)', expectedKey: 'pts_allow_46p' },
-  27: { group: 'Team Defense / Special Teams', label: 'Yards Allowed (YA)', expectedKey: 'yds_allow' },
-  28: { group: 'Team Defense / Special Teams', label: 'Less than 100 total yards allowed (YA100)', expectedKey: 'yds_allow_0_100' },
-  29: { group: 'Team Defense / Special Teams', label: '100-199 total yards allowed (YA199)', expectedKey: 'yds_allow_100_199' },
-  30: { group: 'Team Defense / Special Teams', label: '200-299 total yards allowed (YA299)', expectedKey: 'yds_allow_200_299' },
-  31: { group: 'Team Defense / Special Teams', label: '300-349 total yards allowed (YA349)', expectedKey: 'yds_allow_300_349' },
-  32: { group: 'Team Defense / Special Teams', label: '350-399 total yards allowed (YA399)', expectedKey: 'yds_allow_350_399' },
-  33: { group: 'Team Defense / Special Teams', label: '400-449 total yards allowed (YA449)', expectedKey: 'yds_allow_400_449' },
-  34: { group: 'Team Defense / Special Teams', label: '450-499 total yards allowed (YA499)', expectedKey: 'yds_allow_450_499' },
-  35: { group: 'Team Defense / Special Teams', label: '500-549 total yards allowed (YA549)', expectedKey: 'yds_allow_500_549' },
-  36: { group: 'Team Defense / Special Teams', label: '550+ total yards allowed (YA550)', expectedKey: 'yds_allow_550p' },
-  37: { group: 'Team Defense / Special Teams', label: '2pt Return (2PTRET)', expectedKey: 'def_2pt' },
-  38: { group: 'Team Defense / Special Teams', label: '1pt Safety (1PSF)', expectedKey: 'def_1pt_safe' },
-  39: { group: 'Miscellaneous', label: 'Kickoff Return Yards (KR)', expectedKey: 'kr_yd' },
-  40: { group: 'Miscellaneous', label: 'Punt Return Yards (PR)', expectedKey: 'pr_yd' },
-  41: { group: 'Miscellaneous', label: 'Kickoff Return TD (KRTD)', expectedKey: 'kr_td' },
-  42: { group: 'Miscellaneous', label: 'Punt Return TD (PRTD)', expectedKey: 'pr_td' },
-  43: { group: 'Miscellaneous', label: 'Fumble Recovered for TD (FTD)', expectedKey: 'fum_ret_td' },
-  44: { group: 'Miscellaneous', label: 'Total Fumbles (FUM)', expectedKey: 'fum' },
-  45: { group: 'Miscellaneous', label: 'Total Fumbles Lost (FUML)', expectedKey: 'fum_lost' },
-  46: { group: 'Miscellaneous', label: 'Team Win (TW)', expectedKey: 'team_win' },
-  47: { group: 'Miscellaneous', label: 'Team Loss (TL)', expectedKey: 'team_loss' },
-  48: { group: 'Miscellaneous', label: 'Interception Return TD (INTTD)', expectedKey: 'def_int_td' },
-  49: { group: 'Miscellaneous', label: 'Fumble Return TD (FRTD)', expectedKey: 'def_fum_td' },
-  50: { group: 'Miscellaneous', label: 'Blocked Punt or FG return for TD (BLKKRTD)', expectedKey: 'blk_kick_ret_td' },
-  51: { group: 'Miscellaneous', label: '2pt Return (2PTRET)', expectedKey: 'def_2pt' },
-  52: { group: 'Miscellaneous', label: '1pt Safety (1PSF)', expectedKey: 'def_1pt_safe' },
-};
-
-function getScoringIndexStatus({ expectedKey, gridshiftKey }) {
-  if (!expectedKey) return gridshiftKey ? 'unexpected-map' : 'unknown-expected-key';
-  if (!(expectedKey in DEFAULT_SCORING)) return 'missing-gridshift-key';
-  if (!gridshiftKey) return 'missing-espn-map';
-  return gridshiftKey === expectedKey ? 'match' : 'mismatch';
-}
-
-function getEspnScoringAuditPointEntries(auditRows = []) {
-  const entries = [];
-  for (const row of auditRows) {
-    const baseKey = mapEspnStatIdToSettingKey(row.statId);
-    const basePoints = Number(row.espnPoints);
-    if (Number.isFinite(basePoints)) {
-      entries.push({
-        ...row,
-        gridshiftKey: baseKey ?? row.gridshiftKey,
-        indexSource: 'base',
-        indexPosition: null,
-        indexPoints: basePoints,
-      });
-    }
-
-    for (const [position, points] of Object.entries(row.espnPositionOverrides ?? {})) {
-      const numericPoints = Number(points);
-      if (!Number.isFinite(numericPoints)) continue;
-      const overrideKey = mapEspnStatIdToSettingKey(row.statId, { position });
-      entries.push({
-        ...row,
-        gridshiftKey: overrideKey ?? row.gridshiftKey,
-        indexSource: 'override',
-        indexPosition: position,
-        indexPoints: numericPoints,
-        gridshiftValue: numericPoints,
-      });
-    }
-  }
-  return entries;
-}
-
-function chooseEspnDstScoringIndexEntry(matches, expected) {
-  const preferredPosition = expected.group === 'Team Defense / Special Teams' ? 'DEF' : null;
-  const expectedKeyMatches = matches.filter((row) => row.gridshiftKey === expected.expectedKey);
-  const pools = expectedKeyMatches.length > 0 ? expectedKeyMatches : matches;
-
-  if (preferredPosition) {
-    return pools.find((row) => row.indexPosition === preferredPosition)
-      ?? pools.find((row) => row.indexPosition === null)
-      ?? pools[0]
-      ?? null;
-  }
-
-  return pools.find((row) => row.indexPosition === null)
-    ?? pools.find((row) => row.indexPosition !== 'DEF')
-    ?? pools[0]
-    ?? null;
-}
-
-export function getEspnDstScoringIndexAudit(scoring) {
-  const audit = getEspnScoringImportAudit(scoring);
-  const rowsByPoints = new Map();
-  const pointEntries = getEspnScoringAuditPointEntries(audit.rows ?? []);
-  for (const row of pointEntries) {
-    const points = Number(row.indexPoints);
-    if (!Number.isFinite(points)) continue;
-    if (!rowsByPoints.has(points)) rowsByPoints.set(points, []);
-    rowsByPoints.get(points).push(row);
-  }
-
-  const rows = Object.entries(ESPN_DST_SCORING_INDEX_BY_POINTS).map(([pointsText, expected]) => {
-    const points = Number(pointsText);
-    const matches = rowsByPoints.get(points) ?? [];
-    const primary = chooseEspnDstScoringIndexEntry(matches, expected) ?? {};
-    const status = matches.length === 0
-      ? 'missing-espn-row'
-      : getScoringIndexStatus({
-          expectedKey: expected.expectedKey,
-          gridshiftKey: primary.gridshiftKey,
-        });
-
-    return {
-      indexPoints: points,
-      expectedGroup: expected.group,
-      expectedLabel: expected.label,
-      expectedKey: expected.expectedKey,
-      statId: primary.statId ?? null,
-      gridshiftKey: primary.gridshiftKey ?? null,
-      gridshiftValue: primary.gridshiftValue ?? null,
-      indexSource: primary.indexSource ?? null,
-      indexPosition: primary.indexPosition ?? null,
-      candidateRows: matches.map((row) => ({
-        statId: row.statId,
-        gridshiftKey: row.gridshiftKey,
-        gridshiftValue: row.gridshiftValue,
-        source: row.indexSource,
-        position: row.indexPosition,
-      })),
-      status,
-    };
-  });
-
-  return {
-    provider: audit.provider,
-    rows,
-    problemRows: rows.filter((row) => row.status !== 'match'),
-    unmatchedEspnRows: pointEntries.filter((row) => (
-      Number.isFinite(Number(row.indexPoints))
-      && !ESPN_DST_SCORING_INDEX_BY_POINTS[Number(row.indexPoints)]
-    )),
-  };
 }
 
 // ── Recent form ───────────────────────────────────────────────────────────────

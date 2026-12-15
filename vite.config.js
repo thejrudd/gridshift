@@ -144,11 +144,6 @@ export default defineConfig(({ command }) => ({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/ktc-proxy/, ''),
       },
-      '/api/espn': {
-        target: apiProxyTarget,
-        changeOrigin: true,
-        secure: false,
-      },
       '/api/live': {
         target: apiProxyTarget,
         changeOrigin: true,

@@ -324,7 +324,7 @@ function teamRowTheme(team, darkMode) {
   };
 }
 
-export default function CompanionLeague({ onTradePlayer, onViewPlayer = null, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available for the connected platform.', routeState = null, onRouteStateChange = null }) {
+export default function CompanionLeague({ onTradePlayer, onViewPlayer = null, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available right now.', routeState = null, onRouteStateChange = null }) {
   const subView = routeState?.subView ?? 'roster';
 
   return (
@@ -364,9 +364,9 @@ export default function CompanionLeague({ onTradePlayer, onViewPlayer = null, tr
 
 // ── Roster sub-view ───────────────────────────────────────────────────────────
 
-function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available for the connected platform.', selectedRosterIdProp = null, onSelectedRosterChange = null }) {
+function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available right now.', selectedRosterIdProp = null, onSelectedRosterChange = null }) {
   const {
-    platform, season, selectedLeagueId, league,
+    season, selectedLeagueId, league,
     leagueUsers, rosters, myRoster, getUserDisplayName,
     players, loadPlayers,
     weeklyStats, seasonStats, loadSeasonStats,
@@ -410,21 +410,11 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
   const selectedRosterPlayerIds = useMemo(() => getRosterPlayerIds(selectedRoster), [selectedRoster]);
   const reserveIds = useMemo(() => new Set(getReservePlayerIds(selectedRoster)), [selectedRoster]);
   const reserveSlotCount = Math.max(getReserveSlotCount(league), reserveIds.size);
-  const hasSelectedRosterWeeklyRows = useMemo(() => (
-    selectedRosterPlayerIds.some((id) => (weeklyStats?.[id] ?? []).length > 0)
-  ), [selectedRosterPlayerIds, weeklyStats]);
 
   useEffect(() => {
     if (statsLoading) return;
-    if (platform === 'espn') {
-      if (!seasonStats || (selectedRosterPlayerIds.length > 0 && !hasSelectedRosterWeeklyRows)) loadSeasonStats();
-      return;
-    }
     if (!seasonStats) loadSeasonStats();
   }, [
-    platform,
-    selectedRosterPlayerIds,
-    hasSelectedRosterWeeklyRows,
     seasonStats,
     statsLoading,
     loadSeasonStats,
@@ -513,9 +503,7 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
   );
   const ownerRailRef = useRef(null);
   const ownerRailCue = useHorizontalScrollCue(ownerRailRef, [sortedRosters.length, selectedRosterId]);
-  const emptyRosterMessage = platform === 'espn'
-    ? `No players on this ESPN roster for ${season} — switch to a completed season.`
-    : 'No players on this roster.';
+  const emptyRosterMessage = 'No players on this roster.';
   const rosterSkeletonCount = Math.min(Math.max(selectedRosterPlayerIds.length, 4), 8);
 
   return (
@@ -622,7 +610,7 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
           Knobs and definitions: docs/Loading Motion.md. */}
       <LoadingSwap
         loading={!players || !selectedRoster}
-        navigationScope={`rosters:${platform}:${selectedLeagueId}:${season}`}
+        navigationScope={`rosters:${selectedLeagueId}:${season}`}
         resetKey={selectedRosterId ?? ''}
         skeleton={<SkeletonRows count={rosterSkeletonCount} height="4rem" className="mx-2 sm:mx-4" />}
       >
@@ -693,7 +681,7 @@ function LeagueStatsLoadingBanner() {
   return <StatsProgressBanner progress={statsProgress} className="mx-4 mb-4" />;
 }
 
-function LeagueResponsivePlayerRow({ player, onSelect, onTrade, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available for the connected platform.', layout, isCompactPhone, statsPending = false }) {
+function LeagueResponsivePlayerRow({ player, onSelect, onTrade, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available right now.', layout, isCompactPhone, statsPending = false }) {
   const { darkMode } = useTheme();
   const metaSegments = getLeagueMetaSegments(player);
   const rankLabel = formatLeagueRankLabel(player.rank);
@@ -799,7 +787,6 @@ function LeagueResponsivePlayerRow({ player, onSelect, onTrade, tradeDisabled = 
 
 function LeaguePicksView() {
   const {
-    platform,
     selectedLeagueId,
     rosters,
     leagueUsers,
@@ -916,7 +903,7 @@ function LeaguePicksView() {
   }, [leagueDrafts, season]);
 
   // Match the visible top-to-bottom team order to the league's actual draft
-  // slots. Roster order remains the stable fallback when a platform response
+  // slots. Roster order remains the stable fallback when a Sleeper response
   // does not include draft_order.
   const sortedRosters = useMemo(() => {
     if (!rosters.length || !draftOrderSource) return rosters;
@@ -947,14 +934,6 @@ function LeaguePicksView() {
   }, [sortedRosters, getUserDisplayName]);
   const picksScrollRef = useRef(null);
   const picksScrollCue = useHorizontalScrollCue(picksScrollRef, [slots.length, sortedRosters.length, LEFT_COL]);
-
-  if (platform === 'espn') {
-    return (
-      <div className="px-4 py-8 text-sm" style={{ color: 'var(--color-label-secondary)' }}>
-        ESPN draft-pick assets are hidden in v8.0. Player rosters and matchup data remain available.
-      </div>
-    );
-  }
 
   if (picksLoading) {
     return <EmptyState message="Loading draft picks…" />;

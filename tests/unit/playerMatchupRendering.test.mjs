@@ -34,7 +34,7 @@ after(async () => { await server?.close(); delete globalThis.__gridshiftMatchupR
 
 function render({ kickoff, completed = false, points = null, weeklyStats = null, projection = { projected: 16.8 }, baseline = null, enriched = {}, week = 1, scheduleMap = null, benchComparison = null, onViewBenchPlayer = null, scoring = { pass_yd: 0.04 } }) {
   const resolvedScheduleMap = scheduleMap ?? { [week]: { JAX: { kickoff, completed, opp: 'CLE' } } };
-  state = { platform: 'sleeper', selectedLeagueId: 'league', players: { player: { full_name: 'Test Quarterback', position: 'QB', team: 'JAX' } }, weeklyStats, season: '2026', activeScoringSettings: scoring, scheduleMap: resolvedScheduleMap };
+  state = { selectedLeagueId: 'league', players: { player: { full_name: 'Test Quarterback', position: 'QB', team: 'JAX' } }, weeklyStats, season: '2026', activeScoringSettings: scoring, scheduleMap: resolvedScheduleMap };
   globalThis.__gridshiftMatchupRenderState = state;
   return renderToStaticMarkup(createElement(Breakdown, { playerId: 'player', week, projection, baseline, enrichedPlayer: { oppTeam: 'CLE', weekPts: points, gameStarted: completed, scheduleEntry: resolvedScheduleMap?.[week]?.JAX, ...enriched }, benchComparison, onViewBenchPlayer, onClose() {} }));
 }
@@ -407,7 +407,7 @@ test('the header names a team defense that has no full_name', () => {
   // Sleeper lists a team defense with a city and a nickname, and no full_name.
   const defense = { first_name: 'New Orleans', last_name: 'Saints', position: 'DEF', team: 'NO' };
   globalThis.__gridshiftMatchupRenderState = {
-    platform: 'sleeper', selectedLeagueId: 'league', players: { NO: defense }, weeklyStats: null, season: '2026',
+    selectedLeagueId: 'league', players: { NO: defense }, weeklyStats: null, season: '2026',
     activeScoringSettings: { sack: 1 }, scheduleMap: { 1: { NO: { kickoff: '2099-09-12T17:00:00Z', completed: false, opp: 'CAR' } } },
   };
   const html = renderToStaticMarkup(createElement(Breakdown, {

@@ -177,8 +177,8 @@ export default function CompanionStandings({ onOpenRoster = null, onOpenMatchup 
     [brackets, historical, snapshot],
   );
   const hasStandings = Boolean(standings?.rows?.length && standings.throughWeek > 0);
-  const state = <LeagueHistoryState platform={history.platform} loading={history.loading} error={history.error} empty={!hasStandings} noun="Standings" season={history.season} priorSeasonCount={Math.max(0, history.eligibleLeagueHistory.length - 1)} onRetry={history.retry} />;
-  if (history.platform !== 'sleeper' || history.loading || history.error || !hasStandings) {
+  const state = <LeagueHistoryState loading={history.loading} error={history.error} empty={!hasStandings} noun="Standings" season={history.season} priorSeasonCount={Math.max(0, history.eligibleLeagueHistory.length - 1)} onRetry={history.retry} />;
+  if (history.loading || history.error || !hasStandings) {
     return <div className="league-history-page league-history-page--state" data-tour="league-standings-content">{state}</div>;
   }
   const playoffTeamCount = standings.playoffTeamCount || Math.min(4, standings.rows.length);

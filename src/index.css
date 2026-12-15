@@ -4377,11 +4377,6 @@ body {
   color: var(--color-signature);
 }
 
-.matchup-week-picker-option.is-bye-week:not(.is-active) {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
 .matchup-week-picker-option__tag {
   font-size: var(--type-micro);
   font-weight: 900;

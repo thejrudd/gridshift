@@ -100,7 +100,7 @@ const PlayerBrowser = ({
   onBuildTrade,
   onOpenFantasyTeam,
   tradeDisabled = false,
-  tradeDisabledTitle = 'Trade is not available for the connected platform.',
+  tradeDisabledTitle = 'Trade is not available right now.',
 }) => {
   const { loadPlayers } = useSleeperStats();
   const [resolvedPlayer, setResolvedPlayer] = useState(() => (

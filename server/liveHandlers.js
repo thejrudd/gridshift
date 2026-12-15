@@ -5,7 +5,7 @@ import express from 'express';
 import { createBalldontlieGateway } from './balldontlieGateway.js';
 import { readThroughFinishedArchive } from './finishedGameArchive.js';
 import { createLiveGameSnapshotStore } from './liveGameSnapshots.js';
-import { parseCookies } from './sessionCrypto.js';
+import { parseCookies } from './cookies.js';
 import { isFinalGame } from '../src/utils/liveScoringFeed.js';
 
 export const LIVE_SESSION_COOKIE = 'gridshift_live_session';

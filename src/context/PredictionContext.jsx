@@ -398,7 +398,7 @@ const normalizeResultForTeam = (result, teamId, opponentId, game) => {
 };
 
 export const PredictionProvider = ({ children }) => {
-  const { platform, sleeperUser } = useFantasyLeague();
+  const { sleeperUser } = useFantasyLeague();
   const {
     enabled: draftSyncEnabled,
     deviceToken,
@@ -649,8 +649,7 @@ export const PredictionProvider = ({ children }) => {
 
   const seedAuthoritativePredictionSync = useCallback(async () => {
     if (
-      platform !== 'sleeper'
-      || !draftSyncEnabled
+      !draftSyncEnabled
       || !deviceToken
       || !sleeperUserId
       || deviceRole !== 'authoritative'
@@ -695,7 +694,6 @@ export const PredictionProvider = ({ children }) => {
     deviceRole,
     deviceToken,
     draftSyncEnabled,
-    platform,
     queuePredictionSync,
     sleeperUserId,
   ]);
@@ -705,8 +703,7 @@ export const PredictionProvider = ({ children }) => {
   // after a sidecar restart, without rewriting an existing remote state.
   useEffect(() => {
     if (
-      platform !== 'sleeper'
-      || !draftSyncEnabled
+      !draftSyncEnabled
       || !deviceToken
       || !sleeperUserId
       || deviceRole !== 'authoritative'
@@ -749,7 +746,6 @@ export const PredictionProvider = ({ children }) => {
     deviceRole,
     deviceToken,
     draftSyncEnabled,
-    platform,
     seedAuthoritativePredictionSync,
     sleeperUserId,
   ]);
@@ -759,8 +755,7 @@ export const PredictionProvider = ({ children }) => {
   // debounced first publish arrives without requiring the user to edit again.
   useEffect(() => {
     if (
-      platform !== 'sleeper'
-      || !draftSyncEnabled
+      !draftSyncEnabled
       || !deviceToken
       || !sleeperUserId
       || deviceRole !== 'non-authoritative'
@@ -776,14 +771,13 @@ export const PredictionProvider = ({ children }) => {
     deviceRole,
     deviceToken,
     draftSyncEnabled,
-    platform,
     predictionSyncStatus,
     refreshPredictionSync,
     sleeperUserId,
   ]);
 
   useEffect(() => {
-    if (!predictionSyncActiveRef.current || !draftSyncEnabled || !deviceToken || !sleeperUserId || platform !== 'sleeper') return undefined;
+    if (!predictionSyncActiveRef.current || !draftSyncEnabled || !deviceToken || !sleeperUserId) return undefined;
     const refresh = () => { if (document.visibilityState === 'visible') void refreshPredictionSync(); };
     void refreshPredictionSync();
     document.addEventListener('visibilitychange', refresh);
@@ -794,7 +788,7 @@ export const PredictionProvider = ({ children }) => {
       window.removeEventListener('online', refresh);
       window.clearInterval(intervalId);
     };
-  }, [deviceToken, draftSyncEnabled, platform, predictionSyncActive, refreshPredictionSync, sleeperUserId, predictionSeason]);
+  }, [deviceToken, draftSyncEnabled, predictionSyncActive, refreshPredictionSync, sleeperUserId, predictionSeason]);
 
   useEffect(() => () => {
     if (predictionSyncTimerRef.current) window.clearTimeout(predictionSyncTimerRef.current);

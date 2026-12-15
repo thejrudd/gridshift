@@ -69,14 +69,6 @@ test('two-week-per-round bracket is clamped to the NFL season length', () => {
   assert.equal(getFantasyLeagueMaxWeek(league), 18);
 });
 
-test('explicit matchup period count wins over the bracket', () => {
-  const league = {
-    season: '2025',
-    settings: { matchup_periods: 17, playoff_week_start: 15, playoff_teams: 4 },
-  };
-  assert.equal(getFantasyLeagueMaxWeek(league), 17);
-});
-
 test('leagues without schedule settings fall back to the NFL season length', () => {
   assert.equal(getFantasyLeagueMaxWeek({ season: '2025', settings: {} }), 18);
   assert.equal(getFantasyLeagueMaxWeek({ season: '2020', settings: {} }), 17);
@@ -86,7 +78,7 @@ test('leagues without schedule settings fall back to the NFL season length', () 
 test('pre-2021 seasons never report a week 18', () => {
   const league = {
     season: '2019',
-    settings: { matchup_periods: 18 },
+    settings: { playoff_week_start: 16, playoff_teams: 6 },
   };
   assert.equal(getFantasyLeagueMaxWeek(league), 17);
 });

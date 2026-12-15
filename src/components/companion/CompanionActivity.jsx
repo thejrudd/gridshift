@@ -271,8 +271,8 @@ export default function CompanionActivity({ onViewPlayer = null }) {
     (entry.type !== 'commissioner' || showCommissioner)
     && matchesFilter(entry, filter)
   ));
-  const state = <LeagueHistoryState platform={history.platform} loading={history.loading} error={history.error} empty={entries.length === 0} noun="League activity" season={history.season} priorSeasonCount={Math.max(0, history.eligibleLeagueHistory.length - 1)} onRetry={history.retry} />;
-  if (history.platform !== 'sleeper' || history.loading || history.error || entries.length === 0) {
+  const state = <LeagueHistoryState loading={history.loading} error={history.error} empty={entries.length === 0} noun="League activity" season={history.season} priorSeasonCount={Math.max(0, history.eligibleLeagueHistory.length - 1)} onRetry={history.retry} />;
+  if (history.loading || history.error || entries.length === 0) {
     return <div className="league-history-page league-history-page--state">{state}</div>;
   }
   return (

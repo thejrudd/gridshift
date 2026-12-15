@@ -9,19 +9,11 @@ import {
   calcPoints,
   calcPointsFromTotals,
   DEFAULT_SCORING,
-  getEspnAppliedStatFallbackId,
   getPositionScoringSettings,
-  isEspnAppliedStatFallbackKey,
   STAT_TO_SCORING_KEY,
 } from '../utils/scoringEngine';
 import { selectGameSnapPercentage } from '../utils/snapCounts';
-import { fetchEventScoringPlays, fetchPlayerSnapCounts } from '../utils/playerApi';
-import {
-  applyEspnBigPlayBonusesToWeeklyStats,
-  getEspnScoringPlayBigPlayBonuses,
-  hasEspnBigPlayTouchdownScoring,
-} from '../utils/espnBigPlayBonuses';
-import { reconcileDstAppliedFantasyStats } from '../utils/fantasyScoreDiagnostics';
+import { fetchPlayerSnapCounts } from '../utils/playerApi';
 import useMediaQuery from '../hooks/useMediaQuery.js';
 import Spinner from './ui/Spinner';
 import { Switch } from './statistics/player/DashboardParts.jsx';
@@ -77,9 +69,8 @@ function gameStatDisplayVal(statsJson, col) {
 const POINT_EPSILON = 0.005;
 const EMPTY_SNAP_COUNTS = Object.freeze([]);
 const FANTASY_TOTAL_POINTS_KEY = 'fantasy_total_points';
-const ESPN_UNMAPPED_FANTASY_KEY = 'espn_unmapped_scoring';
+const SCORING_ADJUSTMENT_FANTASY_KEY = 'scoring_adjustment';
 const PLAYER_TABLE_FANTASY_DEBUG_VERSION = 'player-table-fantasy-debug-2026-05-20-v13';
-const PROFILE_FANTASY_PLAYER_ID = '__profile_player__';
 
 function isTeamDefensePosition(position) {
   return ['DEF', 'DST', 'D/ST'].includes(String(position ?? '').toUpperCase());
@@ -124,9 +115,6 @@ const STAT_LABELS = {
   fum_rec_td: 'Fumble Return TD',
   st_td: 'Special Teams TD',
   ret_td: 'Return TD',
-  team_win: 'Team Win',
-  team_loss: 'Team Loss',
-  team_tie: 'Team Tie',
   kr_td: 'Kickoff Return TD',
   pr_td: 'Punt Return TD',
   blk_kick: 'Blocked Kick',
@@ -137,7 +125,7 @@ const STAT_LABELS = {
   blk_kick_ret_yd: 'Blocked Kick Return Yards',
   fg_ret_yd: 'Missed FG Return Yards',
   fum_ret_yd: 'Fumble Return Yards',
-  espn_unmapped_scoring: 'Unmapped ESPN Scoring',
+  scoring_adjustment: 'Scoring Adjustment',
   bonus_rec_te: 'TE Reception Bonus',
   bonus_rec_rb: 'RB Reception Bonus',
   bonus_rec_wr: 'WR Reception Bonus',
@@ -295,9 +283,6 @@ const FANTASY_SHORT_LABELS = {
   fum_ret_td: 'FRTD',
   st_td: 'STTD',
   ret_td: 'RetTD',
-  team_win: 'TW',
-  team_loss: 'TL',
-  team_tie: 'Tie',
   kr_td: 'KRTD',
   pr_td: 'PRTD',
   blk_kick: 'Blk',
@@ -308,7 +293,7 @@ const FANTASY_SHORT_LABELS = {
   blk_kick_ret_yd: 'BKRYd',
   fg_ret_yd: 'FGRYd',
   fum_ret_yd: 'FRYd',
-  espn_unmapped_scoring: 'ESPN+',
+  scoring_adjustment: 'Adj',
   bonus_rec_te: 'TE+',
   bonus_rec_rb: 'RB+',
   bonus_rec_wr: 'WR+',
@@ -456,13 +441,10 @@ const FANTASY_HEADER_LABELS = {
   rec_2pt: ['Rec', '2-Pt'],
   rec_fd: ['Rec', '1st Down'],
   fum_lost: ['Fumble', 'Lost'],
-  team_win: ['Team', 'Win'],
-  team_loss: ['Team', 'Loss'],
-  team_tie: ['Team', 'Tie'],
   kr_td: ['Kick Ret', 'TD'],
   pr_td: ['Punt Ret', 'TD'],
   blk_kick_ret_td: ['Blocked Kick', 'TD'],
-  espn_unmapped_scoring: ['Unmapped', 'ESPN'],
+  scoring_adjustment: ['Scoring', 'Adj.'],
   bonus_rec_te: ['TE Rec', 'Bonus'],
   bonus_rec_rb: ['RB Rec', 'Bonus'],
   bonus_rec_wr: ['WR Rec', 'Bonus'],
@@ -734,10 +716,6 @@ function getCompactGameLogSizing(width) {
 
 function getFantasyHeaderLabel(key, label) {
   if (FANTASY_HEADER_LABELS[key]) return FANTASY_HEADER_LABELS[key];
-  if (isEspnAppliedStatFallbackKey(key)) {
-    const statId = getEspnAppliedStatFallbackId(key);
-    return ['ESPN', statId ? `#${statId}` : 'Stat'];
-  }
   const fallback = label || FANTASY_SHORT_LABELS[key] || humanizeScoringKey(key);
   const normalized = fallback.replace(/\s+Bonus$/, '');
 
@@ -948,8 +926,8 @@ const FANTASY_OPTIONS = [
   ...BASE_FANTASY_OPTIONS,
   ...POSITION_FANTASY_OPTIONS,
   {
-    key: ESPN_UNMAPPED_FANTASY_KEY,
-    label: STAT_LABELS[ESPN_UNMAPPED_FANTASY_KEY],
+    key: SCORING_ADJUSTMENT_FANTASY_KEY,
+    label: STAT_LABELS[SCORING_ADJUSTMENT_FANTASY_KEY],
     statKeys: [],
   },
 ];
@@ -959,10 +937,6 @@ const FANTASY_OPTION_ORDER_INDEX = new Map(FANTASY_OPTIONS.map((option, index) =
 
 function getFantasyOptionLabel(key) {
   if (STAT_LABELS[key]) return STAT_LABELS[key];
-  if (isEspnAppliedStatFallbackKey(key)) {
-    const statId = getEspnAppliedStatFallbackId(key);
-    return statId ? `ESPN Stat #${statId}` : 'ESPN Applied Stat';
-  }
   return humanizeScoringKey(key);
 }
 
@@ -975,13 +949,9 @@ function getFantasyOptionForKey(key) {
 }
 
 function getFantasyOptionOrderValue(key) {
-  if (key === ESPN_UNMAPPED_FANTASY_KEY) return Number.MAX_SAFE_INTEGER;
+  if (key === SCORING_ADJUSTMENT_FANTASY_KEY) return Number.MAX_SAFE_INTEGER;
   const staticIndex = FANTASY_OPTION_ORDER_INDEX.get(key);
   if (staticIndex != null) return staticIndex;
-  if (isEspnAppliedStatFallbackKey(key)) {
-    const statId = Number(getEspnAppliedStatFallbackId(key));
-    return FANTASY_OPTIONS.length + (Number.isFinite(statId) ? statId / 10000 : 0);
-  }
   return FANTASY_OPTIONS.length + 1;
 }
 
@@ -1060,9 +1030,6 @@ const MISC_FANTASY_KEYS = [
   'fum_ret_td',
   'st_td',
   'ret_td',
-  'team_win',
-  'team_loss',
-  'team_tie',
   'kr_td',
   'pr_td',
   'blk_kick',
@@ -1119,11 +1086,9 @@ const DST_TACKLING_FANTASY_KEYS = ['tkl', 'tkl_solo', 'tkl_ast', 'tkl_3', 'tkl_5
 const DST_RETURN_FANTASY_KEYS = ['def_st_tkl_solo', 'def_kr_yd', 'def_kr_yd_10', 'def_kr_yd_25', 'def_pr_yd', 'def_pr_yd_10', 'def_pr_yd_25'];
 const DST_POINTS_ALLOWED_FANTASY_KEYS = ['pts_allow', 'pts_allow_0', 'pts_allow_1_6', 'pts_allow_7_13', 'pts_allow_14_17', 'pts_allow_18_21', 'pts_allow_22_27', 'pts_allow_14_20', 'pts_allow_21_27', 'pts_allow_28_34', 'pts_allow_35_45', 'pts_allow_46p', 'pts_allow_35p'];
 const DST_YARDS_ALLOWED_FANTASY_KEYS = ['yds_allow', 'yds_allow_0_100', 'yds_allow_100_199', 'yds_allow_200_299', 'yds_allow_300_349', 'yds_allow_350_399', 'yds_allow_400_449', 'yds_allow_450_499', 'yds_allow_500_549', 'yds_allow_550p'];
-const TEAM_RESULT_FANTASY_KEYS = ['team_win', 'team_loss', 'team_tie'];
 const DST_RAW_BREAKDOWN_FANTASY_KEYS = new Set([
   'fum_rec',
   'blk_kick',
-  ...TEAM_RESULT_FANTASY_KEYS,
   ...DST_SCORING_FANTASY_KEYS,
   ...DST_PASS_RUSH_FANTASY_KEYS,
   ...DST_TURNOVER_FANTASY_KEYS,
@@ -1343,10 +1308,6 @@ function shouldUseRawFantasyBreakdown(option, position) {
   return isTeamDefensePosition(position) && DST_RAW_BREAKDOWN_FANTASY_KEYS.has(option.key);
 }
 
-function hasRawTeamResultStat(weekEntry) {
-  return TEAM_RESULT_FANTASY_KEYS.some((key) => Number(weekEntry?.[key]) > 0);
-}
-
 function buildFantasyOptionRows(weekEntry, scoringSettings, position) {
   if (!weekEntry || !scoringSettings) return [];
   const rows = [];
@@ -1354,24 +1315,13 @@ function buildFantasyOptionRows(weekEntry, scoringSettings, position) {
   const positionSettings = getPositionScoringSettings(scoringSettings, position);
   const appliedContributions = weekEntry._fantasyContributions;
   const hasAppliedContributions = appliedContributions && typeof appliedContributions === 'object';
-  const preferRawTeamResult = isTeamDefensePosition(position) && hasRawTeamResultStat(weekEntry);
 
   for (const option of FANTASY_OPTIONS) {
-    if (option.key === ESPN_UNMAPPED_FANTASY_KEY) continue;
+    if (option.key === SCORING_ADJUSTMENT_FANTASY_KEY) continue;
     if (option.positions && !option.positions.includes(position)) continue;
 
     const rawStatTotal = getStatTotal(weekEntry, option.statKeys);
     const shouldUseRaw = shouldUseRawFantasyBreakdown(option, position);
-    if (preferRawTeamResult && TEAM_RESULT_FANTASY_KEYS.includes(option.key)) {
-      rowKeys.add(option.key);
-      addFantasyRow(rows, {
-        key: option.key,
-        label: option.label,
-        statVal: rawStatTotal,
-        multiplier: positionSettings[option.key] ?? 0,
-      });
-      continue;
-    }
 
     const appliedPoints = Number(appliedContributions?.[option.key]);
     if (Number.isFinite(appliedPoints)) {
@@ -1419,8 +1369,8 @@ function buildFantasyOptionRows(weekEntry, scoringSettings, position) {
     const residual = appliedTotal - visibleTotal;
     if (Math.abs(residual) >= POINT_EPSILON) {
       rows.push({
-        key: ESPN_UNMAPPED_FANTASY_KEY,
-        label: STAT_LABELS[ESPN_UNMAPPED_FANTASY_KEY],
+        key: SCORING_ADJUSTMENT_FANTASY_KEY,
+        label: STAT_LABELS[SCORING_ADJUSTMENT_FANTASY_KEY],
         points: residual,
       });
     }
@@ -1782,53 +1732,7 @@ function buildFantasyRowsFromSeasonStats(statsJson, position) {
   return hasFantasyStatValues(entry) ? [entry] : [];
 }
 
-function applyScoringPlayBonusesToProfileRows(rows = [], bonusesByWeek = {}) {
-  if (!rows.length || !Object.keys(bonusesByWeek ?? {}).length) return rows;
-
-  let weeklyStats = { [PROFILE_FANTASY_PLAYER_ID]: rows };
-  for (const [week, bonuses] of Object.entries(bonusesByWeek ?? {})) {
-    weeklyStats = applyEspnBigPlayBonusesToWeeklyStats(weeklyStats, Number(week), {
-      [PROFILE_FANTASY_PLAYER_ID]: bonuses,
-    });
-  }
-
-  return weeklyStats[PROFILE_FANTASY_PLAYER_ID] ?? rows;
-}
-
-function clearAppliedFantasyFieldsFromRow(row) {
-  const next = { ...row };
-  delete next._fantasyPoints;
-  delete next.fantasy_points;
-  delete next.appliedTotal;
-  delete next._fantasyContributions;
-  delete next._espnAppliedStats;
-  return next;
-}
-
-function syncTeamResultStatsFromDerived(row, derived, position) {
-  if (!isTeamDefensePosition(position) || !row || !derived) return row;
-  const previousResult = row.team_win ? 'W' : row.team_loss ? 'L' : row.team_tie ? 'T' : null;
-  const next = { ...row };
-  delete next.team_win;
-  delete next.team_loss;
-  delete next.team_tie;
-  for (const key of TEAM_RESULT_FANTASY_KEYS) {
-    if (Number.isFinite(Number(derived[key])) && Number(derived[key]) !== 0) next[key] = derived[key];
-  }
-  const derivedResult = next.team_win ? 'W' : next.team_loss ? 'L' : next.team_tie ? 'T' : null;
-  const hasAppliedTotal = Number.isFinite(Number(next._fantasyPoints ?? next.fantasy_points ?? next.appliedTotal));
-  if (next._fantasyContributions) {
-    next._fantasyContributions = { ...next._fantasyContributions };
-    for (const key of TEAM_RESULT_FANTASY_KEYS) delete next._fantasyContributions[key];
-    if (Object.keys(next._fantasyContributions).length === 0) delete next._fantasyContributions;
-  }
-  if (!hasAppliedTotal && previousResult && derivedResult && previousResult !== derivedResult) {
-    return clearAppliedFantasyFieldsFromRow(next);
-  }
-  return next;
-}
-
-// Non-scoring metadata a derived (ESPN game log) row may contribute to a
+// Non-scoring metadata a derived (NFL game log) row may contribute to a
 // Sleeper provider row, plus team results — Sleeper weekly stat rows never
 // carry team_win/team_loss/team_tie, so those must come from the game log.
 const DERIVED_ROW_META_KEYS = ['week', '_isPostseason', '_isBye', '_isInactive', 'team_win', 'team_loss', 'team_tie'];
@@ -1841,18 +1745,7 @@ function pickDerivedRowMeta(derived) {
   return meta;
 }
 
-function mergeFantasyRowsWithDerivedStats(providedRows = [], derivedRows = [], {
-  preferDerived = false,
-  position = null,
-  scoringSettings = null,
-  maxWeek = null,
-} = {}) {
-  if (preferDerived) {
-    return derivedRows
-      .filter((row) => isActiveFantasyWeekRow(row, maxWeek))
-      .map((row) => clearAppliedFantasyFieldsFromRow(row));
-  }
-
+function mergeFantasyRowsWithDerivedStats(providedRows = [], derivedRows = [], { maxWeek = null } = {}) {
   const activeProvidedRows = providedRows.filter((row) => isActiveFantasyWeekRow(row, maxWeek));
   // Season-total fallback rows carry no week and stay eligible; weekly rows
   // outside the league's matchup weeks do not.
@@ -1871,24 +1764,12 @@ function mergeFantasyRowsWithDerivedStats(providedRows = [], derivedRows = [], {
   return activeProvidedRows.map((row) => {
     const derived = derivedByWeek.get(Number(row?.week));
     if (!derived) return row;
-    if (derived._espnScoringPlayEnriched) {
-      return clearAppliedFantasyFieldsFromRow({ ...row, ...derived });
-    }
-    const hasAppliedTotal = Number.isFinite(Number(row?._fantasyPoints ?? row?.fantasy_points ?? row?.appliedTotal));
-    const hasAppliedContributions = row?._fantasyContributions && Object.keys(row._fantasyContributions).length > 0;
-    if (isTeamDefensePosition(position) && hasAppliedTotal && !hasAppliedContributions) {
-      return reconcileDstAppliedFantasyStats(
-        syncTeamResultStatsFromDerived({ ...row, ...derived }, derived, position),
-        scoringSettings,
-        position,
-      );
-    }
     // Provider (Sleeper) rows are the scoring source of truth: Sleeper omits
     // zero/unearned keys, so spreading the full derived row underneath lets
-    // ESPN-derived values fill any absent scoring key and corrupt totals
+    // game-log values fill any absent scoring key and corrupt totals
     // (e.g. a non-exclusive 300-yard bonus stacking onto a 400-yard week).
     // Derived data may only contribute non-scoring row metadata.
-    return syncTeamResultStatsFromDerived({ ...pickDerivedRowMeta(derived), ...row }, derived, position);
+    return { ...pickDerivedRowMeta(derived), ...row };
   });
 }
 
@@ -1939,7 +1820,6 @@ const PlayerStatTable = ({
   gameLog,
   gameLogLoading,
   honors = [],
-  playerName = null,
   accentColor,
   textAccentColor,
   displayMode = 'game',
@@ -1954,7 +1834,6 @@ const PlayerStatTable = ({
   const [showMoreStats, setShowMoreStats] = useState(false);
   const [highlightColumnHighs, setHighlightColumnHighs] = useState(false);
   const [highlightColumnLows, setHighlightColumnLows] = useState(false);
-  const [scoringPlayBonusesState, setScoringPlayBonusesState] = useState({ key: null, bonusesByWeek: {} });
   const [snapCountsState, setSnapCountsState] = useState({ key: null, rows: [] });
   const fantasyDebugToken = useId();
   const isMobileFantasyLayout = useMediaQuery('(max-width: 1023px)');
@@ -1993,115 +1872,23 @@ const PlayerStatTable = ({
     },
     [activeScoringSettings, fantasyScoringSettings],
   );
-  const isEspnFantasyScoring = (fantasyScoringSettings?.provider ?? activeScoringSettings?.provider) === 'espn';
   const isTeamDefenseFantasyPosition = isTeamDefensePosition(position);
-  const shouldPreferEspnGameLogFantasyRows = false;
   const activeDisplayMode = canShowFantasyValue ? displayMode : 'game';
   const showFantasyOnly = activeDisplayMode === 'fantasy';
-  const isWaitingForEspnFantasyRows = isEspnFantasyScoring
-    && isTeamDefenseFantasyPosition
-    && showFantasyOnly
-    && fantasyRowsLoading
-    && fantasyWeeklyRows == null;
   const providedFantasyRows = useMemo(
-    () => {
-      if (isWaitingForEspnFantasyRows) return [];
-      return fantasyWeeklyRows ?? (sleeperId ? (sleeperWeeklyStats?.[sleeperId] ?? []) : []);
-    },
-    [fantasyWeeklyRows, isWaitingForEspnFantasyRows, sleeperId, sleeperWeeklyStats],
+    () => fantasyWeeklyRows ?? (sleeperId ? (sleeperWeeklyStats?.[sleeperId] ?? []) : []),
+    [fantasyWeeklyRows, sleeperId, sleeperWeeklyStats],
   );
-  const scoringPlayGames = useMemo(() => {
-    if (
-      !showFantasyOnly
-      || !scoringSettings
-      || !isEspnFantasyScoring
-      || isTeamDefenseFantasyPosition
-      || !playerName
-      || !Array.isArray(gameLog)
-      || !hasEspnBigPlayTouchdownScoring(scoringSettings)
-    ) {
-      return [];
-    }
-
-    return gameLog
-      .filter((game) => (
-        game?.eventId
-        && !String(game.eventId).startsWith('bye_')
-        && Number.isFinite(Number(game?.meta?.week))
-      ))
-      .map((game) => ({
-        eventId: String(game.eventId),
-        week: Number(game.meta.week),
-      }));
-  }, [gameLog, isEspnFantasyScoring, isTeamDefenseFantasyPosition, playerName, scoringSettings, showFantasyOnly]);
-  const scoringPlayRequestKey = useMemo(() => (
-    scoringPlayGames.length
-      ? `${year}:${playerName}:${position}:${scoringPlayGames.map((game) => `${game.week}:${game.eventId}`).join('|')}`
-      : null
-  ), [playerName, position, scoringPlayGames, year]);
-  const isWaitingForEspnFantasyGameLog = isEspnFantasyScoring
-    && showFantasyOnly
-    && gameLogLoading
-    && (!Array.isArray(gameLog) || gameLog.length === 0);
-
-  useEffect(() => {
-    if (!scoringPlayRequestKey) return undefined;
-
-    let cancelled = false;
-    const players = {
-      [PROFILE_FANTASY_PLAYER_ID]: {
-        full_name: playerName,
-        position,
-      },
-    };
-
-    Promise.all(scoringPlayGames.map(async ({ eventId, week }) => ({
-      week,
-      scoringPlays: await fetchEventScoringPlays(eventId).catch(() => []),
-    }))).then((results) => {
-      if (cancelled) return;
-      const next = {};
-      for (const { week, scoringPlays } of results) {
-        const bonuses = getEspnScoringPlayBigPlayBonuses(scoringPlays, players)[PROFILE_FANTASY_PLAYER_ID];
-        if (bonuses && Object.keys(bonuses).length > 0) next[week] = bonuses;
-      }
-      setScoringPlayBonusesState({ key: scoringPlayRequestKey, bonusesByWeek: next });
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [playerName, position, scoringPlayGames, scoringPlayRequestKey]);
-
   const derivedFantasyRows = useMemo(() => {
-    if (isWaitingForEspnFantasyRows) return [];
-    if (isWaitingForEspnFantasyGameLog) return [];
     const gameLogRows = buildFantasyRowsFromGameLog(gameLog, position);
-    const activeScoringPlayBonusesByWeek = scoringPlayBonusesState.key === scoringPlayRequestKey
-      ? scoringPlayBonusesState.bonusesByWeek
-      : {};
-    const enrichedGameLogRows = applyScoringPlayBonusesToProfileRows(gameLogRows, activeScoringPlayBonusesByWeek);
-    return enrichedGameLogRows.length > 0
-      ? enrichedGameLogRows
+    return gameLogRows.length > 0
+      ? gameLogRows
       : buildFantasyRowsFromSeasonStats(statsJson, position);
-  }, [gameLog, isWaitingForEspnFantasyGameLog, isWaitingForEspnFantasyRows, position, scoringPlayBonusesState, scoringPlayRequestKey, statsJson]);
-  const sleeperWeeklyRows = useMemo(() => {
-    if (isWaitingForEspnFantasyGameLog) return [];
-    return mergeFantasyRowsWithDerivedStats(providedFantasyRows, derivedFantasyRows, {
-      preferDerived: shouldPreferEspnGameLogFantasyRows,
-      position,
-      scoringSettings,
-      maxWeek: fantasyMaxWeek,
-    });
-  }, [
-    derivedFantasyRows,
-    fantasyMaxWeek,
-    isWaitingForEspnFantasyGameLog,
-    position,
-    providedFantasyRows,
-    scoringSettings,
-    shouldPreferEspnGameLogFantasyRows,
-  ]);
+  }, [gameLog, position, statsJson]);
+  const sleeperWeeklyRows = useMemo(
+    () => mergeFantasyRowsWithDerivedStats(providedFantasyRows, derivedFantasyRows, { maxWeek: fantasyMaxWeek }),
+    [derivedFantasyRows, fantasyMaxWeek, providedFantasyRows],
+  );
   const fallbackTeamDefenseStatsJson = useMemo(
     () => buildTeamDefenseStatsJsonFromFantasyRows(sleeperWeeklyRows, position),
     [position, sleeperWeeklyRows],
@@ -2229,7 +2016,7 @@ const PlayerStatTable = ({
     const summarizeEntry = (entry) => {
       const breakdown = buildFantasyOptionRows(entry, scoringSettings, position);
       const appliedContributions = entry?._fantasyContributions ?? null;
-      const residual = breakdown.find((row) => row.key === ESPN_UNMAPPED_FANTASY_KEY)?.points ?? 0;
+      const residual = breakdown.find((row) => row.key === SCORING_ADJUSTMENT_FANTASY_KEY)?.points ?? 0;
       const candidates = buildDstResidualCandidates(entry, scoringSettings, position, residual, breakdown);
       return {
         week: entry?.week ?? null,
@@ -2241,7 +2028,7 @@ const PlayerStatTable = ({
         rawStats: getRawStats(entry),
         breakdown,
         visibleTotal: roundPoints(breakdown.reduce((sum, row) => (
-          row.key === ESPN_UNMAPPED_FANTASY_KEY ? sum : sum + (Number(row.points) || 0)
+          row.key === SCORING_ADJUSTMENT_FANTASY_KEY ? sum : sum + (Number(row.points) || 0)
         ), 0)),
         residual,
         residualCandidates: candidates,
@@ -2319,7 +2106,7 @@ const PlayerStatTable = ({
           topCandidates: row.residualCandidateSummary,
           rawStats: Object.keys(row.rawStats).join(', '),
           breakdown: row.breakdown
-            .filter((item) => item.key !== ESPN_UNMAPPED_FANTASY_KEY)
+            .filter((item) => item.key !== SCORING_ADJUSTMENT_FANTASY_KEY)
             .map((item) => `${item.key}:${formatSignedDebugNumber(item.points)}`)
             .join(', '),
         })),
@@ -2537,7 +2324,7 @@ const PlayerStatTable = ({
             <p className="py-3 text-sm text-[color:var(--color-accent-red)] italic">{error}</p>
           ) : loading ? (
             <p className="py-3 text-sm text-[color:var(--color-label-tertiary)] italic">Loading stats…</p>
-          ) : showFantasyOnly && (sleeperStatsLoading || fantasyRowsLoading || isWaitingForEspnFantasyGameLog) && displaySections.length === 0 ? (
+          ) : showFantasyOnly && (sleeperStatsLoading || fantasyRowsLoading) && displaySections.length === 0 ? (
             <p className="py-3 text-sm text-[color:var(--color-label-tertiary)] italic">Loading fantasy values...</p>
           ) : displaySections.length === 0 ? (
             <p className="py-3 text-sm text-[color:var(--color-label-tertiary)] italic">
@@ -2589,7 +2376,6 @@ const PlayerStatTable = ({
                   scoringSettings={scoringSettings}
                   fantasyColumns={fantasyColumns}
                   sleeperWeekByWeek={sleeperWeekByWeek}
-                  preferGameLogFantasyRows={shouldPreferEspnGameLogFantasyRows}
                   fantasyMaxWeek={fantasyMaxWeek}
                   fantasyLoading={sleeperStatsLoading}
                   highlightColumnHighs={highlightColumnHighs}

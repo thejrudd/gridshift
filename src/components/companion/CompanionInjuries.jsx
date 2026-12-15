@@ -210,7 +210,6 @@ function InjuryRow({ row, darkMode, compact, expanded, onToggle }) {
 
 export default function CompanionInjuries({ initialPlayerId = null, onClearPlayerTarget = null } = {}) {
   const {
-    platform,
     selectedLeagueId,
     league,
     season,
@@ -226,7 +225,7 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
   const { players, loadPlayers } = useSleeperStats();
   const { darkMode } = useTheme();
   const compact = useMediaQuery(COMPACT_PHONE_QUERY);
-  const sourceScope = `${platform}:${selectedLeagueId ?? ''}:${season ?? ''}`;
+  const sourceScope = `${selectedLeagueId ?? ''}:${season ?? ''}`;
   const sleeperCandidateTeams = useMemo(() => getFantasyInjurySleeperCandidateTeams({
     players: players ?? {},
     rosters: rosters ?? [],
@@ -238,8 +237,7 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
     () => (sleeperCandidateTeamKey ? sleeperCandidateTeamKey.split(',') : []),
     [sleeperCandidateTeamKey],
   );
-  const initialDesignationKey = platform === 'sleeper'
-    && selectedLeagueId
+  const initialDesignationKey = selectedLeagueId
     && isValidNflState(nflState)
     && isFantasyInjuryCurrentSeason({ selectedSeason: season, nflSeason: nflState.season })
     ? buildDesignationKey(sourceScope, nflState, sleeperCandidateTeamKey)
@@ -277,11 +275,11 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
   const designationKey = buildDesignationKey(sourceScope, currentNflState, sleeperCandidateTeamKey);
 
   useEffect(() => {
-    if (platform === 'sleeper') void loadPlayers();
-  }, [loadPlayers, platform]);
+    void loadPlayers();
+  }, [loadPlayers]);
 
   useEffect(() => {
-    if (platform !== 'sleeper' || !selectedLeagueId) return undefined;
+    if (!selectedLeagueId) return undefined;
     if (!leagueSnapshotReady || !players) return undefined;
 
     const controller = new AbortController();
@@ -364,7 +362,6 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
     nflState,
     nflStateError,
     nflStateLoading,
-    platform,
     players,
     refreshKey,
     season,
@@ -429,11 +426,11 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
     });
     return [...options.values()].sort((left, right) => Number(right.isMe) - Number(left.isMe) || left.name.localeCompare(right.name));
   }, [currentUserId, leagueUsers, report, rosters]);
-  const filterScope = `${platform}:${selectedLeagueId ?? ''}:${season ?? ''}:${String(currentUserId ?? '')}`;
+  const filterScope = `${selectedLeagueId ?? ''}:${season ?? ''}:${String(currentUserId ?? '')}`;
   const currentUserOption = fantasyTeamOptions.find((option) => option.isMe);
   const defaultRosterIds = currentUserOption ? [currentUserOption.id] : [];
   const rosterIds = rosterFilter.scope === filterScope ? rosterFilter.ids : defaultRosterIds;
-  const loading = platform === 'sleeper' && (
+  const loading = (
     !players
     || connectLoading
     || seasonSwitching != null
@@ -528,14 +525,6 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
       return next;
     });
   };
-
-  if (platform !== 'sleeper') {
-    return (
-      <div className="page-frame-data pb-6 fantasy-injuries-page" data-testid="fantasy-injuries-page">
-        <EmptyState title="Injuries is available for Sleeper leagues only." hint="Connect or switch to a Sleeper league to view rostered availability concerns." />
-      </div>
-    );
-  }
 
   if (!loading && scopedSourceState.status === 'out-of-scope') {
     return (
@@ -697,8 +686,8 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
       {(loading || routeTargetPending || filteredReport.length > 0) && (
         <LoadingSwap
           loading={loading || routeTargetPending}
-          navigationScope={`injuries:${platform}:${selectedLeagueId}:${season}`}
-          resetKey={`${platform}:${week ?? ''}:${routeTargetId ?? ''}`}
+          navigationScope={`injuries:${selectedLeagueId}:${season}`}
+          resetKey={`${week ?? ''}:${routeTargetId ?? ''}`}
           role="region"
           aria-label={loading || routeTargetPending ? 'Loading injury report' : `${filteredReport.length} rostered injury concerns`}
           className="fantasy-injuries-list"

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { isEspnFantasyGameLogPosition } from '../../src/utils/espnFantasyGameLogRows.js';
 import {
   buildFantasyRowsFromGameLog,
   buildFantasyStatsFromGameLogStats,
@@ -23,13 +22,7 @@ function statsJson(stats) {
   };
 }
 
-test('ESPN fantasy game-log fallback supports kickers and team defense', () => {
-  assert.equal(isEspnFantasyGameLogPosition('K'), true);
-  assert.equal(isEspnFantasyGameLogPosition('DEF'), true);
-  assert.equal(isEspnFantasyGameLogPosition('D/ST'), true);
-});
-
-test('builds kicker fantasy rows from ESPN game-log stats', () => {
+test('builds kicker fantasy rows from NFL game-log stats', () => {
   const entry = buildFantasyStatsFromGameLogStats(statsJson({
     fieldGoalsMade: 4,
     fieldGoalAttempts: 5,
@@ -62,7 +55,7 @@ test('builds kicker fantasy rows from ESPN game-log stats', () => {
   assert.equal(byKey.get('xpmiss')?.pts, -1);
 });
 
-test('builds D/ST fantasy rows and allowance buckets from ESPN team-defense game logs', () => {
+test('builds D/ST fantasy rows and allowance buckets from NFL team-defense game logs', () => {
   const rows = buildFantasyRowsFromGameLog([{
     eventId: '401',
     meta: { week: 6, result: 'W', score: '24-10' },
@@ -91,7 +84,6 @@ test('builds D/ST fantasy rows and allowance buckets from ESPN team-defense game
     fum_rec: 2,
     def_td: 6,
     def_kr_yd_10: 1,
-    team_win: 3,
   }, 'DEF', {
     preferRawStats: true,
   });
@@ -104,5 +96,4 @@ test('builds D/ST fantasy rows and allowance buckets from ESPN team-defense game
   assert.equal(byKey.get('fum_rec')?.pts, 2);
   assert.equal(byKey.get('def_td')?.pts, 6);
   assert.equal(byKey.get('def_kr_yd_10')?.pts, 4);
-  assert.equal(byKey.get('team_win')?.pts, 3);
 });

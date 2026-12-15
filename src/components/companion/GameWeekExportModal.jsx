@@ -39,7 +39,7 @@ export default function GameWeekExportModal({ initialWeek = null, onClose }) {
     runExport,
     cancel,
   } = useGameWeekExport();
-  const maxWeek = Math.min(22, Math.max(1, Number(league?.settings?.matchup_periods) || 18));
+  const maxWeek = 18;
   const defaultWeek = clampWeek(
     initialWeek ?? league?.settings?.last_scored_leg ?? 1,
     maxWeek,

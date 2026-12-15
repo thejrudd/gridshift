@@ -449,8 +449,8 @@ name. A team card's started games get a line score and seven headline team
 stats from `buildGameStatHighlights`, the same builder the Scores page uses.
 The whole-slate card stays a compact list and fetches no box scores.
 
-"my live matchup" is deliberately not answered live: its points come from the
-fantasy platform rather than GridShift's live server.
+"my live matchup" is deliberately not answered live: its points come from
+Sleeper rather than GridShift's live server.
 
 ### League history
 

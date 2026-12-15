@@ -1,4 +1,4 @@
-import { buildFantasyScoringBreakdown, mergeOfficialFantasyTotal } from './fantasyBreakdownRows.js';
+import { buildFantasyScoringBreakdown } from './fantasyBreakdownRows.js';
 
 const BREAKDOWN_EPSILON = 0.01;
 
@@ -76,7 +76,6 @@ export function buildFantasyMatchupScoringBreakdown({
   weeklyStats = null,
   players = null,
   scoringSettings = null,
-  derivedRowsByPlayerId = {},
 } = {}) {
   const categories = new Map();
   const playerRows = [];
@@ -87,14 +86,10 @@ export function buildFantasyMatchupScoringBreakdown({
     const player = getPlayer(players, playerId);
     const officialPoints = getPlayerPoints(playerPoints, playerId);
     const weeklyEntry = getWeekEntry(weeklyStats, playerId, week);
-    const derivedEntry = derivedRowsByPlayerId?.[playerId] ?? derivedRowsByPlayerId?.[String(playerId)] ?? null;
-    const entry = derivedEntry
-      ? mergeOfficialFantasyTotal(weeklyEntry, derivedEntry)
-      : weeklyEntry;
+    const entry = weeklyEntry;
     const breakdown = entry
       ? buildFantasyScoringBreakdown(entry, scoringSettings, player?.position ?? null, {
           authoritativeTotal: officialPoints ?? undefined,
-          preferRawStats: Boolean(derivedEntry),
           adjustmentKey: 'other_adjustments',
           adjustmentLabel: 'Other Scoring Adjustments',
         })

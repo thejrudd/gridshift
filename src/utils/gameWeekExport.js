@@ -890,7 +890,6 @@ export function buildGameWeekExport({
   fantasyWeek,
   nflPhase = 'regular',
   nflWeek = fantasyWeek,
-  platform = 'sleeper',
   league = null,
   rosters = [],
   leagueUsers = [],
@@ -1029,7 +1028,7 @@ export function buildGameWeekExport({
     schemaVersion: GAME_WEEK_EXPORT_SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
     scope: {
-      platform,
+      platform: 'sleeper',
       leagueId: key(league?.league_id),
       leagueName: league?.name ?? null,
       season: normalizedSeason,
@@ -1041,7 +1040,7 @@ export function buildGameWeekExport({
       finalizedThroughWeek: history.finalizedThroughWeek,
     },
     sources: toSerializable({
-      fantasy: { provider: platform, ...sources.fantasy },
+      fantasy: { provider: 'sleeper', ...sources.fantasy },
       nflScoreboard: sources.nflScoreboard ?? null,
       nflDetails: sources.nflDetails ?? null,
       marketValues: sources.marketValues ?? null,

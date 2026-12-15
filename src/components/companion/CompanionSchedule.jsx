@@ -129,7 +129,7 @@ export default function CompanionSchedule({
   onOpenWeek = null,
 }) {
   const {
-    platform, selectedLeagueId, league, season,
+    selectedLeagueId, league, season,
     currentFantasyWeek,
     rosters, leagueUsers, getUserDisplayName, myRoster, loadMatchups,
   } = useSleeperBase();
@@ -146,10 +146,9 @@ export default function CompanionSchedule({
   const myRosterId = normalizeRosterId(myRoster?.()?.roster_id);
   const selectedRosterId = normalizeRosterId(rosterId) ?? myRosterId;
   const regularSeasonWeeks = bounds.regularSeasonWeeks;
-  const fantasyPlatformLabel = platform === 'espn' ? 'ESPN' : 'Sleeper';
 
   const cacheKey = selectedLeagueId && regularSeasonWeeks >= 1
-    ? `${platform}|${selectedLeagueId}|${season}|${regularSeasonWeeks}`
+    ? `${selectedLeagueId}|${season}|${regularSeasonWeeks}`
     : null;
 
   // A finished season sits in the module cache, so a remount reads it during
@@ -276,7 +275,7 @@ export default function CompanionSchedule({
     return (
       <EmptyState
         title="No league connected"
-        hint={`Connect a ${fantasyPlatformLabel} league to see the full season schedule.`}
+        hint="Connect a Sleeper league to see the full season schedule."
       />
     );
   }
@@ -359,14 +358,14 @@ export default function CompanionSchedule({
       {loadError && !loading && (
         <EmptyState
           title="Schedule unavailable"
-          hint={`GridShift could not load this season's matchups from ${fantasyPlatformLabel}.`}
+          hint={`GridShift could not load this season's matchups from Sleeper.`}
         />
       )}
 
       {!loadError && (
         <LoadingSwap
           loading={loading && !matchupsByWeek}
-          navigationScope={`schedule:${platform}:${selectedLeagueId}:${season}`}
+          navigationScope={`schedule:${selectedLeagueId}:${season}`}
           resetKey={`${mode}:${week ?? ''}:${rosterId ?? ''}`}
           skeleton={<SkeletonRows count={8} height="3.25rem" />}
         >
@@ -381,7 +380,6 @@ export default function CompanionSchedule({
               remainingOpponentAverage={remainingOpponentAverage}
               myRosterId={myRosterId}
               onOpenWeek={onOpenWeek}
-              fantasyPlatformLabel={fantasyPlatformLabel}
             />
           ) : (
             <LeagueSchedule
@@ -390,7 +388,6 @@ export default function CompanionSchedule({
               onlyMine={onlyMine}
               onOpenWeek={onOpenWeek}
               weekHeadingRefs={weekHeadingRefs}
-              fantasyPlatformLabel={fantasyPlatformLabel}
             />
           )}
         </LoadingSwap>
@@ -404,7 +401,7 @@ export default function CompanionSchedule({
               : `Week ${bounds.playoffStartWeek} · Playoffs`}
           </span>
           <span className="companion-schedule-playoffs__copy">
-            {`Brackets are seeded after week ${bounds.playoffStartWeek - 1}. GridShift shows playoff matchups once ${fantasyPlatformLabel} posts them.`}
+            {`Brackets are seeded after week ${bounds.playoffStartWeek - 1}. GridShift shows playoff matchups once Sleeper posts them.`}
           </span>
         </div>
       )}
@@ -431,7 +428,6 @@ function SeasonSchedule({
   remainingOpponentAverage,
   myRosterId,
   onOpenWeek,
-  fantasyPlatformLabel,
 }) {
   if (!rows.length) {
     return (
@@ -506,7 +502,7 @@ function SeasonSchedule({
 
               <span role="cell" className="companion-schedule-team">
                 {row.isPending ? (
-                  <span className="companion-schedule-muted">{`Not loaded from ${fantasyPlatformLabel}`}</span>
+                  <span className="companion-schedule-muted">Not loaded from Sleeper</span>
                 ) : row.isUnscheduled ? (
                   <span className="companion-schedule-muted">Pairing not posted yet</span>
                 ) : row.isBye ? (
@@ -572,7 +568,6 @@ function LeagueSchedule({
   onlyMine,
   onOpenWeek,
   weekHeadingRefs,
-  fantasyPlatformLabel,
 }) {
   const visibleWeeks = weeks
     .map((entry) => ({
@@ -610,7 +605,7 @@ function LeagueSchedule({
 
           {entry.groups == null ? (
             <div className="companion-schedule-muted px-3 py-3">
-              {`Not loaded from ${fantasyPlatformLabel}`}
+              Not loaded from Sleeper
             </div>
           ) : (
             entry.visibleGroups.map((group) => {

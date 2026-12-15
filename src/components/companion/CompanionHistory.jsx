@@ -95,7 +95,6 @@ export default function CompanionHistory({ onOpenMatchup = null }) {
   ));
   const state = (
     <LeagueHistoryState
-      platform={history.platform}
       loading={history.loading}
       error={history.error}
       empty={!hasHistory}
@@ -105,7 +104,7 @@ export default function CompanionHistory({ onOpenMatchup = null }) {
       onRetry={history.retry}
     />
   );
-  if (history.platform !== 'sleeper' || history.loading || history.error || !hasHistory) {
+  if (history.loading || history.error || !hasHistory) {
     return <div className="league-history-page league-history-page--state" data-tour="league-history-content">{state}</div>;
   }
 

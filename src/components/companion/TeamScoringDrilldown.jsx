@@ -1,9 +1,7 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useSleeperBase } from '../../context/SleeperContext';
 import Modal from '../Modal';
 import { CompanionSelectorButton } from './CompanionSelectorControls.jsx';
-import { isEspnFantasyGameLogPosition, loadEspnFantasyGameLogWeekRow } from '../../utils/espnFantasyGameLogRows.js';
-import { isTeamDefensePosition } from '../../utils/nflPlays/playerNameIndex.js';
 import { buildTeamScoringDrilldownModel, TEAM_SCORING_GROUPS } from '../../utils/teamScoringDrilldownModel.js';
 import './TeamScoringDrilldown.css';
 
@@ -527,45 +525,10 @@ export default function TeamScoringDrilldown({
   settled = false,
   teamPoints = null,
   baselines = null,
-  platformLabel = 'your league',
   onClose,
 }) {
-  const { platform, weeklyStats, activeScoringSettings, players, season } = useSleeperBase();
+  const { weeklyStats, activeScoringSettings, players } = useSleeperBase();
   const [selection, setSelection] = useState({ spot: null, group: null });
-  const [espnRowsState, setEspnRowsState] = useState({ key: '', rowsByPlayerId: {} });
-
-  const playerIds = useMemo(() => spots.map((spot) => spot?.player?.id).filter((id) => id && id !== '0'), [spots]);
-  const playerIdsKey = playerIds.join('|');
-  const espnKey = platform === 'espn' && players && week && playerIds.length ? [season, week, playerIdsKey].join('|') : '';
-  const derivedRowsByPlayerId = useMemo(
-    () => (espnRowsState.key === espnKey ? espnRowsState.rowsByPlayerId : {}),
-    [espnKey, espnRowsState],
-  );
-
-  // ESPN exposes no weekly stat line on the matchup; derive one per starter
-  // (carried over from the previous team scoring sheet).
-  useEffect(() => {
-    if (!espnKey) return undefined;
-    const candidates = playerIds.filter((id) => {
-      const player = players?.[id];
-      return player
-        && isEspnFantasyGameLogPosition(player.position)
-        && (isTeamDefensePosition(player.position) ? player.team : (player.espn_id || player.sourceIds?.espn));
-    });
-    if (!candidates.length) return undefined;
-    let cancelled = false;
-    void Promise.all(candidates.map(async (id) => {
-      try {
-        const row = await loadEspnFantasyGameLogWeekRow({ playerId: id, player: players[id], season, scoringSettings: activeScoringSettings, week });
-        return [id, row ?? null];
-      } catch {
-        return [id, null];
-      }
-    })).then((entries) => {
-      if (!cancelled) setEspnRowsState({ key: espnKey, rowsByPlayerId: Object.fromEntries(entries.filter(([, row]) => row)) });
-    });
-    return () => { cancelled = true; };
-  }, [activeScoringSettings, espnKey, playerIds, players, season, week]);
 
   const model = useMemo(() => buildTeamScoringDrilldownModel({
     spots,
@@ -575,9 +538,8 @@ export default function TeamScoringDrilldown({
     weeklyStats,
     players,
     scoringSettings: activeScoringSettings,
-    derivedRowsByPlayerId,
     baselines,
-  }), [activeScoringSettings, baselines, derivedRowsByPlayerId, players, settled, spots, teamPoints, week, weeklyStats]);
+  }), [activeScoringSettings, baselines, players, settled, spots, teamPoints, week, weeklyStats]);
 
   const toggleSpot = (key) => setSelection((current) => ({ ...current, spot: current.spot === key ? null : key }));
   const toggleGroup = (id) => setSelection((current) => ({ ...current, group: current.group === id ? null : id }));
@@ -614,7 +576,7 @@ export default function TeamScoringDrilldown({
         {model.phase === 'live' && <LiveBoard {...boardProps} />}
         {model.phase === 'final' && <FinalBoard {...boardProps} />}
         <footer className="tsd-sourceline">
-          Same lineup, projections and points as Matchups. Projections: {sources}. Points: {platformLabel}, scored with your league&apos;s settings.
+          Same lineup, projections and points as Matchups. Projections: {sources}. Points: Sleeper, scored with your league&apos;s settings.
         </footer>
       </div>
     </Modal>
