@@ -2,11 +2,9 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useSleeperLeague, useSleeperStats } from '../../context/SleeperContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
-  DEFAULT_SCORING, getEspnScoringImportAudit, getFlatScoringSettings, importLeagueScoring,
+  DEFAULT_SCORING, getFlatScoringSettings, importLeagueScoring,
 } from '../../utils/scoringEngine';
 import { getLeague } from '../../api/sleeperApi';
-import { getEspnLeague } from '../../api/espnFantasyApi';
-import { normalizeEspnLeaguePayload } from '../../utils/espnFantasyAdapter';
 import { buildScoringModelOptions } from '../../utils/scoringModelOptions';
 import { formatScoringSettingValue } from '../../utils/scoringDisplay';
 import {
@@ -124,9 +122,6 @@ const STAT_GROUPS = [
       { key: 'fum_ret_td',  label: 'Fumble Recovery TD' },
       { key: 'st_td',       label: 'Special Teams TD' },
       { key: 'ret_td',      label: 'Return TD (kick / punt)' },
-      { key: 'team_win',    label: 'Team Win', note: 'ESPN only', espnOnly: true },
-      { key: 'team_loss',   label: 'Team Loss', note: 'ESPN only', espnOnly: true },
-      { key: 'team_tie',    label: 'Team Tie', note: 'ESPN only', espnOnly: true },
       { key: 'kr_td',       label: 'Kickoff Return TD' },
       { key: 'pr_td',       label: 'Punt Return TD' },
       { key: 'blk_kick',    label: 'Blocked Kick' },
@@ -343,9 +338,9 @@ const STAT_GROUPS = [
 export default function CompanionScoring() {
   const { darkMode } = useTheme();
   const {
-    platform, scoringSettings, activeScoringSettings, scoringOverride,
+    scoringSettings, activeScoringSettings, scoringOverride,
     setScoringOverride, clearScoringOverride, setScoringOverridePaused,
-    league, season, selectedLeagueId, linkedLeagueHistory, linkedLeagueSeasonOptions,
+    league, season, linkedLeagueHistory, linkedLeagueSeasonOptions,
   } = useSleeperLeague();
   const { players, seasonStats, statsBySeason, loadPlayers, loadStatsForSeason } = useSleeperStats();
   const [showActiveOnly, setShowActiveOnly] = useState(true);
@@ -365,13 +360,13 @@ export default function CompanionScoring() {
   const displayRosterPositions = scoringOverride?.rosterPositions ?? league?.roster_positions;
   const scoringSeason = String(league?.season ?? season ?? '').trim();
   const selectedScoringSeason = String(scoringOverride?.season ?? scoringSeason);
-  const currentSeasonStats = platform === 'sleeper' && scoringSeason
+  const currentSeasonStats = scoringSeason
     ? (statsBySeason?.[scoringSeason]?.seasonStats
       ?? (String(season ?? '') === scoringSeason ? seasonStats : null))
     : null;
   const hasCurrentSeasonStats = Object.keys(currentSeasonStats ?? {}).length > 0;
   const productionSeason = getScoringProductionSeason(scoringSeason, currentSeasonStats);
-  const productionStats = platform === 'sleeper' && productionSeason
+  const productionStats = productionSeason
     ? (productionSeason === scoringSeason ? currentSeasonStats : statsBySeason?.[productionSeason]?.seasonStats)
     : null;
   const hasProductionStats = Object.keys(productionStats ?? {}).length > 0;
@@ -433,7 +428,7 @@ export default function CompanionScoring() {
   }, []);
 
   useEffect(() => {
-    if (platform !== 'sleeper' || !productionSeason) return undefined;
+    if (!productionSeason) return undefined;
     if (hasProductionStats && hasPlayers) {
       setPositionStrengthLoading(false);
       setPositionStrengthError(null);
@@ -453,16 +448,16 @@ export default function CompanionScoring() {
         if (!cancelled) setPositionStrengthLoading(false);
       });
     return () => { cancelled = true; };
-  }, [hasPlayers, hasProductionStats, loadPlayers, loadStatsForSeason, platform, productionSeason]);
+  }, [hasPlayers, hasProductionStats, loadPlayers, loadStatsForSeason, productionSeason]);
   useEffect(() => {
     // Current-season stats decide when position strength moves off last year.
-    if (platform !== 'sleeper' || !scoringSeason || hasCurrentSeasonStats) return;
+    if (!scoringSeason || hasCurrentSeasonStats) return;
     void loadStatsForSeason(scoringSeason).catch(() => null);
-  }, [hasCurrentSeasonStats, loadStatsForSeason, platform, scoringSeason]);
+  }, [hasCurrentSeasonStats, loadStatsForSeason, scoringSeason]);
   useEffect(() => {
-    if (platform !== 'sleeper' || players) return;
+    if (players) return;
     void loadPlayers().catch(() => null);
-  }, [loadPlayers, platform, players]);
+  }, [loadPlayers, players]);
   useEffect(() => {
     if (selectedExample) window.sessionStorage.setItem('gridshift-scoring-example-id', selectedExample);
   }, [selectedExample]);
@@ -536,18 +531,12 @@ export default function CompanionScoring() {
   );
   const featuredPoints = Number(featuredGame?.points);
   const featuredPointsLabel = Number.isFinite(featuredPoints) ? featuredPoints.toFixed(1) : '—';
-  const espnAudit = useMemo(
-    () => (platform === 'espn' ? getEspnScoringImportAudit(currentScoringSettings) : null),
-    [currentScoringSettings, platform],
-  );
-
   const scoringModelOptions = useMemo(() => buildScoringModelOptions({
-    platform,
     resultSeason: scoringSeason,
     linkedLeagueHistory,
     linkedLeagueSeasonOptions,
     activeLeague: league,
-  }), [league, linkedLeagueHistory, linkedLeagueSeasonOptions, platform, scoringSeason]);
+  }), [league, linkedLeagueHistory, linkedLeagueSeasonOptions, scoringSeason]);
 
   const handleSelectScoringModel = useCallback(async (option) => {
     if (!option?.season || pickerLoadingSeason) return;
@@ -562,31 +551,13 @@ export default function CompanionScoring() {
 
     setPickerLoadingSeason(option.season);
     try {
-      let modelSettings;
-      let modelLeagueName = option.leagueName;
-      let modelLeagueId = option.leagueId;
-      let rosterPositions = option.league?.roster_positions ?? [];
-
-      if (platform === 'espn') {
-        if (!selectedLeagueId) throw new Error('No ESPN league is selected.');
-        const payload = await getEspnLeague(option.season, selectedLeagueId);
-        const normalized = normalizeEspnLeaguePayload(payload, {
-          season: option.season,
-          leagueId: selectedLeagueId,
-        });
-        modelSettings = normalized.scoringSettings;
-        modelLeagueName = normalized.league?.name ?? modelLeagueName;
-        modelLeagueId = normalized.league?.league_id ?? selectedLeagueId;
-        rosterPositions = normalized.league?.roster_positions ?? [];
-      } else {
-        if (!option.leagueId) throw new Error('No linked Sleeper league was found for that year.');
-        const fetchedLeague = await getLeague(option.leagueId);
-        if (!fetchedLeague?.scoring_settings) throw new Error('That Sleeper league has no scoring settings.');
-        modelSettings = { ...DEFAULT_SCORING, ...importLeagueScoring(fetchedLeague.scoring_settings) };
-        modelLeagueName = fetchedLeague.name ?? modelLeagueName;
-        modelLeagueId = fetchedLeague.league_id ?? option.leagueId;
-        rosterPositions = fetchedLeague.roster_positions ?? [];
-      }
+      if (!option.leagueId) throw new Error('No linked Sleeper league was found for that year.');
+      const fetchedLeague = await getLeague(option.leagueId);
+      if (!fetchedLeague?.scoring_settings) throw new Error('That Sleeper league has no scoring settings.');
+      const modelSettings = { ...DEFAULT_SCORING, ...importLeagueScoring(fetchedLeague.scoring_settings) };
+      const modelLeagueName = fetchedLeague.name ?? option.leagueName;
+      const modelLeagueId = fetchedLeague.league_id ?? option.leagueId;
+      const rosterPositions = fetchedLeague.roster_positions ?? [];
 
       setScoringOverridePaused(false);
       setScoringOverride({
@@ -598,12 +569,11 @@ export default function CompanionScoring() {
       });
       setPickerOpen(false);
     } catch (error) {
-      const providerName = platform === 'espn' ? 'ESPN' : 'Sleeper';
-      setPickerError(error?.message ?? `${providerName} could not load ${option.season} scoring.`);
+      setPickerError(error?.message ?? `Sleeper could not load ${option.season} scoring.`);
     } finally {
       setPickerLoadingSeason(null);
     }
-  }, [clearScoringOverride, pickerLoadingSeason, platform, scoringSeason, selectedLeagueId, setScoringOverride, setScoringOverridePaused]);
+  }, [clearScoringOverride, pickerLoadingSeason, scoringSeason, setScoringOverride, setScoringOverridePaused]);
 
   const handleResetScoringModel = useCallback(() => {
     setScoringOverridePaused(false);
@@ -885,60 +855,6 @@ export default function CompanionScoring() {
           )}
         </aside>
       </div>
-
-      {platform === 'espn' && espnAudit?.rows?.length > 0 && (
-        <div className="px-4 pb-4">
-          <div className="mb-2 flex items-end justify-between gap-3">
-            <div className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--color-label-tertiary)' }}>
-              ESPN Import Audit
-            </div>
-            <div className="text-[length:var(--type-label)] font-semibold uppercase tracking-widest" style={{ color: 'var(--color-label-quaternary)' }}>
-              ID → imported setting
-            </div>
-          </div>
-          <div className="rounded-xl overflow-hidden" style={{ background: 'var(--color-fill-secondary)' }}>
-            <div
-              className="hidden gap-3 px-4 py-2 text-[length:var(--type-label)] font-bold uppercase tracking-widest sm:grid sm:grid-cols-[80px_minmax(0,1fr)_minmax(0,1fr)_90px]"
-              style={{ color: 'var(--color-label-tertiary)', borderBottom: '1px solid var(--color-separator)' }}
-            >
-              <span>Stat ID</span>
-              <span>ESPN Value</span>
-              <span>GridShift Key</span>
-              <span>Imported</span>
-            </div>
-            {espnAudit.rows.map((row, index) => {
-              const overrideText = Object.entries(row.espnPositionOverrides ?? {})
-                .map(([position, value]) => `${position} ${value}`)
-                .join(', ');
-              const isUnmapped = row.status === 'unmapped';
-              return (
-                <div
-                  key={`${row.statId}-${index}`}
-                  className="grid gap-3 px-4 py-3 text-xs sm:grid-cols-[80px_minmax(0,1fr)_minmax(0,1fr)_90px]"
-                  style={{ borderTop: index > 0 ? '1px solid var(--color-separator)' : 'none' }}
-                >
-                  <span className="font-mono" style={{ color: isUnmapped ? 'var(--color-accent-red)' : 'var(--color-label)' }}>
-                    <span className="sm:hidden" style={{ color: 'var(--color-label-tertiary)' }}>Stat ID </span>
-                    #{row.statId ?? '--'}
-                  </span>
-                  <span className="min-w-0 truncate" style={{ color: 'var(--color-label-secondary)' }}>
-                    <span className="sm:hidden" style={{ color: 'var(--color-label-tertiary)' }}>ESPN Value </span>
-                    {row.espnPoints ?? '--'}{overrideText ? ` (${overrideText})` : ''}
-                  </span>
-                  <span className="min-w-0 truncate" style={{ color: isUnmapped ? 'var(--color-accent-red)' : 'var(--color-label)' }}>
-                    <span className="sm:hidden" style={{ color: 'var(--color-label-tertiary)' }}>GridShift Key </span>
-                    {row.gridshiftKey ?? 'Unmapped'}
-                  </span>
-                  <span className="font-mono tabular-nums text-right sm:text-left" style={{ color: 'var(--color-label)' }}>
-                    <span className="sm:hidden" style={{ color: 'var(--color-label-tertiary)' }}>Imported </span>
-                    {row.gridshiftKey ? formatScoringSettingValue(row.gridshiftKey, row.gridshiftValue ?? 0, { compact: true }) : '--'}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* Scoring values — read-only */}
       <div className="companion-scoring-workbench px-4">

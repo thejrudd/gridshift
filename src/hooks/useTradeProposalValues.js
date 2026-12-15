@@ -10,7 +10,7 @@ function getPreviousSeasonKey(season) {
 }
 
 export default function useTradeProposalValues() {
-  const { platform, league, rosters, season, scoringSettings } = useSleeperLeague();
+  const { league, rosters, season, scoringSettings } = useSleeperLeague();
   const { players, seasonStats, weeklyStats, statsBySeason, loadPlayers, loadSeasonStats, loadStatsForSeason, statsLoading } = useSleeperStats();
   const [ktcPlayers, setKtcPlayers] = useState(null);
   const [dynastyKtcPlayers, setDynastyKtcPlayers] = useState(null);
@@ -27,7 +27,7 @@ export default function useTradeProposalValues() {
     : null;
 
   useEffect(() => {
-    if (platform !== 'sleeper' || !league) return undefined;
+    if (!league) return undefined;
     let cancelled = false;
     const fetches = [fetchKtcPlayers(format)];
     if (format !== 'dynasty') fetches.push(fetchKtcPlayers('dynasty').catch(() => []));
@@ -47,22 +47,22 @@ export default function useTradeProposalValues() {
       }
     });
     return () => { cancelled = true; };
-  }, [format, league, platform]);
+  }, [format, league]);
 
   useEffect(() => {
-    if (platform !== 'sleeper' || players) return;
+    if (players) return;
     void loadPlayers();
-  }, [loadPlayers, platform, players]);
+  }, [loadPlayers, players]);
 
   useEffect(() => {
-    if (platform !== 'sleeper' || seasonStats || statsLoading) return;
+    if (seasonStats || statsLoading) return;
     void loadSeasonStats().catch(() => null);
-  }, [loadSeasonStats, platform, seasonStats, statsLoading]);
+  }, [loadSeasonStats, seasonStats, statsLoading]);
 
   useEffect(() => {
-    if (platform !== 'sleeper' || !needsPriorSeasonData || !previousSeasonKey || priorSeasonStats) return;
+    if (!needsPriorSeasonData || !previousSeasonKey || priorSeasonStats) return;
     void loadStatsForSeason(previousSeasonKey).catch(() => null);
-  }, [loadStatsForSeason, needsPriorSeasonData, platform, previousSeasonKey, priorSeasonStats]);
+  }, [loadStatsForSeason, needsPriorSeasonData, previousSeasonKey, priorSeasonStats]);
 
   const adjustedKtcPlayers = useMemo(
     () => applyKtcMultipliers(ktcPlayers, computeKtcMultipliers(scoringSettings, league?.roster_positions)),

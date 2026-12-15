@@ -27,10 +27,7 @@ function emptyCopy({ noun, season, priorSeasonCount }) {
   };
 }
 
-export default function LeagueHistoryState({ platform, loading, error, empty, noun, season, priorSeasonCount, onRetry }) {
-  if (platform !== 'sleeper') {
-    return <EmptyState title={`${noun} is available for Sleeper leagues only.`} hint="ESPN Fantasy development is currently paused." />;
-  }
+export default function LeagueHistoryState({ loading, error, empty, noun, season, priorSeasonCount, onRetry }) {
   if (loading) return <EmptyState title={`Loading ${noun.toLowerCase()}...`} />;
   if (error) {
     return (

@@ -1,8 +1,6 @@
 import { buildStatMap, positionGroup } from './playerMetrics.js';
-import { applyEspnBigPlayBonusesToWeeklyStats } from './espnBigPlayBonuses.js';
 
 const POINT_EPSILON = 0.005;
-const PROFILE_FANTASY_PLAYER_ID = '__profile__';
 
 function getNumericStat(statsMap, ...keys) {
   for (const key of keys) {
@@ -276,18 +274,3 @@ export function buildFantasyRowsFromGameLog(gameLog, position) {
     })
     .filter(Boolean);
 }
-
-export function applyScoringPlayBonusesToFantasyRows(rows = [], bonusesByWeek = {}) {
-  if (!rows.length || !Object.keys(bonusesByWeek ?? {}).length) return rows;
-
-  let weeklyStats = { [PROFILE_FANTASY_PLAYER_ID]: rows };
-  for (const [week, bonuses] of Object.entries(bonusesByWeek ?? {})) {
-    weeklyStats = applyEspnBigPlayBonusesToWeeklyStats(weeklyStats, Number(week), {
-      [PROFILE_FANTASY_PLAYER_ID]: bonuses,
-    });
-  }
-
-  return weeklyStats[PROFILE_FANTASY_PLAYER_ID] ?? rows;
-}
-
-export { PROFILE_FANTASY_PLAYER_ID };

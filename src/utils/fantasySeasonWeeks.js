@@ -77,7 +77,7 @@ export function getSleeperCurrentWeek(state, season = null) {
  * Resolve the current fantasy week for a selected league.
  *
  * Sleeper's live NFL state is the authority for the active season. The league
- * snapshot remains the fallback for historical seasons, ESPN, and a temporary
+ * snapshot remains the fallback for historical seasons and a temporary
  * state endpoint failure. Keeping that fallback here means callers do not
  * each have to decide whether a live week belongs to the selected season.
  */
@@ -90,9 +90,8 @@ export function getFantasyLeagueMaxWeek(league) {
   if (!league) return seasonWeekCount;
 
   const settings = league.settings ?? {};
-  // ESPN leagues carry an explicit matchup period count derived from the
-  // league schedule; Sleeper leagues are derived from the playoff bracket.
-  const explicit = positiveInteger(settings.matchup_periods) ?? getPlayoffEndWeek(settings);
+  // The playoff bracket sets the last fantasy week.
+  const explicit = getPlayoffEndWeek(settings);
   if (!explicit) return seasonWeekCount;
 
   return Math.min(explicit, seasonWeekCount);

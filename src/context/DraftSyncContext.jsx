@@ -76,7 +76,7 @@ function getErrorStatus(error) {
 }
 
 export function DraftSyncProvider({ children }) {
-  const { platform, sleeperUser } = useFantasyLeague();
+  const { sleeperUser } = useFantasyLeague();
   const sleeperUserId = normalizeUserId(sleeperUser?.user_id);
   const [serverStatus, setServerStatus] = useState({ loading: true, enabled: false, error: null });
   const [deviceToken, setDeviceToken] = useState(() => readDeviceSyncToken(sleeperUserId));
@@ -167,13 +167,13 @@ export function DraftSyncProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (platform !== 'sleeper' || !sleeperUserId) {
+    if (!sleeperUserId) {
       setServerStatus({ loading: false, enabled: false, error: null });
       return undefined;
     }
     void refreshStatus();
     return undefined;
-  }, [platform, sleeperUserId, refreshStatus]);
+  }, [sleeperUserId, refreshStatus]);
 
   const clearTimers = useCallback(() => {
     if (writeTimerRef.current) window.clearTimeout(writeTimerRef.current);

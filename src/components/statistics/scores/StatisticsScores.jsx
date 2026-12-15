@@ -279,7 +279,6 @@ export default function StatisticsScores({
 }) {
   const desktop = useMediaQuery('(min-width: 1024px)');
   const {
-    platform: fantasyPlatform,
     selectedLeagueId: fantasyLeagueId,
     season: fantasySeason,
     nflState,
@@ -376,7 +375,6 @@ export default function StatisticsScores({
   // stale Week 2 snapshot can become an explicit `?week=2` route and keep the
   // page there even after Sleeper reports Week 3.
   const sharedFantasyCurrentWeekPending = seasonPhase === NFL_SEASON_PHASES.REGULAR
-    && fantasyPlatform === 'sleeper'
     && Boolean(fantasyLeagueId)
     && String(fantasySeason) === String(season)
     && !nflState

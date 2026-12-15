@@ -8,8 +8,7 @@ import { formatStatisticsScoresLocalKickoff } from '../../utils/statisticsScores
 import { getNflTeamLogoUrl } from '../../utils/companionAssetVisuals.js';
 import { getTeamVisualTheme } from '../../utils/teamVisualTheme.js';
 import { STATISTICS_MODES } from '../../utils/playerDrilldown';
-import { buildFantasyScoringBreakdown, mergeOfficialFantasyTotal } from '../../utils/fantasyBreakdownRows.js';
-import { isEspnFantasyGameLogPosition, loadEspnFantasyGameLogWeekRow } from '../../utils/espnFantasyGameLogRows.js';
+import { buildFantasyScoringBreakdown } from '../../utils/fantasyBreakdownRows.js';
 import Modal from '../Modal';
 import PlayerAvatar from '../shared/PlayerAvatar.jsx';
 import PlayerStatusBadge from './PlayerStatusBadge.jsx';
@@ -625,9 +624,8 @@ function NextWeekSection({ playerId, players, weeklyStats, scheduleMap, scoring,
 }
 
 export default function PlayerMatchupBreakdown({ playerId, week, projection, baseline = null, enrichedPlayer, onClose, onViewStats, onViewScheduleGame = null, onViewScoresGame = null, onOpenInjuries = null, benchComparison = null, onViewBenchPlayer }) {
-  const { platform, players, weeklyStats, activeScoringSettings, espnIdOverrides, season, scheduleMap, selectedLeagueId } = useSleeperBase();
+  const { players, weeklyStats, activeScoringSettings, espnIdOverrides, season, scheduleMap, selectedLeagueId } = useSleeperBase();
   const { darkMode } = useTheme();
-  const [espnDerivedWeekEntryState, setEspnDerivedWeekEntryState] = useState({ key: '', row: null });
   // `source` is the chart that picked the week: only a Recent form pick also
   // swaps the projection build for that week's scoring.
   const [link, setLink] = useState({ week: null, stat: null, use: null, source: null });
@@ -655,7 +653,7 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     '--matchup-header-subtle': teamTheme?.gradientSubtle ?? 'var(--color-fill-secondary)',
     '--matchup-header-accent': teamTheme?.accentColor ?? 'var(--color-accent)',
   };
-  const baseWeekEntry = useMemo(() => {
+  const weekEntry = useMemo(() => {
     if (isPregame) return null;
     const entry = weeklyStats?.[playerId]?.find(w => w.week === week) ?? null;
     const fallbackPoints = matchupNumber(enrichedPlayer?.weekPts);
@@ -667,53 +665,20 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     if (!Number.isFinite(fallbackPoints)) return null;
     return { week, _fantasyPoints: fallbackPoints, fantasy_points: fallbackPoints };
   }, [isPregame, enrichedPlayer?.weekPts, playerId, week, weeklyStats]);
-  const shouldLoadEspnDerivedBreakdown = !isPregame && platform === 'espn'
-    && isEspnFantasyGameLogPosition(position)
-    && Boolean(espnId)
-    && Number.isFinite(Number(week));
-  const espnDerivedWeekEntryKey = shouldLoadEspnDerivedBreakdown
-    ? [season, espnId, week, position].join('|')
-    : '';
-  const espnDerivedWeekEntry = espnDerivedWeekEntryState.key === espnDerivedWeekEntryKey
-    ? espnDerivedWeekEntryState.row
-    : null;
 
-  useEffect(() => {
-    if (!espnDerivedWeekEntryKey) return undefined;
-    let cancelled = false;
-    void loadEspnFantasyGameLogWeekRow({
-      playerId: espnId,
-      player: { ...(player ?? {}), espn_id: espnId, position, team: player?.team ?? enrichedPlayer?.team ?? null },
-      season,
-      scoringSettings: activeScoringSettings,
-      week,
-    })
-      .then((row) => { if (!cancelled) setEspnDerivedWeekEntryState({ key: espnDerivedWeekEntryKey, row: row ?? null }); })
-      .catch(() => { if (!cancelled) setEspnDerivedWeekEntryState({ key: espnDerivedWeekEntryKey, row: null }); });
-    return () => { cancelled = true; };
-  }, [activeScoringSettings, enrichedPlayer?.team, espnId, espnDerivedWeekEntryKey, player, position, season, week]);
-
-  const weekEntry = useMemo(() => (
-    isPregame ? null : espnDerivedWeekEntry
-      ? mergeOfficialFantasyTotal(baseWeekEntry, espnDerivedWeekEntry)
-      : baseWeekEntry
-  ), [baseWeekEntry, espnDerivedWeekEntry, isPregame]);
-
-  // The matchup row's points (live displayed or the platform's credited total)
+  // The matchup row's points (live displayed or Sleeper's credited total)
   // are the headline; the stat line explains them, with any gap as an adjustment.
-  // ESPN keeps its official-total merge below.
-  const rowPoints = isPregame || platform === 'espn' ? undefined : matchupNumber(enrichedPlayer?.weekPts) ?? undefined;
+  const rowPoints = isPregame ? undefined : matchupNumber(enrichedPlayer?.weekPts) ?? undefined;
   const { breakdown, total } = useMemo(() => {
     if (!weekEntry) return { breakdown: [], total: null };
     const result = buildFantasyScoringBreakdown(weekEntry, scoring, position, {
-      preferRawStats: Boolean(espnDerivedWeekEntry),
       // Live, the row's total runs ahead of the stat line by the plays not yet
       // counted in it.
-      adjustmentLabel: platform === 'espn' ? 'Official Scoring Adjustment' : phase === 'live' ? 'Plays not yet in stats' : 'Scoring Adjustment',
+      adjustmentLabel: phase === 'live' ? 'Plays not yet in stats' : 'Scoring Adjustment',
       authoritativeTotal: rowPoints,
     });
     return { breakdown: result.rows, total: result.total };
-  }, [weekEntry, scoring, position, espnDerivedWeekEntry, platform, rowPoints, phase]);
+  }, [weekEntry, scoring, position, rowPoints, phase]);
 
   const projectionView = useMemo(() => resolvePlayerDisplayProjection({ isPregame, projection, baseline }), [baseline, isPregame, projection]);
   const displayProjection = projectionView.projection;
@@ -724,7 +689,6 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     enabled: phase === 'live' || phase === 'final',
     phase,
     leagueId: selectedLeagueId,
-    platform,
     season,
     week,
     playerId,

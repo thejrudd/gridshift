@@ -34,7 +34,6 @@ function writeStoredToken(key, token) {
 
 export default function useTradeProposals({ enabled = true } = {}) {
   const {
-    platform,
     sleeperUser,
     selectedLeagueId,
     season,
@@ -65,7 +64,7 @@ export default function useTradeProposals({ enabled = true } = {}) {
   }, [enabled, storageKey]);
 
   const establishSession = useCallback(async () => {
-    if (!enabled || platform !== 'sleeper' || !scope.leagueId || !scope.season || !scope.sleeperUserId || !scope.rosterId) return null;
+    if (!enabled || !scope.leagueId || !scope.season || !scope.sleeperUserId || !scope.rosterId) return null;
     setSessionLoading(true);
     try {
       const response = await createTradeSession(scope);
@@ -77,7 +76,7 @@ export default function useTradeProposals({ enabled = true } = {}) {
     } finally {
       setSessionLoading(false);
     }
-  }, [enabled, platform, scope, storageKey]);
+  }, [enabled, scope, storageKey]);
 
   const ensureSession = useCallback(async () => {
     if (sessionToken) return sessionToken;
@@ -85,13 +84,13 @@ export default function useTradeProposals({ enabled = true } = {}) {
   }, [establishSession, sessionToken]);
 
   useEffect(() => {
-    if (!enabled || platform !== 'sleeper' || sessionToken || !storageKey) return undefined;
+    if (!enabled || sessionToken || !storageKey) return undefined;
     let cancelled = false;
     establishSession().catch((requestError) => {
       if (!cancelled) setError(requestError);
     });
     return () => { cancelled = true; };
-  }, [enabled, establishSession, platform, sessionToken, storageKey]);
+  }, [enabled, establishSession, sessionToken, storageKey]);
 
   const lastInboxSignatureRef = useRef('');
   const lastRefreshAtRef = useRef(0);
@@ -153,7 +152,7 @@ export default function useTradeProposals({ enabled = true } = {}) {
   }, [enabled, ensureSession]);
 
   useEffect(() => {
-    if (!enabled || platform !== 'sleeper' || !sessionToken) return undefined;
+    if (!enabled || !sessionToken) return undefined;
     let cancelled = false;
     const RESUME_COOLDOWN_MS = 5_000;
     const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
@@ -173,7 +172,7 @@ export default function useTradeProposals({ enabled = true } = {}) {
       window.removeEventListener('focus', onResume);
       document.removeEventListener('visibilitychange', onResume);
     };
-  }, [enabled, platform, refresh, sessionToken]);
+  }, [enabled, refresh, sessionToken]);
 
   const runWithSession = useCallback(async (operation) => {
     if (!enabled) throw new Error('Trade is only available for the current league season.');

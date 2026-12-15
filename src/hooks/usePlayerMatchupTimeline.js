@@ -3,8 +3,8 @@ import { loadPlayerMatchupTimeline } from '../utils/playerMatchupTimeline.js';
 
 const IDLE = { status: 'idle', events: [], message: null, stale: false };
 
-export function usePlayerMatchupTimeline({ enabled, phase, leagueId, platform, season, week, playerId, players, team, opponent, scoringSettings }) {
-  const key = `${leagueId}|${platform}|${season}|${week}|${playerId}|${team}|${opponent}`;
+export function usePlayerMatchupTimeline({ enabled, phase, leagueId, season, week, playerId, players, team, opponent, scoringSettings }) {
+  const key = `${leagueId}|${season}|${week}|${playerId}|${team}|${opponent}`;
   const [state, setState] = useState({ key: '', value: IDLE });
   useEffect(() => {
     if (!enabled || phase === 'pregame') return undefined;
@@ -17,7 +17,7 @@ export function usePlayerMatchupTimeline({ enabled, phase, leagueId, platform, s
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       inFlight = true;
       try {
-        const value = await loadPlayerMatchupTimeline({ leagueId, platform, season, week, playerId, players, team, opponent, scoringSettings, signal: controller.signal });
+        const value = await loadPlayerMatchupTimeline({ leagueId, season, week, playerId, players, team, opponent, scoringSettings, signal: controller.signal });
         if (!controller.signal.aborted) {
           previous = value;
           setState({ key, scoringSettings, value });
@@ -41,7 +41,7 @@ export function usePlayerMatchupTimeline({ enabled, phase, leagueId, platform, s
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [enabled, phase, leagueId, platform, season, week, playerId, players, team, opponent, scoringSettings, key]);
+  }, [enabled, phase, leagueId, season, week, playerId, players, team, opponent, scoringSettings, key]);
   if (!enabled || phase === 'pregame') return IDLE;
   return state.key === key && state.scoringSettings === scoringSettings ? state.value : { ...IDLE, status: 'loading' };
 }

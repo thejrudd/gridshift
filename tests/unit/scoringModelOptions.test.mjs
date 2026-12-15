@@ -5,7 +5,6 @@ import { buildScoringModelOptions } from '../../src/utils/scoringModelOptions.js
 
 test('Scoring offers newer and older linked models independently of the results year', () => {
   const options = buildScoringModelOptions({
-    platform: 'sleeper',
     resultSeason: '2025',
     activeLeague: { league_id: 'league-2025', name: 'GridShift', season: '2025' },
     linkedLeagueHistory: [
@@ -20,15 +19,17 @@ test('Scoring offers newer and older linked models independently of the results 
   assert.equal(options.find((option) => option.isResultSeason)?.season, '2025');
 });
 
-test('Scoring exposes ESPN model years while keeping one league identity', () => {
+test('Scoring adds the results year from the active league when history lacks it', () => {
   const options = buildScoringModelOptions({
-    platform: 'espn',
     resultSeason: '2025',
-    activeLeague: { league_id: '12345', name: 'Sunday League', season: '2025' },
-    linkedLeagueSeasonOptions: ['2026', '2025', '2024', '2025'],
+    activeLeague: { league_id: 'league-2025', name: 'GridShift', season: '2025' },
+    linkedLeagueHistory: [
+      { season: '2024', league: { league_id: 'league-2024', name: 'GridShift', season: '2024' } },
+    ],
   });
 
-  assert.deepEqual(options.map((option) => option.season), ['2026', '2025', '2024']);
-  assert.ok(options.every((option) => option.leagueId === '12345'));
-  assert.equal(options.find((option) => option.isResultSeason)?.season, '2025');
+  assert.deepEqual(options.map((option) => option.season), ['2025', '2024']);
+  const resultOption = options.find((option) => option.isResultSeason);
+  assert.equal(resultOption?.leagueId, 'league-2025');
+  assert.equal(resultOption?.league?.league_id, 'league-2025');
 });

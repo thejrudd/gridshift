@@ -18,16 +18,8 @@ import {
   getTradedPicks,
   getLeagueDrafts,
 } from '../api/sleeperApi';
-import { clearEspnSession, getEspnLeague, getEspnLeagues, setEspnSession } from '../api/espnFantasyApi';
-import { fetchSeasonSchedule, fetchRoster, fetchEventScoringPlays, fetchTeamDefenseGameLog } from '../utils/playerApi';
-import { DEFAULT_SCORING, getEspnDstScoringIndexAudit, getEspnScoringImportAudit, importLeagueScoring, normalizeScoringProfile } from '../utils/scoringEngine';
-import { normalizeEspnLeaguePayload } from '../utils/espnFantasyAdapter';
-import {
-  applyEspnBigPlayBonusesToWeeklyStats,
-  getEspnScoringPlayBigPlayBonuses,
-  hasEspnBigPlayTouchdownScoring,
-} from '../utils/espnBigPlayBonuses';
-import { buildEspnDstResidualDebugRows, reconcileFantasyScore } from '../utils/fantasyScoreDiagnostics';
+import { fetchSeasonSchedule, fetchRoster } from '../utils/playerApi';
+import { DEFAULT_SCORING, importLeagueScoring } from '../utils/scoringEngine';
 import { clearPlayerCache, checkAndBustCacheIfNeeded } from '../utils/playerCache';
 import { createSleeperRosterSync } from '../utils/sleeperRosterSync';
 import { sanitizePersistedSleeperState } from '../utils/sleeperSeasonState.js';
@@ -53,7 +45,6 @@ import {
 checkAndBustCacheIfNeeded();
 checkAndBustStatsCacheIfNeeded();
 
-const ESPN_SCORE_HELPER_VERSION = 'espn-score-debug-2026-05-20-v9';
 const LIVE_WEEKLY_STATS_CACHE_MS = 25_000;
 const MAX_LIVE_WEEKLY_STATS_CACHE_ENTRIES = 32;
 
@@ -65,12 +56,9 @@ const SleeperStatsEnhancingContext = createContext(false);
 const STORAGE_KEY = 'sleeper_state_v1';
 const LEAGUE_YEAR_START_MONTH = 2; // March, zero-based
 const MIN_SLEEPER_SEASON = 2017;
-const MIN_ESPN_SEASON = 2018;
-const ESPN_HISTORY_SEASON_LIMIT = 6;
-const ESPN_WEEKLY_STATS_MAX_WEEK = 18;
 // Season packages held in memory (statsBySeason); older ones reload from IndexedDB.
 const MAX_SEASON_PACKAGES = 3;
-const ESPN_ID_ROSTER_CONCURRENCY = 4;
+const ROSTER_ID_LOOKUP_CONCURRENCY = 4;
 const NFL_STATE_REUSE_MS = 60_000;
 
 // Stats loads that start before the context's own /state/nfl poll resolves
@@ -192,31 +180,12 @@ function getSeasonRange() {
 export const AVAILABLE_SLEEPER_SEASONS = getSeasonRange();
 const DEFAULT_SEASON = AVAILABLE_SLEEPER_SEASONS[0];
 
-function getEspnSeasonOptions(anchorSeason = DEFAULT_SEASON) {
-  const anchorYear = Number(anchorSeason);
-  const latestYear = Math.max(
-    getCurrentLeagueYear(),
-    Number.isFinite(anchorYear) ? anchorYear : 0,
-  );
-  const earliestYear = Math.max(MIN_ESPN_SEASON, latestYear - ESPN_HISTORY_SEASON_LIMIT + 1);
-  return Array.from(
-    { length: latestYear - earliestYear + 1 },
-    (_, index) => String(latestYear - index),
-  );
-}
-
-function mergeSeasonOptions(...seasonGroups) {
-  return [...new Set(seasonGroups.flat().map(String).filter(Boolean))]
-    .sort((a, b) => Number(b) - Number(a));
-}
-
 function loadPersistedState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const state = JSON.parse(raw);
-      // ESPN Fantasy leagues are no longer supported. Start fresh rather than
-      // restoring an incompatible legacy connection.
+      // Drop state saved by a retired non-Sleeper connection and start fresh.
       if (state.platform === 'espn' || state.league?.platform === 'espn') return null;
       // Reset season if the persisted value falls outside the supported Sleeper season window.
       if (state.season == null || AVAILABLE_SLEEPER_SEASONS.includes(String(state.season)) === false) state.season = DEFAULT_SEASON;
@@ -301,22 +270,6 @@ function mergeWeeklyStatsMaps(target = {}, source = {}) {
   return next;
 }
 
-function buildEspnPlayerPoolFilter(offset = 0) {
-  return {
-    players: {
-      filterStatus: {
-        value: ['FREEAGENT', 'WAIVERS'],
-      },
-      limit: 1000,
-      offset,
-      sortPercOwned: {
-        sortAsc: false,
-        sortPriority: 1,
-      },
-    },
-  };
-}
-
 function hasUsableSeasonStats(seasonStats) {
   return Object.values(seasonStats ?? {}).some((stats) => {
     const gamesPlayed = Number(stats?.gp ?? stats?.games_played ?? stats?.gamesPlayed);
@@ -341,7 +294,6 @@ export function FantasyProvider({ children }) {
   const persisted = loadPersistedState();
 
   // Connection state
-  const [platform, setPlatform] = useState('sleeper');
   const [sleeperUser, setSleeperUser] = useState(persisted?.sleeperUser ?? null);
   const [leagues, setLeagues] = useState(persisted?.leagues ?? []);
   const [selectedLeagueId, setSelectedLeagueId] = useState(persisted?.selectedLeagueId ?? null);
@@ -356,12 +308,6 @@ export function FantasyProvider({ children }) {
   // supported scoring fields (bonus_rec_te, bonus_rec_rb, etc.) are picked
   // up without requiring the user to manually re-select their league.
   const [scoringSettings, setScoringSettings] = useState(() => {
-    if (persisted?.league?.scoring_settings?.provider === 'espn') {
-      return normalizeScoringProfile(persisted.league.scoring_settings, 'espn');
-    }
-    if (persisted?.scoringSettings?.provider === 'espn') {
-      return normalizeScoringProfile(persisted.scoringSettings, 'espn');
-    }
     if (persisted?.league?.scoring_settings) {
       const imported = importLeagueScoring(persisted.league.scoring_settings);
       return { ...DEFAULT_SCORING, ...imported };
@@ -382,7 +328,6 @@ export function FantasyProvider({ children }) {
   const [weeklyStats, setWeeklyStats] = useState(null); // { [playerId]: weekArray[] }
   const [seasonStats, setSeasonStats] = useState(null);  // { [playerId]: aggregated }
   const [scheduleMap, setScheduleMap] = useState(null);  // { [week]: { [teamAbbr]: { opp, home } } }
-  const [espnMatchupsByWeek, setEspnMatchupsByWeek] = useState(persisted?.espnMatchupsByWeek ?? {});
   const [statsBySeason, setStatsBySeason] = useState({});
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsEnhancing, setStatsEnhancing] = useState(false);
@@ -413,11 +358,8 @@ export function FantasyProvider({ children }) {
   useEffect(() => { statsBySeasonRef.current = statsBySeason; }, [statsBySeason]);
   const weeklyStatsRef = useRef(weeklyStats);
   useEffect(() => { weeklyStatsRef.current = weeklyStats; }, [weeklyStats]);
-  const seasonStatsRef = useRef(seasonStats);
-  useEffect(() => { seasonStatsRef.current = seasonStats; }, [seasonStats]);
   const statsLoadingRef = useRef(statsLoading);
   useEffect(() => { statsLoadingRef.current = statsLoading; }, [statsLoading]);
-  const espnStatsRefreshKeyRef = useRef(null);
   // Season whose null-espn_id roster lookup has run or is running.
   const espnIdLookupSeasonRef = useRef(null);
   // statsBySeason keys, least recently stored first (see capSeasonPackages).
@@ -426,15 +368,13 @@ export function FantasyProvider({ children }) {
   useEffect(() => { seasonRef.current = season; }, [season]);
   const nflStateRef = useRef(nflState);
   useEffect(() => { nflStateRef.current = nflState; }, [nflState]);
-  const espnBigPlayRunRef = useRef({ token: 0, key: null, runningKey: null });
   const leagueUserById = useMemo(
     () => new Map((leagueUsers ?? []).map((user) => [user.user_id, user])),
     [leagueUsers],
   );
 
-  const resetFantasyState = useCallback((nextPlatform = 'sleeper') => {
+  const resetFantasyState = useCallback(() => {
     leagueSnapshotVersionRef.current += 1;
-    setPlatform(nextPlatform);
     setSleeperUser(null);
     setLeagues([]);
     setSelectedLeagueId(null);
@@ -453,7 +393,6 @@ export function FantasyProvider({ children }) {
     setWeeklyStats(null);
     setSeasonStats(null);
     setScheduleMap(null);
-    setEspnMatchupsByWeek({});
     setStatsBySeason({});
     seasonRecencyRef.current = [];
     espnIdLookupSeasonRef.current = null;
@@ -469,7 +408,7 @@ export function FantasyProvider({ children }) {
     const requestId = nflStateRequestRef.current + 1;
     nflStateRequestRef.current = requestId;
 
-    if (platform !== 'sleeper' || !selectedLeagueId || !season) {
+    if (!selectedLeagueId || !season) {
       if (!silent) {
         setNflState(null);
         setNflStateLoading(false);
@@ -496,13 +435,13 @@ export function FantasyProvider({ children }) {
     } finally {
       if (requestId === nflStateRequestRef.current) setNflStateLoading(false);
     }
-  }, [platform, season, selectedLeagueId]);
+  }, [season, selectedLeagueId]);
 
   // Refresh on connection, when the window regains focus, and periodically
   // while the app remains open. This keeps every fantasy surface on the same
   // rollover without each page issuing its own state request.
   useEffect(() => {
-    if (platform !== 'sleeper' || !selectedLeagueId || !season) {
+    if (!selectedLeagueId || !season) {
       nflStateRequestRef.current += 1;
       setNflState(null);
       setNflStateLoading(false);
@@ -522,21 +461,20 @@ export function FantasyProvider({ children }) {
       if (intervalId != null) window.clearInterval(intervalId);
       if (typeof window !== 'undefined') window.removeEventListener('focus', refreshSilently);
     };
-  }, [platform, refreshNflState, season, selectedLeagueId]);
+  }, [refreshNflState, season, selectedLeagueId]);
 
   const currentFantasyWeek = useMemo(
     () => getFantasyCurrentWeek({
-      state: platform === 'sleeper' && selectedLeagueId ? nflState : null,
+      state: selectedLeagueId ? nflState : null,
       league,
       season,
     }),
-    [league, nflState, platform, season, selectedLeagueId],
+    [league, nflState, season, selectedLeagueId],
   );
 
   // Persist key state to localStorage
   useEffect(() => {
     savePersistedState({
-      platform,
       sleeperUser,
       leagues,
       selectedLeagueId,
@@ -547,9 +485,8 @@ export function FantasyProvider({ children }) {
       availableSeasons,
       leaguesBySeason,
       scoringSettings,
-      espnMatchupsByWeek,
     });
-  }, [platform, sleeperUser, leagues, selectedLeagueId, league, rosters, leagueUsers, season, availableSeasons, leaguesBySeason, scoringSettings, espnMatchupsByWeek]);
+  }, [sleeperUser, leagues, selectedLeagueId, league, rosters, leagueUsers, season, availableSeasons, leaguesBySeason, scoringSettings]);
 
   // ── Connection flow ─────────────────────────────────────────────────────────
 
@@ -591,13 +528,8 @@ export function FantasyProvider({ children }) {
     setConnectError(null);
     setConnectLoading(true);
     try {
-      if (platform !== 'sleeper') {
-        await clearEspnSession().catch(() => {});
-        resetFantasyState('sleeper');
-      }
       const user = await getUserByUsername(username.trim().toLowerCase());
       if (!user?.user_id) throw new Error('User not found. Check your Sleeper username.');
-      setPlatform('sleeper');
       setSleeperUser(user);
       await discoverUserLeagueSeasons(user.user_id, season);
 
@@ -608,7 +540,7 @@ export function FantasyProvider({ children }) {
     } finally {
       setConnectLoading(false);
     }
-  }, [discoverUserLeagueSeasons, platform, resetFantasyState, season]);
+  }, [discoverUserLeagueSeasons, season]);
 
   const loadLeagueSelection = useCallback(async (leagueId) => {
     const requestVersion = leagueSnapshotVersionRef.current;
@@ -640,100 +572,23 @@ export function FantasyProvider({ children }) {
     setLeagueUsers([]);
   }, []);
 
-  const applyEspnLeague = useCallback((normalized) => {
-    espnBigPlayRunRef.current = { token: espnBigPlayRunRef.current.token + 1, key: null, runningKey: null };
-    const nextAvailableSeasons = mergeSeasonOptions(
-      getEspnSeasonOptions(normalized.season),
-      normalized.availableSeasons ?? [],
-    );
-    setPlatform('espn');
-    setSleeperUser(normalized.fantasyUser);
-    setLeagues(normalized.leagues);
-    setSelectedLeagueId(normalized.selectedLeagueId);
-    setLeague(normalized.league);
-    setRosters(normalized.rosters);
-    setLeagueUsers(normalized.leagueUsers);
-    setSeason(normalized.season);
-    setAvailableSeasons(nextAvailableSeasons);
-    setLeaguesBySeason(normalized.leaguesBySeason);
-    setScoringSettings(normalized.scoringSettings);
-    setPlayers(normalized.players);
-    setWeeklyStats(normalized.weeklyStats);
-    setSeasonStats(normalized.seasonStats);
-    setScheduleMap(normalized.scheduleMap);
-    setEspnMatchupsByWeek(normalized.matchupsByWeek);
-    setStatsEnhancing(false);
-    statsAbortRef.current = false;
-  }, []);
-
-  const loadEspnLeagueSelection = useCallback(async (leagueId, leagueSeason = season, teamId = null, requestVersion = leagueSnapshotVersionRef.current) => {
-    const payload = await getEspnLeague(leagueSeason, leagueId);
-    if (requestVersion !== leagueSnapshotVersionRef.current) return null;
-    const normalized = normalizeEspnLeaguePayload(payload, { season: leagueSeason, leagueId, teamId });
-    applyEspnLeague(normalized);
-    return normalized;
-  }, [applyEspnLeague, season]);
-
-  const connectEspn = useCallback(async ({ swid, espnS2, season: targetSeason = season, leagueId = null, teamId = null }) => {
-    setConnectError(null);
-    setConnectLoading(true);
-    try {
-      if (platform !== 'espn') resetFantasyState('espn');
-      await setEspnSession({ swid, espnS2 });
-      setPlatform('espn');
-      setSleeperUser({
-        user_id: 'espn:me',
-        display_name: 'ESPN Session',
-        username: 'espn',
-        avatar: null,
-        platform: 'espn',
-      });
-      setSeason(String(targetSeason));
-      const discovery = await getEspnLeagues(targetSeason).catch((err) => ({
-        leagues: [],
-        source: 'manual-fallback',
-        message: err.message,
-      }));
-      const discoveredLeagues = discovery.leagues ?? [];
-      setLeagues(discoveredLeagues);
-      setAvailableSeasons(getEspnSeasonOptions(targetSeason));
-      setLeaguesBySeason({ [String(targetSeason)]: discoveredLeagues });
-
-      if (leagueId) {
-        return await loadEspnLeagueSelection(leagueId, String(targetSeason), teamId);
-      }
-      return discovery;
-    } catch (err) {
-      setConnectError(err.message);
-      throw err;
-    } finally {
-      setConnectLoading(false);
-    }
-  }, [loadEspnLeagueSelection, platform, resetFantasyState, season]);
-
   const selectLeague = useCallback(async (leagueId) => {
     setConnectError(null);
     setConnectLoading(true);
     try {
-      if (platform === 'espn') {
-        const targetLeague = leagues.find((item) => normalizeLeagueId(item.league_id) === normalizeLeagueId(leagueId));
-        await loadEspnLeagueSelection(leagueId, String(targetLeague?.season ?? season));
-      } else {
-        clearLeagueSnapshot();
-        await loadLeagueSelection(leagueId);
-      }
+      clearLeagueSnapshot();
+      await loadLeagueSelection(leagueId);
     } catch (err) {
       setConnectError(err.message);
       throw err;
     } finally {
       setConnectLoading(false);
     }
-  }, [clearLeagueSnapshot, leagues, loadEspnLeagueSelection, loadLeagueSelection, platform, season]);
+  }, [clearLeagueSnapshot, loadLeagueSelection]);
 
   const disconnect = useCallback(() => {
-    if (platform === 'espn') void clearEspnSession().catch(() => {});
-    resetFantasyState('sleeper');
-  }, [platform, resetFantasyState]);
+    resetFantasyState();
+  }, [resetFantasyState]);
 
   const changeSeason = useCallback(async (newSeason) => {
     const targetSeason = String(newSeason);
@@ -743,45 +598,6 @@ export function FantasyProvider({ children }) {
     setSeasonSwitching(targetSeason);
     const initialSwitchVersion = leagueSnapshotVersionRef.current + 1;
     leagueSnapshotVersionRef.current = initialSwitchVersion;
-
-    if (platform === 'espn' && sleeperUser) {
-      const leagueId = selectedLeagueId ?? league?.league_id ?? null;
-      try {
-        setConnectLoading(true);
-        if (leagueId) {
-          await loadEspnLeagueSelection(leagueId, targetSeason, null, initialSwitchVersion);
-          if (initialSwitchVersion !== leagueSnapshotVersionRef.current) return;
-          return;
-        }
-        const discovery = await getEspnLeagues(targetSeason).catch(() => ({ leagues: [], source: 'manual-fallback' }));
-        if (initialSwitchVersion !== leagueSnapshotVersionRef.current) return;
-        const discoveredLeagues = discovery.leagues ?? [];
-        setSeason(targetSeason);
-        setLeagues(discoveredLeagues);
-        setAvailableSeasons((prev) => mergeSeasonOptions(prev, getEspnSeasonOptions(targetSeason), [targetSeason]));
-        setLeaguesBySeason((prev) => ({ ...prev, [targetSeason]: discoveredLeagues }));
-        setSelectedLeagueId(null);
-        setLeague(null);
-        setRosters([]);
-        setLeagueUsers([]);
-        setPlayers(null);
-        setWeeklyStats(null);
-        setSeasonStats(null);
-        setScheduleMap(null);
-        setEspnMatchupsByWeek({});
-      } catch (err) {
-        if (initialSwitchVersion === leagueSnapshotVersionRef.current) {
-          setConnectError(err.message ?? `Could not load ESPN ${targetSeason}.`);
-        }
-      }
-      finally {
-        if (initialSwitchVersion === leagueSnapshotVersionRef.current) {
-          setConnectLoading(false);
-          setSeasonSwitching(null);
-        }
-      }
-      return;
-    }
 
     const previousLeague = league;
     const previousSelectedLeagueId = selectedLeagueId;
@@ -822,10 +638,9 @@ export function FantasyProvider({ children }) {
       }
     }
     if (switchVersion === leagueSnapshotVersionRef.current) setSeasonSwitching(null);
-  }, [clearLeagueSnapshot, platform, sleeperUser, selectedLeagueId, leaguesBySeason, season, league, loadEspnLeagueSelection, loadLeagueSelection]);
+  }, [clearLeagueSnapshot, sleeperUser, selectedLeagueId, leaguesBySeason, season, league, loadLeagueSelection]);
 
   useEffect(() => {
-    if (platform !== 'sleeper') return;
     if (!sleeperUser?.user_id || connectLoading) return;
     if (Object.keys(leaguesBySeason).length === AVAILABLE_SLEEPER_SEASONS.length) return;
 
@@ -852,13 +667,13 @@ export function FantasyProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [platform, sleeperUser, connectLoading, leaguesBySeason, season, selectedLeagueId, discoverUserLeagueSeasons]);
+  }, [sleeperUser, connectLoading, leaguesBySeason, season, selectedLeagueId, discoverUserLeagueSeasons]);
 
   // Keep the authoritative Sleeper roster collection current for every view
   // that consumes league context. The controller pauses while hidden and
   // ignores any response that resolves after this league session is replaced.
   useEffect(() => {
-    if (platform !== 'sleeper' || !selectedLeagueId) return undefined;
+    if (!selectedLeagueId) return undefined;
 
     const rosterSync = createSleeperRosterSync({
       leagueId: selectedLeagueId,
@@ -867,7 +682,7 @@ export function FantasyProvider({ children }) {
     });
     rosterSync.start();
     return () => rosterSync.stop();
-  }, [platform, selectedLeagueId]);
+  }, [selectedLeagueId]);
 
   // Store one season package in statsBySeason, keeping at most
   // MAX_SEASON_PACKAGES; the selected season is never evicted.
@@ -888,132 +703,22 @@ export function FantasyProvider({ children }) {
 
   const loadPlayers = useCallback(async () => {
     if (players && Object.keys(players).length > 0) return players;
-    if (platform === 'espn') return {};
     const data = await getAllPlayers();
     setPlayers(data);
     return data;
-  }, [platform, players]);
+  }, [players]);
 
   // A stale players DB served from IndexedDB is replaced in this session once
   // its background refresh lands (injury and team designations move daily).
-  useEffect(() => {
-    if (platform !== 'sleeper') return undefined;
-    return subscribePlayersUpdates((fresh) => {
-      setPlayers((current) => (current ? fresh : current));
-    });
-  }, [platform]);
+  useEffect(() => subscribePlayersUpdates((fresh) => {
+    setPlayers((current) => (current ? fresh : current));
+  }), []);
 
   // ── Stats loading ───────────────────────────────────────────────────────────
 
   const loadSeasonStats = useCallback(async () => {
     const requestVersion = leagueSnapshotVersionRef.current;
     const isCurrentRequest = () => requestVersion === leagueSnapshotVersionRef.current;
-    if (platform === 'espn') {
-      if (!selectedLeagueId || statsAbortRef.current) return;
-
-      const refreshKey = `${selectedLeagueId}:${season}:full-weekly:${ESPN_SCORE_HELPER_VERSION}`;
-      if (espnStatsRefreshKeyRef.current === refreshKey && weeklyStats && seasonStats) return;
-
-      statsAbortRef.current = true;
-      espnStatsRefreshKeyRef.current = refreshKey;
-      setStatsLoading(true);
-      setStatsProgress(0);
-      try {
-        const baseNormalized = await loadEspnLeagueSelection(selectedLeagueId, season);
-
-        const weeks = Array.from(
-          { length: ESPN_WEEKLY_STATS_MAX_WEEK },
-          (_, index) => index + 1,
-        );
-        let completedWeeks = 0;
-        const markWeekComplete = () => {
-          completedWeeks += 1;
-          if (isCurrentRequest()) setStatsProgress(Math.round((completedWeeks / weeks.length) * 100));
-        };
-        const [weeklyPayloads, playerPoolPayloads, nflSchedule] = await Promise.all([
-          Promise.all(weeks.map(async (week) => {
-            try {
-              const payload = await getEspnLeague(season, selectedLeagueId, undefined, {
-                scoringPeriodId: week,
-                matchupPeriodId: week,
-              });
-              return normalizeEspnLeaguePayload(payload, { season, leagueId: selectedLeagueId, scoringPeriodId: week });
-            } catch {
-              return null;
-            } finally {
-              markWeekComplete();
-            }
-          })),
-          Promise.all([0, 1000].map(async (offset) => {
-            try {
-              const payload = await getEspnLeague(season, selectedLeagueId, ['kona_player_info'], {
-                fantasyFilter: buildEspnPlayerPoolFilter(offset),
-              });
-              return normalizeEspnLeaguePayload(payload, { season, leagueId: selectedLeagueId });
-            } catch {
-              return null;
-            }
-          })),
-          fetchSeasonSchedule(season).catch(() => null),
-        ]);
-
-        let mergedWeeklyStats = baseNormalized.weeklyStats ?? {};
-        let mergedPlayers = baseNormalized.players ?? {};
-        for (const normalized of weeklyPayloads) {
-          if (!normalized) continue;
-          mergedPlayers = { ...mergedPlayers, ...(normalized.players ?? {}) };
-          mergedWeeklyStats = mergeWeeklyStatsMaps(mergedWeeklyStats, normalized.weeklyStats ?? {});
-        }
-        const playerPoolSeasonStats = {};
-
-        for (const normalized of playerPoolPayloads) {
-          if (!normalized) continue;
-          mergedPlayers = { ...mergedPlayers, ...(normalized.players ?? {}) };
-          mergedWeeklyStats = mergeWeeklyStatsMaps(mergedWeeklyStats, normalized.weeklyStats ?? {});
-          for (const [playerId, stats] of Object.entries(normalized.seasonStats ?? {})) {
-            if (playerPoolSeasonStats[playerId]) continue;
-            playerPoolSeasonStats[playerId] = stats;
-          }
-        }
-        const aggregatedWeeklyStats = aggregateSeasonStats(mergedWeeklyStats);
-        const mergedSeasonStats = {
-          ...(baseNormalized.seasonStats ?? {}),
-          ...playerPoolSeasonStats,
-          ...aggregatedWeeklyStats,
-        };
-        const detectedMaxWeek = Math.max(
-          0,
-          ...Object.values(mergedWeeklyStats)
-            .flatMap((rows) => rows ?? [])
-            .map((row) => Number(row?.week))
-            .filter((week) => Number.isFinite(week) && week > 0),
-        );
-        const mergedLeague = detectedMaxWeek > 0
-          ? {
-              ...baseNormalized.league,
-              settings: {
-                ...(baseNormalized.league?.settings ?? {}),
-                matchup_periods: detectedMaxWeek,
-                max_fantasy_scoring_period: detectedMaxWeek,
-              },
-            }
-          : baseNormalized.league;
-
-        if (isCurrentRequest()) {
-          setPlayers(mergedPlayers);
-          setWeeklyStats(mergedWeeklyStats);
-          setSeasonStats(mergedSeasonStats);
-          if (mergedLeague) setLeague(mergedLeague);
-          if (nflSchedule) setScheduleMap(nflSchedule);
-        }
-      } finally {
-        if (isCurrentRequest()) {
-          statsAbortRef.current = false;
-          setStatsLoading(false);
-        }
-      }
-      return;
-    }
     if (statsAbortRef.current) return; // guard against concurrent calls
     // Already loaded for the selected season — prevents re-entrant loops from
     // views that call loadSeasonStats whenever its identity changes.
@@ -1073,15 +778,7 @@ export function FantasyProvider({ children }) {
         setStatsLoading(false);
       }
     }
-  }, [league, loadEspnLeagueSelection, platform, season, seasonStats, selectedLeagueId, storeSeasonPackage, weeklyStats]); // removed statsLoading — guarded by ref instead
-
-  useEffect(() => {
-    if (platform !== 'espn') return;
-    if (!selectedLeagueId || statsLoading) return;
-    const refreshKey = `${selectedLeagueId}:${season}:full-weekly:${ESPN_SCORE_HELPER_VERSION}`;
-    if (espnStatsRefreshKeyRef.current === refreshKey && weeklyStats && seasonStats) return;
-    void loadSeasonStats();
-  }, [platform, selectedLeagueId, season, statsLoading, weeklyStats, seasonStats, loadSeasonStats]);
+  }, [season, seasonStats, storeSeasonPackage, weeklyStats]); // removed statsLoading — guarded by ref instead
 
   const loadStatsForSeason = useCallback(async (targetSeason) => {
     const seasonKey = String(targetSeason ?? season ?? '').trim();
@@ -1146,10 +843,9 @@ export function FantasyProvider({ children }) {
       || seasonKey !== String(season)
       || !Number.isInteger(week)
       || week < 1
-      || !['sleeper', 'espn'].includes(platform)
     ) return null;
 
-    const providerKey = `${platform}:${selectedLeagueId}:${seasonKey}:${week}`;
+    const providerKey = `${selectedLeagueId}:${seasonKey}:${week}`;
     const refreshCache = liveWeeklyStatsRequestsRef.current;
     const now = Date.now();
     const trimRefreshCache = (protectedKey = null) => {
@@ -1172,11 +868,7 @@ export function FantasyProvider({ children }) {
 
       const nextWeeklyStats = mergeWeeklyStatsMaps(weeklyStatsRef.current, weekRows);
       weeklyStatsRef.current = nextWeeklyStats;
-      const aggregatedWeeklyStats = aggregateSeasonStats(nextWeeklyStats);
-      const nextSeasonStats = platform === 'sleeper'
-        ? aggregatedWeeklyStats
-        : { ...(seasonStatsRef.current ?? {}), ...aggregatedWeeklyStats };
-      seasonStatsRef.current = nextSeasonStats;
+      const nextSeasonStats = aggregateSeasonStats(nextWeeklyStats);
 
       const existingPackage = statsBySeasonRef.current[seasonKey];
       let nextStatsBySeason = statsBySeasonRef.current;
@@ -1212,43 +904,17 @@ export function FantasyProvider({ children }) {
 
     const requestVersion = leagueSnapshotVersionRef.current;
     const requestLeagueId = selectedLeagueId;
-    const requestPlatform = platform;
     const entry = cachedRequest ?? { fetchedAt: 0, rawStats: null, promise: null };
     const request = (async () => {
       try {
-        let weekRows = {};
-        let rawStats = {};
-        if (requestPlatform === 'sleeper') {
-          rawStats = await getLiveWeeklyStats(seasonKey, week) ?? {};
-          weekRows = Object.fromEntries(Object.entries(rawStats).map(([playerId, stats]) => (
-            [playerId, [{ week, ...(stats ?? {}) }]]
-          )));
-        } else {
-          const payload = await getEspnLeague(seasonKey, requestLeagueId, undefined, {
-            scoringPeriodId: week,
-            matchupPeriodId: week,
-          });
-          const normalized = normalizeEspnLeaguePayload(payload, {
-            season: seasonKey,
-            leagueId: requestLeagueId,
-            scoringPeriodId: week,
-          });
-          weekRows = Object.fromEntries(Object.entries(normalized.weeklyStats ?? {}).flatMap(([playerId, rows]) => {
-            const row = (rows ?? []).find((entry) => Number(entry?.week) === week);
-            if (!row) return [];
-            const { week: _rowWeek, ...stats } = row;
-            return [[playerId, [{ week, ...stats }]]];
-          }));
-          rawStats = Object.fromEntries(Object.entries(weekRows).map(([playerId, rows]) => {
-            const { week: _rowWeek, ...stats } = rows[0];
-            return [playerId, stats];
-          }));
-        }
+        const rawStats = await getLiveWeeklyStats(seasonKey, week) ?? {};
+        const weekRows = Object.fromEntries(Object.entries(rawStats).map(([playerId, stats]) => (
+          [playerId, [{ week, ...(stats ?? {}) }]]
+        )));
 
         if (
           requestVersion !== leagueSnapshotVersionRef.current
           || requestLeagueId !== selectedLeagueId
-          || requestPlatform !== platform
           || seasonKey !== String(season)
         ) return null;
 
@@ -1268,7 +934,7 @@ export function FantasyProvider({ children }) {
     refreshCache.set(providerKey, entry);
     trimRefreshCache(providerKey);
     return request;
-  }, [platform, season, selectedLeagueId]);
+  }, [season, selectedLeagueId]);
 
   // Game-time teams — see docs/Architecture Map.md › SleeperContext. Sleeper's
   // weekly rows already carry each player's team and opponent for that week
@@ -1276,7 +942,6 @@ export function FantasyProvider({ children }) {
   // that still have no team (a live-feed row for a player with no earlier
   // row) from his current team and the schedule, as the old Pass 3 did.
   useEffect(() => {
-    if (platform !== 'sleeper') return;
     if (statsLoading || !weeklyStats || !players || !scheduleMap) return;
     const filled = fillScheduleWeekTeams(weeklyStats, players, scheduleMap);
     if (!filled) return;
@@ -1285,14 +950,14 @@ export function FantasyProvider({ children }) {
         prev === weeklyStats ? filled : (fillScheduleWeekTeams(prev, players, scheduleMap) ?? prev)
       ));
     });
-  }, [platform, statsLoading, weeklyStats, players, scheduleMap]);
+  }, [statsLoading, weeklyStats, players, scheduleMap]);
 
   // ESPN ids for players Sleeper lists without one, matched by name on their
   // current team's ESPN roster. Headshots, search and the player drill-in read
   // espnIdOverrides. Runs once per season, after first paint, a few rosters at
   // a time; the rosters are cached for a day (playerApi.js fetchRoster).
   useEffect(() => {
-    if (platform !== 'sleeper' || !weeklyStats || !players) return;
+    if (!weeklyStats || !players) return;
     if (espnIdLookupSeasonRef.current === season) return;
     const candidates = Object.keys(weeklyStats).filter((id) => {
       const player = players[id];
@@ -1305,7 +970,7 @@ export function FantasyProvider({ children }) {
       const teamsNeeded = [...new Set(candidates.map((id) => players[id].team.toUpperCase()))];
       const rosterResults = await mapWithConcurrency(
         teamsNeeded,
-        ESPN_ID_ROSTER_CONCURRENCY,
+        ROSTER_ID_LOOKUP_CONCURRENCY,
         (team) => fetchRoster(team).catch(() => []),
       );
       if (requestVersion !== leagueSnapshotVersionRef.current) return;
@@ -1327,73 +992,7 @@ export function FantasyProvider({ children }) {
         });
       }
     });
-  }, [platform, weeklyStats, players, season]);
-
-  useEffect(() => {
-    if (platform !== 'espn') return;
-    if (!selectedLeagueId || !weeklyStats || !players || !hasEspnBigPlayTouchdownScoring(scoringSettings)) return;
-
-    const runKey = `${selectedLeagueId}:${season}:espn-scoring-play-v3`;
-    if (espnBigPlayRunRef.current.key === runKey) return;
-    if (espnBigPlayRunRef.current.runningKey === runKey) return;
-
-    const token = espnBigPlayRunRef.current.token + 1;
-    espnBigPlayRunRef.current = { ...espnBigPlayRunRef.current, token, runningKey: runKey };
-
-    const run = async () => {
-      setStatsEnhancing(true);
-      try {
-        const nflSchedule = scheduleMap ?? await fetchSeasonSchedule(season).catch(() => null);
-        if (espnBigPlayRunRef.current.token !== token) return;
-        if (!nflSchedule) return;
-        if (!scheduleMap) setScheduleMap(nflSchedule);
-
-        const events = new Map();
-        for (const [playerId, rows] of Object.entries(weeklyStats ?? {})) {
-          const player = players?.[playerId];
-          const defaultTeam = player?.team?.toUpperCase?.();
-          for (const row of rows ?? []) {
-            const week = Number(row?.week);
-            if (!Number.isFinite(week)) continue;
-            const team = row?.team?.toUpperCase?.() ?? defaultTeam;
-            const eventId = team ? nflSchedule?.[week]?.[team]?.espnEventId : null;
-            if (!eventId || events.has(String(eventId))) continue;
-            events.set(String(eventId), week);
-          }
-        }
-
-        if (!events.size) return;
-
-        let enrichedWeeklyStats = weeklyStats;
-        const eventResults = await Promise.all([...events.entries()].map(async ([eventId, week]) => ({
-          eventId,
-          week,
-          scoringPlays: await fetchEventScoringPlays(eventId),
-        })));
-        if (espnBigPlayRunRef.current.token !== token) return;
-
-        for (const { week, scoringPlays } of eventResults) {
-          const bonuses = getEspnScoringPlayBigPlayBonuses(scoringPlays, players);
-          enrichedWeeklyStats = applyEspnBigPlayBonusesToWeeklyStats(enrichedWeeklyStats, week, bonuses);
-        }
-
-        espnBigPlayRunRef.current = { ...espnBigPlayRunRef.current, key: runKey };
-        if (enrichedWeeklyStats !== weeklyStats) {
-          startTransition(() => {
-            setWeeklyStats(enrichedWeeklyStats);
-            setSeasonStats(prev => ({ ...(prev ?? {}), ...aggregateSeasonStats(enrichedWeeklyStats) }));
-          });
-        }
-      } finally {
-        if (espnBigPlayRunRef.current.token === token) {
-          espnBigPlayRunRef.current = { ...espnBigPlayRunRef.current, runningKey: null };
-          setStatsEnhancing(false);
-        }
-      }
-    };
-
-    void run();
-  }, [platform, selectedLeagueId, season, weeklyStats, players, scoringSettings, scheduleMap]);
+  }, [weeklyStats, players, season]);
 
   // ── Derived helpers ─────────────────────────────────────────────────────────
 
@@ -1413,7 +1012,7 @@ export function FantasyProvider({ children }) {
   const isConnected = !!sleeperUser;
   const hasLeague = !!selectedLeagueId && !!league;
   const linkedLeagueHistory = useMemo(() => {
-    if (platform === 'espn' || !league) return [];
+    if (!league) return [];
     const combinedLeaguesBySeason = {
       ...leaguesBySeason,
       [season]: leaguesBySeason[season] ?? leagues,
@@ -1430,35 +1029,22 @@ export function FantasyProvider({ children }) {
       linkedHistory.push({ season: currentSeason, league });
     }
     return linkedHistory.sort((a, b) => Number(b.season) - Number(a.season));
-  }, [league, leaguesBySeason, leagues, platform, season]);
+  }, [league, leaguesBySeason, leagues, season]);
 
-  const linkedLeagueSeasonOptions = useMemo(() => {
-    if (platform === 'espn') {
-      return mergeSeasonOptions(
-        getEspnSeasonOptions(season),
-        availableSeasons.length ? availableSeasons : [String(season)],
-      );
-    }
-    return linkedLeagueHistory.map((entry) => entry.season);
-  }, [availableSeasons, linkedLeagueHistory, platform, season]);
+  const linkedLeagueSeasonOptions = useMemo(
+    () => linkedLeagueHistory.map((entry) => entry.season),
+    [linkedLeagueHistory],
+  );
 
-  const loadMatchups = useCallback(async (leagueId, week, { fresh = false } = {}) => {
-    if (platform === 'espn') return espnMatchupsByWeek?.[week] ?? [];
-    return fresh ? getLiveMatchups(leagueId, week) : getMatchups(leagueId, week);
-  }, [espnMatchupsByWeek, platform]);
+  const loadMatchups = useCallback(async (leagueId, week, { fresh = false } = {}) => (
+    fresh ? getLiveMatchups(leagueId, week) : getMatchups(leagueId, week)
+  ), []);
 
-  const getTradedPicksForLeague = useCallback(async (leagueId) => {
-    if (platform === 'espn') return [];
-    return getTradedPicks(leagueId);
-  }, [platform]);
+  const getTradedPicksForLeague = useCallback(async (leagueId) => getTradedPicks(leagueId), []);
 
-  const getLeagueDraftsForLeague = useCallback(async (leagueId) => {
-    if (platform === 'espn') return [];
-    return getLeagueDrafts(leagueId);
-  }, [platform]);
+  const getLeagueDraftsForLeague = useCallback(async (leagueId) => getLeagueDrafts(leagueId), []);
 
   const leagueValue = useMemo(() => ({
-    platform,
     fantasyUser: sleeperUser,
     sleeperUser,
     leagues,
@@ -1487,11 +1073,9 @@ export function FantasyProvider({ children }) {
     hasLeague,
     connect,
     connectSleeper: connect,
-    connectEspn,
     selectLeague,
     disconnect,
     changeSeason,
-    loadEspnLeagueSelection,
     loadMatchups,
     getTradedPicksForLeague,
     getLeagueDraftsForLeague,
@@ -1503,7 +1087,6 @@ export function FantasyProvider({ children }) {
     myRoster,
     getUserDisplayName,
   }), [
-    platform,
     sleeperUser,
     leagues,
     selectedLeagueId,
@@ -1530,11 +1113,9 @@ export function FantasyProvider({ children }) {
     isConnected,
     hasLeague,
     connect,
-    connectEspn,
     selectLeague,
     disconnect,
     changeSeason,
-    loadEspnLeagueSelection,
     loadMatchups,
     getTradedPicksForLeague,
     getLeagueDraftsForLeague,
@@ -1572,191 +1153,6 @@ export function FantasyProvider({ children }) {
     loadStatsForSeason,
     refreshLiveWeeklyStats,
   ]);
-
-  useEffect(() => {
-    if (!import.meta.env.DEV || typeof window === 'undefined') return undefined;
-
-    window.__GRIDSHIFT_ESPN_HELPER_VERSION__ = ESPN_SCORE_HELPER_VERSION;
-
-    window.__GRIDSHIFT_ESPN_SCORING_AUDIT__ = () => {
-      if (platform !== 'espn') {
-        return { provider: platform, rows: [], unmappedRows: [], error: 'No ESPN league is currently loaded.' };
-      }
-      return getEspnScoringImportAudit(activeScoringSettings ?? scoringSettings);
-    };
-
-    window.__GRIDSHIFT_ESPN_DST_SCORING_INDEX__ = () => {
-      if (platform !== 'espn') {
-        return { provider: platform, rows: [], problemRows: [], error: 'No ESPN league is currently loaded.' };
-      }
-      return getEspnDstScoringIndexAudit(activeScoringSettings ?? scoringSettings);
-    };
-
-    const reconcileSeason = (query = {}) => {
-      if (platform !== 'espn') {
-        return {
-          ok: false,
-          error: 'No ESPN league is currently loaded. Import or reconnect the ESPN league first.',
-          platform,
-        };
-      }
-
-      const expectedByWeek = query.expectedByWeek ?? query.expected ?? {};
-      const rows = Object.entries(expectedByWeek)
-        .map(([week, expected]) => reconcileFantasyScore({
-          players: players ?? {},
-          weeklyStats: weeklyStats ?? {},
-          scoringSettings: activeScoringSettings ?? scoringSettings,
-          ...query,
-          expectedByWeek: undefined,
-          week: Number(week),
-          expected,
-        }))
-        .map((result) => ({
-          ok: result.ok,
-          week: result.week,
-          expected: result.expected,
-          gridshift: result.gridshiftTotal,
-          delta: result.delta,
-          status: result.status,
-          error: result.error,
-          missingCandidates: result.missingCandidates,
-          rawStats: result.rawStats,
-        }));
-
-      return {
-        ok: rows.every((row) => row.status === 'match'),
-        rows,
-      };
-    };
-
-    window.__GRIDSHIFT_ESPN_SCORE_RECONCILE__ = (query = {}) => {
-      if (query?.expectedByWeek) return reconcileSeason(query);
-      if (platform !== 'espn') {
-        return {
-          ok: false,
-          error: 'No ESPN league is currently loaded. Import or reconnect the ESPN league first.',
-          platform,
-        };
-      }
-      return reconcileFantasyScore({
-        players: players ?? {},
-        weeklyStats: weeklyStats ?? {},
-        scoringSettings: activeScoringSettings ?? scoringSettings,
-        ...query,
-      });
-    };
-
-    window.__GRIDSHIFT_ESPN_SCORE_RECONCILE_SEASON__ = reconcileSeason;
-
-    window.__GRIDSHIFT_ESPN_DST_RESIDUALS__ = async (query = {}) => {
-      if (platform !== 'espn') {
-        return {
-          ok: false,
-          error: 'No ESPN league is currently loaded. Import or reconnect the ESPN league first.',
-          platform,
-          rows: [],
-          residualRows: [],
-        };
-      }
-
-      const targetSeason = String(query.season ?? season ?? DEFAULT_SEASON);
-      const targetLeagueId = query.leagueId ?? selectedLeagueId ?? league?.league_id ?? null;
-      let auditPlayers = { ...(players ?? {}) };
-      let auditWeeklyStats = { ...(weeklyStats ?? {}) };
-      const sourceErrors = [];
-      const maxWeek = Number(query.maxWeek ?? league?.settings?.matchup_periods ?? 18);
-      const weeks = Array.isArray(query.weeks)
-        ? query.weeks.map(Number).filter(Number.isFinite)
-        : Array.from({ length: Math.max(1, Number.isFinite(maxWeek) ? maxWeek : 18) }, (_, index) => index + 1);
-
-      if (query.refreshLeagueRows !== false && targetLeagueId) {
-        const weeklyPayloads = await Promise.all(weeks.map(async (week) => {
-          try {
-            const payload = await getEspnLeague(targetSeason, targetLeagueId, undefined, {
-              scoringPeriodId: week,
-              matchupPeriodId: week,
-            });
-            return { week, normalized: normalizeEspnLeaguePayload(payload, { season: targetSeason, leagueId: targetLeagueId, scoringPeriodId: week }) };
-          } catch (err) {
-            return { week, error: err?.message ?? String(err) };
-          }
-        }));
-
-        for (const item of weeklyPayloads) {
-          if (item.error) {
-            sourceErrors.push({ week: item.week, error: item.error });
-            continue;
-          }
-          auditPlayers = { ...auditPlayers, ...(item.normalized?.players ?? {}) };
-          auditWeeklyStats = mergeWeeklyStatsMaps(auditWeeklyStats, item.normalized?.weeklyStats ?? {});
-        }
-      }
-
-      const result = await buildEspnDstResidualDebugRows({
-        players: auditPlayers,
-        weeklyStats: auditWeeklyStats,
-        scoringSettings: activeScoringSettings ?? scoringSettings,
-        season: targetSeason,
-        includeClean: query.includeClean === true,
-        team: query.team,
-        fetchTeamDefenseGameLog,
-      });
-
-      return {
-        ...result,
-        provider: 'espn',
-        leagueId: targetLeagueId,
-        helperVersion: ESPN_SCORE_HELPER_VERSION,
-        refreshedWeeks: query.refreshLeagueRows === false ? [] : weeks,
-        sourceErrors,
-      };
-    };
-
-    window.__GRIDSHIFT_ESPN_DEBUG_STATE__ = (playerId = 'espn:3052587') => {
-      const normalizedPlayerId = String(playerId ?? '').trim();
-      const matchingPlayers = Object.entries(players ?? {})
-        .filter(([, player]) => {
-          const name = [
-            player?.full_name,
-            player?.displayName,
-            player?.name,
-            `${player?.first_name ?? ''} ${player?.last_name ?? ''}`.trim(),
-          ].filter(Boolean).join(' ').toLowerCase();
-          return name.includes('baker') || name.includes('mayfield');
-        })
-        .slice(0, 10)
-        .map(([id, player]) => ({
-          id,
-          name: player?.full_name ?? player?.displayName ?? player?.name,
-          position: player?.position,
-        }));
-
-      return {
-        helperVersion: ESPN_SCORE_HELPER_VERSION,
-        platform,
-        selectedLeagueId,
-        season,
-        playerCount: Object.keys(players ?? {}).length,
-        weeklyStatsPlayerCount: Object.keys(weeklyStats ?? {}).length,
-        requestedPlayerId: normalizedPlayerId,
-        hasRequestedPlayer: !!players?.[normalizedPlayerId],
-        hasRequestedWeeklyStats: !!weeklyStats?.[normalizedPlayerId],
-        requestedWeeks: (weeklyStats?.[normalizedPlayerId] ?? []).map((row) => row.week),
-        matchingPlayers,
-      };
-    };
-
-    return () => {
-      if (window.__GRIDSHIFT_ESPN_HELPER_VERSION__) delete window.__GRIDSHIFT_ESPN_HELPER_VERSION__;
-      if (window.__GRIDSHIFT_ESPN_SCORING_AUDIT__) delete window.__GRIDSHIFT_ESPN_SCORING_AUDIT__;
-      if (window.__GRIDSHIFT_ESPN_DST_SCORING_INDEX__) delete window.__GRIDSHIFT_ESPN_DST_SCORING_INDEX__;
-      if (window.__GRIDSHIFT_ESPN_SCORE_RECONCILE__) delete window.__GRIDSHIFT_ESPN_SCORE_RECONCILE__;
-      if (window.__GRIDSHIFT_ESPN_SCORE_RECONCILE_SEASON__) delete window.__GRIDSHIFT_ESPN_SCORE_RECONCILE_SEASON__;
-      if (window.__GRIDSHIFT_ESPN_DST_RESIDUALS__) delete window.__GRIDSHIFT_ESPN_DST_RESIDUALS__;
-      if (window.__GRIDSHIFT_ESPN_DEBUG_STATE__) delete window.__GRIDSHIFT_ESPN_DEBUG_STATE__;
-    };
-  }, [activeScoringSettings, league, platform, players, scoringSettings, season, selectedLeagueId, weeklyStats]);
 
   return (
     <SleeperLeagueContext.Provider value={leagueValue}>

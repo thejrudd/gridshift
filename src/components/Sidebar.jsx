@@ -53,7 +53,7 @@ export default function Sidebar({
   leagueDisabled = false,
   hiddenTabs = [],
   tradeDisabled = false,
-  tradeDisabledTitle = 'Trade is not available for the connected platform.',
+  tradeDisabledTitle = 'Trade is not available right now.',
   tradeUnreadCount = 0,
 }) {
   const { isConnected, disconnect } = useSleeperLeague();
@@ -527,7 +527,7 @@ function SidebarNavItem({ active, onClick, icon, label, beta, alpha, collapsed, 
       aria-label={accessibleLabel}
       aria-disabled={disabled ? 'true' : undefined}
       disabled={disabled}
-      title={disabled ? (disabledTitle ?? 'This section is not available for the connected platform.') : (collapsed ? accessibleLabel : undefined)}
+      title={disabled ? (disabledTitle ?? 'This section is not available right now.') : (collapsed ? accessibleLabel : undefined)}
     >
       <span className={`sidebar-nav-icon${hasNotification ? ' is-notifying' : ''}`}>
         {icon}

@@ -159,14 +159,6 @@ function buildRosterPreviewMatchup(matchup, roster) {
   };
 }
 
-function areNumberSetsEqual(left, right) {
-  if (left.size !== right.size) return false;
-  for (const value of left) {
-    if (!right.has(value)) return false;
-  }
-  return true;
-}
-
 function getLongestTokenLength(label) {
   return String(label ?? '')
     .trim()
@@ -328,7 +320,7 @@ export default function CompanionMatchup(props) {
     <FantasyBaseOverride value={showSandboxLeague ? sandbox.base : null}>
       <CompanionMatchupView {...props} liveSandboxStandsIn={showSandboxLeague} />
       {LIVE_SANDBOX_ENABLED && (
-        <LiveSandboxPanel canUseLiveData={Boolean(connected.platform === 'sleeper' && connected.selectedLeagueId && connected.league)} />
+        <LiveSandboxPanel canUseLiveData={Boolean(connected.selectedLeagueId && connected.league)} />
       )}
     </FantasyBaseOverride>
   );
@@ -356,7 +348,7 @@ function CompanionMatchupView({
   const isCompactPhone = useMediaQuery(COMPACT_PHONE_QUERY);
   const statsEnhancing = useSleeperStatsEnhancing();
   const {
-    platform, selectedLeagueId, league, season,
+    selectedLeagueId, league, season,
     currentFantasyWeek,
     rosters, players, loadPlayers,
     weeklyStats, seasonStats, scheduleMap: baseScheduleMap, loadSeasonStats,
@@ -412,7 +404,6 @@ function CompanionMatchupView({
   const [showWeekPicker, setShowWeekPicker] = useState(false);
   const [showMatchupPicker, setShowMatchupPicker] = useState(false);
   const [selectedRosterIdState, setSelectedRosterIdState] = useState(selectedRosterId);
-  const [byeWeeks, setByeWeeks] = useState(() => new Set());
   const [selectedPlayer, setSelectedPlayer] = useState(null); // { id, projection }
   const [selectedTeam, setSelectedTeam] = useState(null); // 'mine' | 'opp'
   const [weatherMap, setWeatherMap] = useState({}); // { 'TEAM-DATE': weather }
@@ -525,18 +516,15 @@ function CompanionMatchupView({
 
       // Sleeper is authoritative and can change while the tab is hidden. Keep
       // the cached page visible, then reconcile it with a no-store request.
-      if (platform === 'sleeper') {
-        let cancelled = false;
-        requestMatchupResponse(true).then((data) => {
-          if (cancelled || !data?.ok) return;
-          setMatchups(data.data);
-          setMatchupSnapshotRevision((revision) => revision + 1);
-        });
-        return () => {
-          cancelled = true;
-        };
-      }
-      return;
+      let cancelled = false;
+      requestMatchupResponse(true).then((data) => {
+        if (cancelled || !data?.ok) return;
+        setMatchups(data.data);
+        setMatchupSnapshotRevision((revision) => revision + 1);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
     if (MATCHUP_RESPONSE_IN_FLIGHT.has(cacheKey)) {
       let cancelled = false;
@@ -560,7 +548,7 @@ function CompanionMatchupView({
 
     let cancelled = false;
     setMatchupLoading(true);
-    const request = requestMatchupResponse(platform === 'sleeper');
+    const request = requestMatchupResponse(true);
     request
       .then((result) => {
         if (!cancelled) {
@@ -580,7 +568,7 @@ function CompanionMatchupView({
     return () => {
       cancelled = true;
     };
-  }, [isLeagueSnapshotReady, loadMatchups, matchupRefreshTick, platform, season, selectedLeagueId, requestedWeek]);
+  }, [isLeagueSnapshotReady, loadMatchups, matchupRefreshTick, season, selectedLeagueId, requestedWeek]);
 
   useEffect(() => {
     if (!initialWeekRequest?.week) return;
@@ -634,15 +622,11 @@ function CompanionMatchupView({
   const opponentRoster = rightSide?.roster ?? (opponentMatchup ? { roster_id: opponentMatchup.roster_id, players: opponentMatchup.players ?? [] } : null);
   const myWeeklyLineupPublished = hasSleeperWeeklyStarterIds(myMatchup);
   const opponentWeeklyLineupPublished = hasSleeperWeeklyStarterIds(opponentMatchup);
-  const myRosterPreviewReady = platform === 'sleeper'
-    && canUseFantasyRosterPreview(myMatchup, myRosterData);
-  const opponentRosterPreviewReady = platform === 'sleeper'
-    && canUseFantasyRosterPreview(opponentMatchup, opponentRoster);
-  const myLineupUnavailable = platform === 'sleeper'
-    && !myWeeklyLineupPublished
+  const myRosterPreviewReady = canUseFantasyRosterPreview(myMatchup, myRosterData);
+  const opponentRosterPreviewReady = canUseFantasyRosterPreview(opponentMatchup, opponentRoster);
+  const myLineupUnavailable = !myWeeklyLineupPublished
     && !myRosterPreviewReady;
-  const opponentLineupUnavailable = platform === 'sleeper'
-    && !opponentWeeklyLineupPublished
+  const opponentLineupUnavailable = !opponentWeeklyLineupPublished
     && !opponentRosterPreviewReady;
   const displayMyMatchup = useMemo(
     () => myRosterPreviewReady ? buildRosterPreviewMatchup(myMatchup, myRosterData) : myMatchup,
@@ -721,8 +705,7 @@ function CompanionMatchupView({
 
     const loadEarlySeasonHistory = async () => {
       if (
-        platform !== 'sleeper'
-        || week > 4
+        week > 4
         || !previousSeasonKey
         || previousSeasonPackage?.weeklyStats
         || cancelled
@@ -763,7 +746,6 @@ function CompanionMatchupView({
     hasAdvancedStats,
     loadStatsForSeason,
     players,
-    platform,
     previousSeasonKey,
     previousSeasonPackage?.weeklyStats,
     projectionLoadKey,
@@ -773,7 +755,7 @@ function CompanionMatchupView({
   ]);
 
   useEffect(() => {
-    if (!hasAdvancedStats || platform !== 'sleeper' || !season || !week) {
+    if (!hasAdvancedStats || !season || !week) {
       setSleeperProjectionState({ key: '', status: 'idle', map: new Map(), error: null });
       return undefined;
     }
@@ -801,7 +783,7 @@ function CompanionMatchupView({
       cancelled = true;
       controller.abort();
     };
-  }, [activeScoringSettings, getWeeklyProjections, hasAdvancedStats, platform, players, projectionLoadKey, season, week]);
+  }, [activeScoringSettings, getWeeklyProjections, hasAdvancedStats, players, projectionLoadKey, season, week]);
   const myPointsMap = myMatchup?.players_points ?? {};
   const oppPointsMap = opponentMatchup?.players_points ?? {};
   const myVisiblePointsMap = useMemo(
@@ -812,33 +794,11 @@ function CompanionMatchupView({
     () => opponentRosterPreviewReady ? {} : oppPointsMap,
     [oppPointsMap, opponentRosterPreviewReady],
   );
-  const fantasyPlatformLabel = platform === 'espn' ? 'ESPN' : 'Sleeper';
   const matchupSideCount = selectedMatchupGroup?.sides?.length ?? 0;
   const isByeMatchup = Boolean(myMatchup) && (
     matchupSideCount === 1
     || isRosterFantasyByeWeek(visibleMatchups, myRosterId)
   );
-
-  useEffect(() => {
-    if (platform !== 'espn' || !selectedLeagueId || !myRosterId) {
-      setByeWeeks((prev) => (prev.size ? new Set() : prev));
-      return undefined;
-    }
-
-    let cancelled = false;
-    void Promise.all(weekOptions.map(async (optionWeek) => {
-      const rows = await loadMatchups(selectedLeagueId, optionWeek);
-      return isRosterFantasyByeWeek(rows, myRosterId) ? optionWeek : null;
-    })).then((weekResults) => {
-      if (cancelled) return;
-      const next = new Set(weekResults.filter(Number.isFinite));
-      setByeWeeks((prev) => (areNumberSetsEqual(prev, next) ? prev : next));
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [loadMatchups, myRosterId, platform, selectedLeagueId, weekOptions]);
 
   useEffect(() => {
     debugCompanionLog('Matchup readiness', {
@@ -1009,7 +969,7 @@ function CompanionMatchupView({
   const opponentAvatarUrl = getOwnerAvatarUrl(rightSide);
 
   const loadTaleOfTapeHistory = useCallback((historyKey) => {
-    if (platform !== 'sleeper' || !historyKey || !linkedLeagueHistory?.length) {
+    if (!historyKey || !linkedLeagueHistory?.length) {
       setTapeHistoryState({ key: historyKey, status: 'unavailable', model: null });
       return;
     }
@@ -1044,7 +1004,7 @@ function CompanionMatchupView({
           setTapeHistoryState({ key: historyKey, status: 'error', model: null });
         }
       });
-  }, [linkedLeagueHistory, platform, players, season]);
+  }, [linkedLeagueHistory, players, season]);
 
   const openTaleOfTape = useCallback((leftPlayer, rightPlayer, slotPos) => {
     if (!leftPlayer || !rightPlayer || leftPlayer.name === 'Empty' || rightPlayer.name === 'Empty' || leftPlayer.isUnavailable || rightPlayer.isUnavailable) return;
@@ -1130,7 +1090,6 @@ function CompanionMatchupView({
     const isBye = weekHasGames && !schedEntry && myTeam !== 'FA';
     const fallbackWeekPts = pointsMap && Number.isFinite(Number(pointsMap[id])) ? Number(pointsMap[id]) : null;
     const statWeekPts = weekEntry ? calcPoints(weekEntry, activeScoringSettings, p.position) : null;
-    const preferStatWeekPts = platform === 'espn' && weekEntry && !isTeamDefensePosition(p.position);
     const gameStarted = isStarterGameStarted({
       scheduleEntry: schedEntry,
       weekEntry,
@@ -1142,7 +1101,7 @@ function CompanionMatchupView({
       name: p.full_name || `${p.first_name} ${p.last_name}`,
       position: p.position,
       team: myTeam,
-      weekPts: preferStatWeekPts ? statWeekPts : (fallbackWeekPts ?? statWeekPts),
+      weekPts: fallbackWeekPts ?? statWeekPts,
       avgPPG: hasAdvancedStats ? getAvgPPG(weekly, activeScoringSettings, p.position) : null,
       rank: positionalRanks[id] ?? null,
       weekRank: isFullGameWeekConcluded ? weeklyRanks[id] ?? null : null,
@@ -1163,7 +1122,7 @@ function CompanionMatchupView({
       isBye,
       teamTheme: getPlayerRowTeamTheme(myTeam, darkMode),
     };
-  }, [players, hasAdvancedStats, weeklyStats, activeScoringSettings, positionalRanks, weeklyRanks, week, scheduleMap, defenseTable, previousDefenseTable, darkMode, platform, isFullGameWeekConcluded]);
+  }, [players, hasAdvancedStats, weeklyStats, activeScoringSettings, positionalRanks, weeklyRanks, week, scheduleMap, defenseTable, previousDefenseTable, darkMode, isFullGameWeekConcluded]);
 
   // Ordered slot positions for each starter slot (filters out BN/IR)
   const starterPositions = useMemo(
@@ -1359,8 +1318,7 @@ function CompanionMatchupView({
     [slot.mine, slot.opp].some((player) => player && player.name !== 'Empty')
   ));
   const snapshotLineupUnavailable = Boolean(
-    platform === 'sleeper'
-    && playerCount > 0
+    playerCount > 0
     && myMatchup
     && opponentMatchup
     && myLineupUnavailable
@@ -1381,7 +1339,7 @@ function CompanionMatchupView({
   const snapshotOptionalDataReady = Boolean(
     scheduleMap
     && isProjectionStateSettled(providerProjectionState, projectionLoadKey)
-    && (platform !== 'sleeper' || isProjectionStateSettled(sleeperProjectionState, projectionLoadKey))
+    && isProjectionStateSettled(sleeperProjectionState, projectionLoadKey)
     && snapshotWeatherKeys.every((key) => Object.prototype.hasOwnProperty.call(weatherMap, key))
   );
 
@@ -1538,14 +1496,13 @@ function CompanionMatchupView({
     currentMatchupId != null && hasReconciledMatchup(visibleMatchups, currentMatchupId)
   ), [currentMatchupId, visibleMatchups]);
   const shouldReconcileFinalMatchup = Boolean(
-    platform === 'sleeper'
-    && hasFinalMatchupGameEvidenceForWeek
+    hasFinalMatchupGameEvidenceForWeek
     && finalMatchupReconciliationKey,
   );
   const matchupSettlementConfirmed = Boolean(
     hasFinalMatchupGameEvidenceForWeek
     && hasCompleteOfficialMatchupPoints
-    && (platform !== 'sleeper' || finalMatchupReconciliation.status === 'success'),
+    && finalMatchupReconciliation.status === 'success',
   );
 
   useEffect(() => {
@@ -1612,7 +1569,6 @@ function CompanionMatchupView({
     finalMatchupReconciliation.key,
     finalMatchupReconciliation.status,
     finalMatchupReconciliationKey,
-    platform,
     season,
     selectedLeagueId,
     shouldReconcileFinalMatchup,
@@ -1862,7 +1818,7 @@ function CompanionMatchupView({
     ? { weeklyStats, players, scoringSettings: activeScoringSettings, defenseTable, leagueAvgByPos }
     : null), [activeScoringSettings, defenseTable, leagueAvgByPos, players, weeklyStats]);
   const live = useMatchupLiveFeed({
-    enabled: platform === 'sleeper' && isLiveLayerWeek,
+    enabled: isLiveLayerWeek,
     matchupId: currentMatchupId,
     week: isLiveLayerWeek ? Number(week) : null,
     allowSandbox: liveSandboxStandsIn,
@@ -1886,8 +1842,7 @@ function CompanionMatchupView({
   // skeleton.
   const [liveReadyKey, setLiveReadyKey] = useState(null);
   if (live.ready && liveReadyKey !== matchupIdentityKey) setLiveReadyKey(matchupIdentityKey);
-  const liveLayerPending = platform === 'sleeper'
-    && isLiveLayerWeek
+  const liveLayerPending = isLiveLayerWeek
     && !live.ready
     && liveReadyKey !== matchupIdentityKey
     && liveWaitExpiredKey !== matchupIdentityKey;
@@ -2438,8 +2393,7 @@ function CompanionMatchupView({
     [slot.mine, slot.opp].some((player) => player && player.name !== 'Empty')
   ));
   const hasUnavailableMatchupLineup = Boolean(
-    platform === 'sleeper'
-    && hasLoadedMatchups
+    hasLoadedMatchups
     && !matchupLoading
     && playerCount > 0
     && myMatchup
@@ -2501,23 +2455,21 @@ function CompanionMatchupView({
       >
         Select Matchup
       </CompanionSelectorButton>
-      {platform === 'sleeper' && (
-        <CompanionSelectorButton
-          onClick={() => setMatchupRefreshTick((current) => current + 1)}
-          disabled={matchupLoading}
-          size="sm"
-          aria-label={matchupLoading ? `Refreshing Week ${week} matchup` : `Refresh Week ${week} matchup`}
-          title="Refresh"
-          className={`companion-matchup-refresh-trigger${matchupLoading ? ' is-refreshing' : ''}`}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M20 11a8.1 8.1 0 0 0-15.5-2.7L3 10" />
-            <path d="M3 4v6h6" />
-            <path d="M4 13a8.1 8.1 0 0 0 15.5 2.7L21 14" />
-            <path d="M21 20v-6h-6" />
-          </svg>
-        </CompanionSelectorButton>
-      )}
+      <CompanionSelectorButton
+        onClick={() => setMatchupRefreshTick((current) => current + 1)}
+        disabled={matchupLoading}
+        size="sm"
+        aria-label={matchupLoading ? `Refreshing Week ${week} matchup` : `Refresh Week ${week} matchup`}
+        title="Refresh"
+        className={`companion-matchup-refresh-trigger${matchupLoading ? ' is-refreshing' : ''}`}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20 11a8.1 8.1 0 0 0-15.5-2.7L3 10" />
+          <path d="M3 4v6h6" />
+          <path d="M4 13a8.1 8.1 0 0 0 15.5 2.7L21 14" />
+          <path d="M21 20v-6h-6" />
+        </svg>
+      </CompanionSelectorButton>
     </div>
   ) : null;
   const weekPickerModal = (
@@ -2526,7 +2478,6 @@ function CompanionMatchupView({
       onClose={() => setShowWeekPicker(false)}
       weekOptions={weekOptions}
       week={week}
-      byeWeeks={byeWeeks}
       playoffStart={playoffStart}
       totalWeeks={totalWeeks}
       onSelect={(nextWeek) => {
@@ -2561,7 +2512,7 @@ function CompanionMatchupView({
         {matchupControls}
         <EmptyState
           title="Matchups will appear once your league schedule is available."
-          description={`Pre-season ${fantasyPlatformLabel} leagues may not have weekly matchups published yet, so there is nothing to preview for this week.`}
+          description={`Pre-season Sleeper leagues may not have weekly matchups published yet, so there is nothing to preview for this week.`}
         />
         {weekPickerModal}
         {matchupPickerModal}
@@ -2575,7 +2526,7 @@ function CompanionMatchupView({
         {matchupControls}
         <EmptyState
           title="Opponent details are not available for this week yet."
-          description={`Once ${fantasyPlatformLabel} publishes both sides of the matchup, this view will show projections and lineup context.`}
+          description={`Once Sleeper publishes both sides of the matchup, this view will show projections and lineup context.`}
         />
         {weekPickerModal}
         {matchupPickerModal}
@@ -2601,7 +2552,6 @@ function CompanionMatchupView({
             settled={matchupIsSettled}
             teamPoints={liveLayerActive && !matchupIsSettled ? null : myDisplayPoints}
             baselines={projectionBaselines}
-            platformLabel={fantasyPlatformLabel}
             onClose={() => setSelectedTeam(null)}
           />
         )}
@@ -2668,7 +2618,7 @@ function CompanionMatchupView({
                 sharedPlayerNameFontSize={sharedPlayerNameFontSize}
                 statLineFor={cardStatLineFor}
                 gameStatusFor={cardGameStatusFor}
-                onOpenInjuries={platform === 'sleeper' ? onOpenInjuries : null}
+                onOpenInjuries={onOpenInjuries}
                 onOpenScoresGame={onViewScoresGame ? openScoresGame : null}
                 onSelectMine={() => mine?.id && setSelectedPlayer({ id: mine.id, projection: mine.projection ?? null, enriched: mine })}
                 onSelectOpp={() => opp?.id && setSelectedPlayer({ id: opp.id, projection: opp.projection ?? null, enriched: opp })}
@@ -2702,7 +2652,7 @@ function CompanionMatchupView({
                 showProgress={liveLayerActive}
                 statLineFor={cardStatLineFor}
                 gameStatusFor={cardGameStatusFor}
-                onOpenInjuries={platform === 'sleeper' ? onOpenInjuries : null}
+                onOpenInjuries={onOpenInjuries}
                 onOpenScoresGame={onViewScoresGame ? openScoresGame : null}
                 onComparePlayers={slot.mine && slot.opp ? () => openTaleOfTape(slot.mine, slot.opp, slot.slotPos) : null}
                 onSelectMine={() => slot.mine?.id && setSelectedPlayer({ id: slot.mine.id, projection: slot.mine.projection ?? null, enriched: slot.mine })}
@@ -3018,7 +2968,7 @@ function CompanionMatchupView({
           onViewStats={onViewPlayer}
           onViewScheduleGame={onViewScheduleGame}
           onViewScoresGame={onViewScoresGame}
-          onOpenInjuries={platform === 'sleeper' ? onOpenInjuries : null}
+          onOpenInjuries={onOpenInjuries}
         />
       )}
 
@@ -3030,7 +2980,6 @@ function CompanionMatchupView({
           settled={matchupIsSettled}
           teamPoints={liveLayerActive && !matchupIsSettled ? null : selectedTeam === 'mine' ? myDisplayPoints : oppDisplayPoints}
           baselines={projectionBaselines}
-          platformLabel={fantasyPlatformLabel}
           onClose={() => setSelectedTeam(null)}
         />
       )}
@@ -3533,7 +3482,7 @@ function MatchupPickerModal({ open, onClose, matchupGroups, selectedMatchupIndex
   );
 }
 
-function MatchupWeekPickerModal({ open, onClose, weekOptions, week, byeWeeks, playoffStart, totalWeeks, onSelect }) {
+function MatchupWeekPickerModal({ open, onClose, weekOptions, week, playoffStart, totalWeeks, onSelect }) {
   if (!open) return null;
 
   return (
@@ -3575,17 +3524,16 @@ function MatchupWeekPickerModal({ open, onClose, weekOptions, week, byeWeeks, pl
       <div className="matchup-week-picker-grid">
         {weekOptions.map((w) => {
           const isPlayoff = w >= playoffStart;
-          const isBye = byeWeeks?.has(w) ?? false;
           const isSelected = week === w;
-          const tag = isBye ? 'Bye' : isPlayoff ? 'Playoff' : null;
+          const tag = isPlayoff ? 'Playoff' : null;
           return (
             <CompanionSelectorButton
               key={w}
               active={isSelected}
               size="md"
               variant="segment"
-              aria-label={`Week ${w}${isBye ? ' bye' : ''}${isPlayoff ? ' playoff' : ''}`}
-              className={`matchup-week-picker-option${isPlayoff ? ' is-playoff-week' : ''}${isBye ? ' is-bye-week' : ''}`}
+              aria-label={`Week ${w}${isPlayoff ? ' playoff' : ''}`}
+              className={`matchup-week-picker-option${isPlayoff ? ' is-playoff-week' : ''}`}
               onClick={() => onSelect(w)}
             >
               <span>Wk {w}</span>

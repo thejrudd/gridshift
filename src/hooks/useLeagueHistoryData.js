@@ -19,7 +19,7 @@ async function mapWithConcurrency(items, concurrency, mapper) {
 }
 
 export default function useLeagueHistoryData() {
-  const { platform, season, linkedLeagueHistory } = useFantasyLeague();
+  const { season, linkedLeagueHistory } = useFantasyLeague();
   const [snapshots, setSnapshots] = useState(null);
   const [error, setError] = useState('');
   const [retryToken, setRetryToken] = useState(0);
@@ -32,15 +32,6 @@ export default function useLeagueHistoryData() {
 
   useEffect(() => {
     let cancelled = false;
-    if (platform !== 'sleeper') {
-      queueMicrotask(() => {
-        if (cancelled) return;
-        setSnapshots([]);
-        setError('');
-      });
-      return () => { cancelled = true; };
-    }
-
     const run = async () => {
       await Promise.resolve();
       if (cancelled) return;
@@ -70,11 +61,10 @@ export default function useLeagueHistoryData() {
     };
     void run();
     return () => { cancelled = true; };
-  }, [eligibleLeagueHistory, platform, retryToken]);
+  }, [eligibleLeagueHistory, retryToken]);
 
   const retry = useCallback(() => setRetryToken((value) => value + 1), []);
   return {
-    platform,
     season: String(season ?? ''),
     eligibleLeagueHistory,
     snapshots,

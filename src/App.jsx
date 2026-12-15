@@ -498,7 +498,6 @@ function AppInner() {
   const [, startRouteTransition] = useTransition();
 
   const {
-    platform,
     hasLeague,
     selectedLeagueId,
     season,
@@ -517,7 +516,7 @@ function AppInner() {
     currentFantasyWeek,
   } = useFantasyLeague();
   const rankingsFilterContextKey = hasLeague && selectedLeagueId && league && !seasonSwitching
-    ? `${platform ?? ''}:${selectedLeagueId}:${season ?? ''}`
+    ? `${selectedLeagueId}:${season ?? ''}`
     : null;
   const rankingsFilterIdentityRef = useRef({
     key: rankingsFilterContextKey,
@@ -740,7 +739,7 @@ function AppInner() {
   const statisticsScheduleFilter = appRoute.statisticsScheduleFilter;
   const predictionsTeamId = appRoute.predictionsTeamId;
   const companionView = appRoute.companionView;
-  const fantasyPanelScope = `${platform ?? ''}:${selectedLeagueId ?? ''}:${season ?? ''}`;
+  const fantasyPanelScope = `${selectedLeagueId ?? ''}:${season ?? ''}`;
   const fantasyViewSnapshotsRef = useRef({ scope: fantasyPanelScope, routes: {} });
   useLayoutEffect(() => {
     if (fantasyViewSnapshotsRef.current.scope !== fantasyPanelScope) {
@@ -1345,7 +1344,7 @@ function AppInner() {
 
   // One NFL game's drill-in over its week on Schedule. Week mode matches the
   // game by a season-week-away-home id with team spellings normalized, so a
-  // fantasy platform's abbreviations (WAS, LAR) still find the ESPN row.
+  // Sleeper's abbreviations (WAS, LAR) still find the ESPN row.
   const navigateToStatisticsScheduleGame = useCallback(({ week, gameId } = {}) => {
     if (week == null || !gameId) return;
     applyRoute({
@@ -1906,12 +1905,12 @@ function AppInner() {
   // depends on the hydrated prediction schedule built just above — referencing
   // that earlier would hit the temporal dead zone on every render.
   const searchLeagueHistory = useMemo(() => {
-    if (platform !== 'sleeper' || !hasLeague || !linkedLeagueHistory?.length) return null;
+    if (!hasLeague || !linkedLeagueHistory?.length) return null;
     return {
       entries: linkedLeagueHistory.filter((entry) => Number(entry.season) <= Number(season)),
       players: sleeperPlayers ?? {},
     };
-  }, [hasLeague, linkedLeagueHistory, platform, season, sleeperPlayers]);
+  }, [hasLeague, linkedLeagueHistory, season, sleeperPlayers]);
 
   const searchAnswerData = useMemo(() => ({
     weeklyStats,
@@ -2199,7 +2198,7 @@ function AppInner() {
         onGuide={() => setGuideOpen(true)}
         onSearchOpen={openSearch}
         onStatsExport={() => setGameWeekExportOpen(true)}
-        canExportStats={hasLeague && platform === 'sleeper'}
+        canExportStats={hasLeague}
         onExportJSON={handleExportJSON}
         onImportJSON={handleImportClick}
         onRandom={handleRandom}
@@ -2576,7 +2575,6 @@ function AppInner() {
             <Suspense fallback={<SectionLoading label="Loading scores" />}>
               <StatisticsScores
                 leagueId={selectedLeagueId}
-                platform={platform}
                 tourDemoMode={tourDemoMode}
                 routeSeason={statisticsScoresSeason}
                 routePhase={statisticsScoresPhase}
@@ -3038,7 +3036,7 @@ function AppInner() {
             recents={searchRecents}
             onRecordSearch={recordSearch}
             onClearRecents={clearSearchRecents}
-            liveLeagueId={platform === 'sleeper' && hasLeague ? selectedLeagueId : null}
+            liveLeagueId={hasLeague ? selectedLeagueId : null}
           />
         </Suspense>
       )}
@@ -3067,7 +3065,7 @@ function AppInner() {
             setActionSheetOpen(false);
             setGameWeekExportOpen(true);
           }}
-          canExportStats={hasLeague && platform === 'sleeper'}
+          canExportStats={hasLeague}
           onRandom={handleRandom}
           onReset={handleReset}
           onInstall={isInstallable && !isInstalled ? handleInstall : null}

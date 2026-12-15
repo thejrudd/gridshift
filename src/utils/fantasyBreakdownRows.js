@@ -1,9 +1,7 @@
 import {
   calcPoints,
   DEFAULT_SCORING,
-  getEspnAppliedStatFallbackId,
   getPositionScoringSettings,
-  isEspnAppliedStatFallbackKey,
   STAT_TO_SCORING_KEY,
 } from './scoringEngine.js';
 
@@ -38,9 +36,6 @@ export const FANTASY_BREAKDOWN_LABELS = {
   fum_rec_td: 'Fumble Return TD',
   st_td: 'Special Teams TD',
   ret_td: 'Return TD',
-  team_win: 'Team Win',
-  team_loss: 'Team Loss',
-  team_tie: 'Team Tie',
   kr_td: 'Kickoff Return TD',
   pr_td: 'Punt Return TD',
   blk_kick: 'Blocked Kick',
@@ -176,7 +171,6 @@ export const FANTASY_BREAKDOWN_LABELS = {
   yds_allow_450_499: '450-499 Yards Allowed',
   yds_allow_500_549: '500-549 Yards Allowed',
   yds_allow_550p: '550+ Yards Allowed',
-  espn_unmapped_scoring: 'Unmapped ESPN Scoring',
 };
 
 function roundPoints(value) {
@@ -186,17 +180,12 @@ function roundPoints(value) {
 function humanizeScoringKey(key) {
   return String(key ?? '')
     .replace(/^bonus_/, '')
-    .replace(/^espn_stat_/, 'ESPN Stat ')
     .replace(/_/g, ' ')
     .replace(/\b\w/g, letter => letter.toUpperCase());
 }
 
 export function getFantasyBreakdownLabel(key) {
   if (FANTASY_BREAKDOWN_LABELS[key]) return FANTASY_BREAKDOWN_LABELS[key];
-  if (isEspnAppliedStatFallbackKey(key)) {
-    const statId = getEspnAppliedStatFallbackId(key);
-    return statId ? `ESPN Stat #${statId}` : 'ESPN Applied Stat';
-  }
   return humanizeScoringKey(key);
 }
 
@@ -357,26 +346,3 @@ export function buildFantasyScoringBreakdown(entry, scoringSettings = DEFAULT_SC
   };
 }
 
-export function mergeOfficialFantasyTotal(officialEntry, derivedEntry) {
-  if (!officialEntry && !derivedEntry) return null;
-  if (!derivedEntry) return officialEntry ?? null;
-
-  const officialTotal = getAppliedFantasyTotal(officialEntry);
-  const merged = {
-    ...(officialEntry ?? {}),
-    ...derivedEntry,
-    week: officialEntry?.week ?? derivedEntry.week,
-    team: officialEntry?.team ?? derivedEntry.team,
-    opp: officialEntry?.opp ?? derivedEntry.opp,
-    home: officialEntry?.home ?? derivedEntry.home,
-  };
-
-  if (officialTotal != null) {
-    merged._fantasyPoints = officialTotal;
-    merged.fantasy_points = officialTotal;
-    delete merged._fantasyContributions;
-    delete merged._espnAppliedStats;
-  }
-
-  return merged;
-}

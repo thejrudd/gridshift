@@ -485,8 +485,8 @@ function buildInvolvementDelta(play, role, roleDetail, attributionRoles, fumble,
     if (kickoff) delta.kr_yd = returnYards;
     else delta.pr_yd = returnYards;
     addFumble(delta, fumble);
-    // Sleeper carries a return touchdown as `st_td`; ESPN leagues score the
-    // kick-specific `kr_td` / `pr_td`. Each platform leaves the other's at 0.
+    // Sleeper carries a return touchdown as `st_td`; the kick-specific
+    // `kr_td` / `pr_td` keys score only where a league sets them.
     if (touchdown) {
       delta.st_td = 1;
       if (kickoff) delta.kr_td = 1;
@@ -689,7 +689,7 @@ export function buildTeamDefensePlayDelta(play, detail = null) {
   if (detail === TEAM_DEFENSE_RETURN) {
     const returnYards = getKickReturnYards(play);
     if (returnYards) delta[isPuntPlay(play) ? 'def_pr_yd' : 'def_kr_yd'] = returnYards;
-    // The returner scored: Sleeper's `def_st_td`, ESPN's kick-specific key.
+    // The returner scored: Sleeper's `def_st_td`, plus the kick-specific key.
     if (isReturnTouchdown(play)) {
       delta.def_st_td = 1;
       delta[isPuntPlay(play) ? 'pr_td' : 'kr_td'] = 1;
@@ -718,7 +718,7 @@ export function buildTeamDefensePlayDelta(play, detail = null) {
   // Interception Return (Eddy Pineiro Kick)") never says touchdown.
   const touchdown = play.scoring && (/touchdown/i.test(scoringText(play)) || isInterceptionSummaryRow(play)) && defenseScored;
   // A blocked kick returned for a score is a special-teams touchdown in
-  // Sleeper's lines (`def_st_td`), ESPN's `blk_kick_ret_td`, not `def_td`.
+  // Sleeper's lines (`def_st_td`, plus `blk_kick_ret_td`), not `def_td`.
   const blockedKickScore = touchdown && /blocked/.test(type);
   const sack = /sack/i.test(description);
 

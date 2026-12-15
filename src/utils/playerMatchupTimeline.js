@@ -46,12 +46,12 @@ const defaultApi = { getLiveStatus, startLiveSession, getLiveGames, getLiveGameP
 const unavailable = (message) => ({ status: 'unavailable', message, events: [], stale: false });
 
 export async function loadPlayerMatchupTimeline(options, api = defaultApi) {
-  const { leagueId, platform = 'sleeper', season, week, playerId, players, team, opponent, scoringSettings, signal } = options;
+  const { leagueId, season, week, playerId, players, team, opponent, scoringSettings, signal } = options;
   const checkAbort = () => {
     if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
   };
   checkAbort();
-  if (platform !== 'sleeper' || !leagueId) return unavailable('The play timeline requires an enabled Fantasy Live league.');
+  if (!leagueId) return unavailable('The play timeline requires an enabled Fantasy Live league.');
   if (!team || !opponent || !players?.[playerId]) return unavailable('The NFL matchup could not be confirmed for this player.');
   let status = await api.getLiveStatus({ leagueId });
   checkAbort();

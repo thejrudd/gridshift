@@ -36,7 +36,6 @@ const SCORING = { pass_yd: 0.04, pass_td: 4, rush_yd: 0.1, rush_td: 6, rec: 1, r
 
 function render({ started = false, completed = false, settled = false, secondReceiver = false }) {
   globalThis.__gridshiftTeamScoringState = {
-    platform: 'sleeper',
     season: '2025',
     activeScoringSettings: SCORING,
     players: { qb: { full_name: 'Test Quarterback', position: 'QB' }, wr: { full_name: 'Test Receiver', position: 'WR' }, wr2: { full_name: 'Other Receiver', position: 'WR' } },
@@ -55,7 +54,7 @@ function render({ started = false, completed = false, settled = false, secondRec
     ...(secondReceiver ? [{ slotPos: 'WR', slotLabel: 'WR', player: player('wr2', 'Other Receiver', 'WR', 8, { rec: 3, rec_yd: 40 }, 8) }] : []),
     { slotPos: 'DEF', slotLabel: 'DST', player: null },
   ];
-  return renderToStaticMarkup(createElement(Drilldown, { teamName: 'Sandbox Squad', week: 12, spots, settled, teamPoints: started ? 33 : null, platformLabel: 'Sleeper', onClose() {} }));
+  return renderToStaticMarkup(createElement(Drilldown, { teamName: 'Sandbox Squad', week: 12, spots, settled, teamPoints: started ? 33 : null, onClose() {} }));
 }
 
 test('game state picks the layout, with no phase tabs', () => {

@@ -120,7 +120,7 @@ Statistics Scores keeps its Regular / Preseason control. Statistics Schedule ins
 
 ## Provider Responsibilities
 
-- BALLDONTLIE is the production selected-week scoreboard source when the server reports a configured key, supported tier, and sufficient explicit effective limit. This choice is independent of the connected fantasy platform, league, or Fantasy Live browser session. ESPN is the deliberate no-key, unsupported-profile, low-limit, or temporary-failure fallback.
+- BALLDONTLIE is the production selected-week scoreboard source when the server reports a configured key, supported tier, and sufficient explicit effective limit. This choice is independent of the connected Sleeper league or Fantasy Live browser session. ESPN is the deliberate no-key, unsupported-profile, low-limit, or temporary-failure fallback.
 - The dedicated Scores detail proxy loads the game record, fully paginated player stats, team stats, and tier-supported plays. The BALLDONTLIE key never enters the browser bundle.
 - Statistics Scores and Fantasy Live now share one sidecar-wide gateway for credential attachment, canonical cache keys, in-flight coalescing, bounded response retention, cursor pagination, page-aware quota accounting, protected Scores capacity, provider backoff, and stale-on-error behavior. `GRIDSHIFT_LIVE_MAX_REQ_PER_MIN` remains a separate incoming Fantasy Live client guard.
 - BALLDONTLIE requests are phase-scoped at the server boundary: the games collection uses `season_type[]=1` for Preseason and `season_type[]=2` plus `season_type[]=3` for Regular, while detail collections use the provider's scalar `season_type=1` or `season_type=2`. The phase is part of every server cache key, so switching phases cannot reuse an empty or cross-phase detail response.

@@ -201,7 +201,6 @@ function getFantasyAdpRows(response) {
 
 export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, initialTradeProposal = null, onConsumeInitialTradeProposal, tradeProposalActions = null, view = 'agent', onViewChange, onViewPlayer, prewarmAnalytics = false }) {
   const {
-    platform,
     rosters, leagueUsers, myRoster,
     selectedLeagueId, league, season, getUserDisplayName,
     currentFantasyWeek,
@@ -260,7 +259,6 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   // Derive format and league type from league settings
   const format = detectLeagueFormat(league);
   const leagueType = detectLeagueType(league);
-  const picksEnabled = platform !== 'espn';
   const tradeDraftStorageKey = getTradeDraftStorageKey({
     leagueId: selectedLeagueId,
     season,
@@ -374,18 +372,8 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   }, [partnerRosterId, theirPicks, theirPlayers, tradeDraftStorageKey, yourPicks, yourPlayers]);
 
   const setTradePickerOpen = useCallback((request) => {
-    if (request?.type === 'pick' && !picksEnabled) return;
     setPickerOpen(request);
-  }, [picksEnabled]);
-
-  useEffect(() => {
-    if (picksEnabled) return;
-    setYourPicks([]);
-    setTheirPicks([]);
-    setUpgradeAllowOutgoingPicks(false);
-    setUpgradeAllowIncomingPicks(false);
-    setPickerOpen((current) => (current?.type === 'pick' ? null : current));
-  }, [picksEnabled]);
+  }, []);
 
   const switchPartnerTradeContext = useCallback((nextPartnerRosterId, { nextTheirPlayers = [], nextTheirPicks = [] } = {}) => {
     const normalizedPartnerRosterId = normalizeRosterId(nextPartnerRosterId);
@@ -538,7 +526,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   }, [statsRequested, seasonStats, statsLoading, loadSeasonStats]);
 
   useEffect(() => {
-    if (!statsRequested || platform !== 'sleeper' || !sleeperPlayers || !rosters?.length) {
+    if (!statsRequested || !sleeperPlayers || !rosters?.length) {
       setTradeCurrentContextMap(new Map());
       return undefined;
     }
@@ -597,12 +585,11 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
       cancelled = true;
       controller.abort();
     };
-  }, [platform, rosters, scoringSettings, season, sleeperPlayers, statsRequested]);
+  }, [rosters, scoringSettings, season, sleeperPlayers, statsRequested]);
 
   useEffect(() => {
     if (
       !statsRequested
-      || platform !== 'sleeper'
       || !needsPriorSeasonTradeData
       || !previousSeasonKey
       || priorSeasonStats
@@ -613,7 +600,6 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     void loadStatsForSeason(previousSeasonKey).catch(() => null);
   }, [
     loadStatsForSeason,
-    platform,
     priorSeasonStats,
     previousSeasonKey,
     statsRequested,
@@ -1105,10 +1091,9 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     allowedOutgoingPlayerIds: upgradeOfferPlayerIds,
     tradePostureLevel: upgradeTradePostureLevel,
     allowPackages: upgradeAllowPackages,
-    allowOutgoingPicks: picksEnabled && upgradeAllowOutgoingPicks,
-    allowIncomingPicks: picksEnabled && upgradeAllowIncomingPicks,
+    allowOutgoingPicks: upgradeAllowOutgoingPicks,
+    allowIncomingPicks: upgradeAllowIncomingPicks,
   }), [
-    picksEnabled,
     upgradeTargetId,
     upgradeOfferPlayerIds,
     upgradeTradePostureLevel,
@@ -1445,12 +1430,12 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     }));
     setPartnerRosterId(normalizeRosterId(otherRosterId));
     setYourPlayers((ownSide?.assets ?? []).filter((asset) => asset.type === 'player' && asset.id != null).map((asset) => String(asset.id)));
-    setYourPicks(picksEnabled ? picksFromAssets(ownSide?.assets, myRosterData.roster_id) : []);
+    setYourPicks(picksFromAssets(ownSide?.assets, myRosterData.roster_id));
     setTheirPlayers((otherSide?.assets ?? []).filter((asset) => asset.type === 'player' && asset.id != null).map((asset) => String(asset.id)));
-    setTheirPicks(picksEnabled ? picksFromAssets(otherSide?.assets, otherRosterId) : []);
+    setTheirPicks(picksFromAssets(otherSide?.assets, otherRosterId));
     setCounterTarget(initialTradeProposal);
     onConsumeInitialTradeProposal?.();
-  }, [initialTradeProposal, myRosterData?.roster_id, onConsumeInitialTradeProposal, picksEnabled, sleeperPlayers, sleeperUser?.user_id]);
+  }, [initialTradeProposal, myRosterData?.roster_id, onConsumeInitialTradeProposal, sleeperPlayers, sleeperUser?.user_id]);
 
   const openTradeShare = useCallback((snapshot, mode = 'send', proposal = null) => {
     if (!snapshot || !tradeProposalActions) return;
@@ -1588,11 +1573,10 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
   }, []);
 
   const addPick = useCallback((side, pick) => {
-    if (!picksEnabled) return;
     if (side === 'yours') setYourPicks(prev => [...prev, pick]);
     else setTheirPicks(prev => [...prev, pick]);
     setSuggestions(null);
-  }, [picksEnabled]);
+  }, []);
 
   const removePick = useCallback((side, pickKey) => {
     if (side === 'yours') setYourPicks(prev => prev.filter(p => p.key !== pickKey));
@@ -1605,13 +1589,13 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     startPartnerSwitchTransition(() => {
       setPartnerRosterId(normalizeRosterId(proposal.targetRosterId));
       setYourPlayers((proposal.outgoingAssets ?? []).filter((asset) => asset.type === 'player').map((asset) => asset.id));
-      setYourPicks(picksEnabled ? (proposal.outgoingAssets ?? []).filter((asset) => asset.type === 'pick' && asset.pickData).map((asset) => asset.pickData) : []);
+      setYourPicks((proposal.outgoingAssets ?? []).filter((asset) => asset.type === 'pick' && asset.pickData).map((asset) => asset.pickData));
       setTheirPlayers((proposal.incomingAssets ?? []).filter((asset) => asset.type === 'player').map((asset) => asset.id));
-      setTheirPicks(picksEnabled ? (proposal.incomingAssets ?? []).filter((asset) => asset.type === 'pick' && asset.pickData).map((asset) => asset.pickData) : []);
+      setTheirPicks((proposal.incomingAssets ?? []).filter((asset) => asset.type === 'pick' && asset.pickData).map((asset) => asset.pickData));
       setSuggestions(null);
     });
     onViewChange?.('agent');
-  }, [onViewChange, picksEnabled, startPartnerSwitchTransition]);
+  }, [onViewChange, startPartnerSwitchTransition]);
 
   const handleSuggest = useCallback(() => {
     if (!partnerRosterId || !suggestionBasePools) return;
@@ -1659,7 +1643,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         if (item.type === 'player') {
           if (side === 'yours') setYourPlayers(prev => [...prev, item.id]);
           else setTheirPlayers(prev => [...prev, item.id]);
-        } else if (picksEnabled && item.pickData) {
+        } else if (item.pickData) {
           if (side === 'yours') setYourPicks(prev => [...prev, item.pickData]);
           else setTheirPicks(prev => [...prev, item.pickData]);
         }
@@ -1670,7 +1654,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         if (item.type === 'player') {
           if (side === 'yours') setYourPlayers(prev => prev.filter(id => id !== item.id));
           else setTheirPlayers(prev => prev.filter(id => id !== item.id));
-        } else if (picksEnabled) {
+        } else {
           if (side === 'yours') setYourPicks(prev => prev.filter(p => p.key !== item.id));
           else setTheirPicks(prev => prev.filter(p => p.key !== item.id));
         }
@@ -1686,7 +1670,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
       applyAdd(option.side, [option.add]);
     }
     setSuggestions(null);
-  }, [picksEnabled]);
+  }, []);
 
   const clearTrade = useCallback(() => {
     setYourPlayers([]);
@@ -1776,8 +1760,8 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
           tradePostureLevel={upgradeTradePostureLevel}
           playerValueMap={playerTradeValueMap}
           allowPackages={upgradeAllowPackages}
-          allowOutgoingPicks={picksEnabled && upgradeAllowOutgoingPicks}
-          allowIncomingPicks={picksEnabled && upgradeAllowIncomingPicks}
+          allowOutgoingPicks={upgradeAllowOutgoingPicks}
+          allowIncomingPicks={upgradeAllowIncomingPicks}
           results={upgradeSearchResults}
           postureOptions={UPGRADE_TRADE_POSTURES}
           darkMode={darkMode}
@@ -1807,8 +1791,8 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
               ? prev.filter((id) => id !== playerId)
               : [...prev, playerId]);
           }}
-          onAllowOutgoingPicksChange={picksEnabled ? setUpgradeAllowOutgoingPicks : () => {}}
-          onAllowIncomingPicksChange={picksEnabled ? setUpgradeAllowIncomingPicks : () => {}}
+          onAllowOutgoingPicksChange={setUpgradeAllowOutgoingPicks}
+          onAllowIncomingPicksChange={setUpgradeAllowIncomingPicks}
           onAllowPackagesChange={setUpgradeAllowPackages}
           onTradePostureChange={setUpgradeTradePostureLevel}
           onRunSearch={runUpgradeFinderSearch}
@@ -1845,7 +1829,6 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
             ownerNameByRosterId={ownerNameByRosterId}
             rosterPicks={rosterPicks}
             slots={slots}
-            picksEnabled={picksEnabled}
             yourPicks={yourPicks}
             theirPicks={theirPicks}
             league={league}
@@ -2021,12 +2004,11 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
         />
       )}
 
-      {picksEnabled && pickerOpen?.type === 'pick' && (
+      {pickerOpen?.type === 'pick' && (
         <TradePickPicker
           rosterId={pickerOpen.side === 'yours' ? myRosterData?.roster_id : partnerRosterId}
           rosterPicks={rosterPicks}
           slots={slots}
-          picksEnabled={picksEnabled}
           rosters={rosters}
           ktcPlayers={adjustedKtcPlayers}
           leagueType={leagueType}
@@ -2074,7 +2056,7 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
           hasIDP={hasIDP}
           hasDST={hasDST}
           onAddPlayer={id => addPlayer('theirs', { id, rosterId: rosterModalRosterId })}
-          onAddPick={picksEnabled ? (pick => addPick('theirs', pick)) : () => {}}
+          onAddPick={pick => addPick('theirs', pick)}
           onClose={() => setRosterModalRosterId(null)}
         />
       )}

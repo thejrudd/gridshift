@@ -13,7 +13,7 @@ export default function CompanionRoster({
   onTradePlayer,
   onViewPlayer,
   tradeDisabled = false,
-  tradeDisabledTitle = 'Trade is not available for the connected platform.',
+  tradeDisabledTitle = 'Trade is not available right now.',
   routeState = null,
   onRouteStateChange = null,
 }) {

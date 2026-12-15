@@ -285,7 +285,7 @@ function buildMockLivePlays(game, rows = []) {
  * earlier week of the same season replayed from its plays.
  *
  * @param {object} options
- * @param {boolean} options.enabled  False keeps the hook inert (other platforms).
+ * @param {boolean} options.enabled  False keeps the hook inert.
  * @param {number|null} options.matchupId  Sleeper matchup_id to follow.
  * @param {number|null} options.week  The Matchups week; null follows the current one.
  * @param {boolean} options.allowSandbox  False when the dev sandbox league is
@@ -315,7 +315,6 @@ export default function useMatchupLiveFeed({
     ? connectedBase.activeScoringSettings
     : null;
   const {
-    platform,
     selectedLeagueId,
     league,
     season,
@@ -363,7 +362,7 @@ export default function useMatchupLiveFeed({
   // connected league and quietly draw a chart from fabricated plays.
   const demoFeedEnabled = !sandbox && !LIVE_SANDBOX_ENABLED && !historical && isMockPlayByPlayEnabled(liveStatus);
   const reconcilerEnabled = sandbox ? Boolean(sandbox.replay) : !demoFeedEnabled;
-  const sessionWeek = enabled && platform === 'sleeper' && liveWeek
+  const sessionWeek = enabled && liveWeek
     ? (historical ? pickedWeek : requestedWeek == null || pickedWeek === liveWeek ? liveWeek : null)
     : null;
   // A finished week does nothing beyond the session check until the league
@@ -1716,7 +1715,6 @@ export default function useMatchupLiveFeed({
     ];
   }, [leftSide, paceModel.points, rightSide, slateProgress, winProb]);
 
-  const platformLabel = platform === 'espn' ? 'ESPN' : 'Sleeper';
   const sessionEnabled = Boolean(liveStatus?.session?.enabled);
   const liveConfigured = Boolean(liveStatus?.live?.enabled);
   return {
@@ -1747,7 +1745,7 @@ export default function useMatchupLiveFeed({
       sessionEnabled,
       sessionLoading,
       accessCodeRequired: Boolean(liveStatus?.live?.accessCodeRequired),
-      configurationMessage: getLiveConfigurationMessage(liveStatus?.live, platformLabel),
+      configurationMessage: getLiveConfigurationMessage(liveStatus?.live),
       error: statusError || liveError,
       loading: loadingLive || matchupsLoading,
       lastUpdatedAt,

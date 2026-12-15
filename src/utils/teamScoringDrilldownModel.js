@@ -135,7 +135,6 @@ export function buildTeamScoringDrilldownModel({
   weeklyStats = null,
   players = null,
   scoringSettings = null,
-  derivedRowsByPlayerId = {},
   baselines = null,
   now = Date.now(),
 } = {}) {
@@ -161,7 +160,6 @@ export function buildTeamScoringDrilldownModel({
     weeklyStats,
     players,
     scoringSettings,
-    derivedRowsByPlayerId,
   });
   const actualRowsById = new Map(actualBreakdown.playerRows
     .filter((row) => !row.isAdjustment)

@@ -115,7 +115,7 @@ export function buildFixture({ phase = 'pregame', source = 'balldontlie', bench 
 
   return {
     bdl,
-    sleeper: { platform: 'sleeper', selectedLeagueId: 'league', players, weeklyStats, season: '2026', activeScoringSettings: SCORING, scheduleMap, espnIdOverrides: { receiver: '4362628' } },
+    sleeper: { selectedLeagueId: 'league', players, weeklyStats, season: '2026', activeScoringSettings: SCORING, scheduleMap, espnIdOverrides: { receiver: '4362628' } },
     timeline: { events, elapsed },
     props: {
       playerId: 'receiver',

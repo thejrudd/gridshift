@@ -9,11 +9,9 @@ When making any change to scoring logic (new fields in `DEFAULT_SCORING`/`STAT_T
 | `src/utils/scoringEngine.js` — `DEFAULT_SCORING` | Add new scoring field with `0.0` default |
 | `src/utils/scoringEngine.js` — `STAT_TO_SCORING_KEY` | Map Sleeper weekly stat key → scoring key; add alias keys for variants |
 | `src/utils/scoringEngine.js` — `SCORING_SETTINGS_ALIASES` | Map Sleeper `scoring_settings` key → internal key when they differ |
-| `src/utils/scoringEngine.js` — `importEspnScoringProfile` | Map ESPN stat IDs and slot/position overrides into a `ScoringProfile` |
-| `src/utils/scoringEngine.js` — `getFlatScoringSettings` / `getPositionScoringSettings` | Keep flat Sleeper reads valid while applying ESPN position overrides during calculation |
+| `src/utils/scoringEngine.js` — `getFlatScoringSettings` / `getPositionScoringSettings` | Keep flat Sleeper reads valid while applying position overrides during calculation |
 | `src/utils/scoringEngine.js` — `calcPoints` position block | Add position-specific bonus handling |
 | `src/context/SleeperContext.jsx` | Verify startup re-derives from `league.scoring_settings` via `importLeagueScoring` or `normalizeScoringProfile` |
-| `src/utils/espnBigPlayBonuses.js` / `src/context/SleeperContext.jsx` | ESPN-only scoring-play enrichment derives long TD counters and successful two-point conversions from NFL scoring plays; keep it behind `platform === 'espn'` so Sleeper calculations stay API-native |
 
 ## Sleeper Parity (verified)
 
@@ -22,8 +20,8 @@ rostered player-weeks: 38 sampled leagues with distinct scoring (2025 season)
 plus the maintainer's leagues (2025, 2026 weeks 1–9). Rules that parity needed:
 
 - Sleeper pays IDP stats to whoever records them (a receiver's tackle after an
-  interception earns the league's tackle points). The IDP position gate applies
-  only to ESPN profiles (`provider: 'espn'`).
+  interception earns the league's tackle points). There is no IDP position
+  gate.
 - Sleeper's `rush_att` setting is per carry for every position; it is not
   aliased to the RB-only `bonus_rush_att`.
 - Position bonuses: Sleeper's own `bonus_rec_*` / `bonus_fd_*` counts on the
@@ -146,7 +144,7 @@ scoring engine when adding or changing a stat key:
   while retaining a separately identifiable fumble.
 - Team defenses score special teams through `buildTeamDefensePlayDelta()`'s
   `detail`: the receiving side's `def_kr_yd` / `def_pr_yd` (plus `def_st_td`
-  and ESPN's `kr_td` / `pr_td` when the returner scores), and the kicking
+  and the kick-specific `kr_td` / `pr_td` when the returner scores), and the kicking
   side's `def_st_tkl_solo` (one tackler named), `def_st_ff`, `def_st_fum_rec`
   and `def_st_td` (`getKickCoverageCredit()`). The generic team-defense path
   does not run on an unblocked kick.
@@ -158,7 +156,7 @@ scoring engine when adding or changing a stat key:
   nothing (11 of 11 in weeks 1–10) — and players at any position
   earn them, priced at their own position so IDP keys stay IDP-only. A kicker
   or punter who tackles the returner keeps the kick and adds `st_tkl_solo`. A
-  returner's touchdown is `st_td` (plus ESPN's `kr_td` / `pr_td`); the old
+  returner's touchdown is `st_td` (plus the kick-specific `kr_td` / `pr_td`); the old
   GridShift-only `ret_td` fell back to a default of 6 in Sleeper leagues that
   score special-teams touchdowns at 0.
 - A punt or kickoff the provider filed under a fumble slug
@@ -171,7 +169,7 @@ scoring engine when adding or changing a stat key:
   reading (`isKickPossessionPlay`, `isTurnoverOnDowns` unchanged).
 - A blocked kick is the defense's play: the blocker keeps `idp_blk_kick`, the
   team gets `blk_kick`, and a blocked kick returned for a score is `st_td` for
-  the scorer and `def_st_td` (ESPN `blk_kick_ret_td`) for the team, not
+  the scorer and `def_st_td` (plus `blk_kick_ret_td`) for the team, not
   `def_td`.
 - A team defense's `def_td` requires the defense to have scored: an
   interception, a fumble the gamebook shows changing hands (capital
@@ -309,7 +307,7 @@ The shared `src/components/nflPlays/DrivePlayback.jsx` ticker scores partial and
 |---|---|
 | `src/utils/ktcApi.js` — `computeKtcMultipliers` | Add multiplier logic for any new scoring field that materially affects positional value |
 
-**Before closing any scoring-related change:** grep for `calcPoints(` and `calcPointsFromTotals(` across the repo and verify every call site either (a) passes position or (b) is in a context where position is genuinely unavailable. For ESPN fixture changes, also run adapter tests that prove `appliedTotal` wins over recalculated raw stats.
+**Before closing any scoring-related change:** grep for `calcPoints(` and `calcPointsFromTotals(` across the repo and verify every call site either (a) passes position or (b) is in a context where position is genuinely unavailable.
 
 ## Derived Game-Log Stats vs Provider Rows
 

@@ -776,13 +776,12 @@ function RosterShelf({
   onAddToYours, onAddToTheirs,
   rosterPicks, slots, myRosterId, partnerRosterId: shelfPartnerRosterId,
   yourTradePicks, theirTradePicks, onAddPickToYours, onAddPickToTheirs,
-  shelfDragRef, partnerRosters, onPartnerChange, picksEnabled = true,
+  shelfDragRef, partnerRosters, onPartnerChange,
   rosters, ktcPlayers, leagueType, pickValueMap, currentSeason, league, drafts,
 }) {
   const [activeTab, setActiveTab] = useState('yours');
   const [posFilter, setPosFilter] = useState('ALL');
   const [showPicks, setShowPicks] = useState(false);
-  const visibleShowPicks = picksEnabled && showPicks;
   const visibleTab = hasPartner ? activeTab : 'yours';
   const roster = visibleTab === 'yours' ? myPlayers : partnerPlayers;
   const inTradePlayers = visibleTab === 'yours' ? yourTradePlayers : theirTradePlayers;
@@ -799,9 +798,9 @@ function RosterShelf({
 
   const rosterId = visibleTab === 'yours' ? myRosterId : shelfPartnerRosterId;
   const shelfPicks = useMemo(() => {
-    if (!picksEnabled || !rosterPicks || !slots || !rosterId) return [];
+    if (!rosterPicks || !slots || !rosterId) return [];
     return getPicksForRoster(rosterId, rosterPicks, slots) ?? [];
-  }, [picksEnabled, rosterPicks, slots, rosterId]);
+  }, [rosterPicks, slots, rosterId]);
   const shelfPickValues = useMemo(() => getShelfPickValues(shelfPicks, {
     rosters,
     ktcPlayers,
@@ -857,20 +856,18 @@ function RosterShelf({
       <div style={{ padding: '7px 10px', background: 'var(--color-bg-secondary)', borderBottom: '1px solid var(--color-separator)', flexShrink: 0 }}>
         <CompanionSelectorRail ariaLabel="Trade shelf filters">
           {SHELF_POSITIONS.map(pos => (
-            <CompanionSelectorButton key={pos} size="xs" active={!visibleShowPicks && posFilter === pos} onClick={() => { setShowPicks(false); setPosFilter(pos); }}>
+            <CompanionSelectorButton key={pos} size="xs" active={!showPicks && posFilter === pos} onClick={() => { setShowPicks(false); setPosFilter(pos); }}>
               {pos}
             </CompanionSelectorButton>
           ))}
-          {picksEnabled && (
-            <CompanionSelectorButton size="xs" active={showPicks} onClick={() => setShowPicks(true)} data-testid="trade-shelf-filter-picks">
-              PICKS
-            </CompanionSelectorButton>
-          )}
+          <CompanionSelectorButton size="xs" active={showPicks} onClick={() => setShowPicks(true)} data-testid="trade-shelf-filter-picks">
+            PICKS
+          </CompanionSelectorButton>
         </CompanionSelectorRail>
       </div>
       {/* List */}
       <div style={{ flex: 1, minHeight: 0, padding: '4px 8px 8px', display: 'flex', flexDirection: 'column', gap: 3, overflowY: 'auto' }}>
-        {visibleShowPicks ? (
+        {showPicks ? (
           shelfPicks.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '14px 0', fontSize: 'var(--type-label)', color: 'var(--color-label-quaternary)' }}>
               {!hasPartner && visibleTab === 'theirs' ? 'Select a partner first' : 'No picks'}
@@ -947,13 +944,12 @@ function MobileRosterShelf({
   onAddToYours, onAddToTheirs,
   rosterPicks, slots, myRosterId, partnerRosterId: shelfPartnerRosterId,
   yourTradePicks, theirTradePicks, onAddPickToYours, onAddPickToTheirs,
-  partnerRosters, onPartnerChange, picksEnabled = true,
+  partnerRosters, onPartnerChange,
   rosters, ktcPlayers, leagueType, pickValueMap, currentSeason, league, drafts,
 }) {
   const [activeTab, setActiveTab] = useState('yours');
   const [posFilter, setPosFilter] = useState('ALL');
   const [showPicks, setShowPicks] = useState(false);
-  const visibleShowPicks = picksEnabled && showPicks;
   const visibleTab = hasPartner ? activeTab : 'yours';
   const roster = visibleTab === 'yours' ? myPlayers : partnerPlayers;
   const inTradePlayers = visibleTab === 'yours' ? yourTradePlayers : theirTradePlayers;
@@ -970,9 +966,9 @@ function MobileRosterShelf({
 
   const rosterId = visibleTab === 'yours' ? myRosterId : shelfPartnerRosterId;
   const shelfPicks = useMemo(() => {
-    if (!picksEnabled || !rosterPicks || !slots || !rosterId) return [];
+    if (!rosterPicks || !slots || !rosterId) return [];
     return getPicksForRoster(rosterId, rosterPicks, slots) ?? [];
-  }, [picksEnabled, rosterPicks, slots, rosterId]);
+  }, [rosterPicks, slots, rosterId]);
   const shelfPickValues = useMemo(() => getShelfPickValues(shelfPicks, {
     rosters,
     ktcPlayers,
@@ -1023,20 +1019,18 @@ function MobileRosterShelf({
       <div style={{ padding: '8px 14px', borderBottom: '1px solid var(--color-separator)' }}>
         <CompanionSelectorRail ariaLabel="Trade shelf filters" wrapOnDesktop={false}>
           {SHELF_POSITIONS.map(pos => (
-            <CompanionSelectorButton key={pos} size="sm" active={!visibleShowPicks && posFilter === pos} onClick={() => { setShowPicks(false); setPosFilter(pos); }}>
+            <CompanionSelectorButton key={pos} size="sm" active={!showPicks && posFilter === pos} onClick={() => { setShowPicks(false); setPosFilter(pos); }}>
               {pos}
             </CompanionSelectorButton>
           ))}
-          {picksEnabled && (
-            <CompanionSelectorButton size="sm" active={showPicks} onClick={() => setShowPicks(true)} data-testid="trade-shelf-filter-picks">
-              PICKS
-            </CompanionSelectorButton>
-          )}
+          <CompanionSelectorButton size="sm" active={showPicks} onClick={() => setShowPicks(true)} data-testid="trade-shelf-filter-picks">
+            PICKS
+          </CompanionSelectorButton>
         </CompanionSelectorRail>
       </div>
       {/* Vertical player/pick list */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: '6px 14px 12px', maxHeight: 280, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-        {visibleShowPicks ? (
+        {showPicks ? (
           shelfPicks.length === 0 ? (
             <div style={{ padding: '14px 0', fontSize: 'var(--type-meta)', color: 'var(--color-label-quaternary)', textAlign: 'center' }}>
               {!hasPartner && visibleTab === 'theirs' ? 'Select a partner first' : 'No picks'}
@@ -1113,7 +1107,6 @@ export default function TradeProposalBuilder({
   ownerNameByRosterId,
   rosterPicks,
   slots,
-  picksEnabled = true,
   yourPicks,
   theirPicks,
   league,
@@ -1147,7 +1140,7 @@ export default function TradeProposalBuilder({
               if (drag.type === 'player') {
                 if (drag.shelfTab === 'yours') addPlayer('yours', drag.id);
                 else if (partnerRosterId) addPlayer('theirs', { id: drag.id, rosterId: partnerRosterId });
-              } else if (picksEnabled && drag.type === 'pick' && drag.pickData) {
+              } else if (drag.type === 'pick' && drag.pickData) {
                 if (drag.shelfTab === 'yours') addPick('yours', drag.pickData);
                 else addPick('theirs', drag.pickData);
               }
@@ -1166,7 +1159,6 @@ export default function TradeProposalBuilder({
               onAddToTheirs: id => partnerRosterId ? addPlayer('theirs', { id, rosterId: partnerRosterId }) : null,
               rosterPicks,
               slots,
-              picksEnabled,
               rosters,
               ktcPlayers,
               leagueType,
@@ -1178,8 +1170,8 @@ export default function TradeProposalBuilder({
               partnerRosterId,
               yourTradePicks: yourPicks,
               theirTradePicks: theirPicks,
-              onAddPickToYours: picksEnabled ? (pick => addPick('yours', pick)) : null,
-              onAddPickToTheirs: picksEnabled ? (pick => addPick('theirs', pick)) : null,
+              onAddPickToYours: pick => addPick('yours', pick),
+              onAddPickToTheirs: pick => addPick('theirs', pick),
               myAvatar: leagueUserById.get(myRosterData?.owner_id ?? '')?.avatar ?? null,
               partnerAvatar: partnerRosterId
                 ? (leagueUserById.get(rosterById.get(partnerRosterId)?.owner_id ?? '')?.avatar ?? null)
@@ -1289,7 +1281,7 @@ export default function TradeProposalBuilder({
                             onRemovePlayer={id => removePlayer('yours', id)}
                             onRemovePick={key => removePick('yours', key)}
                             onAddPlayer={() => setPickerOpen({ side: 'yours', type: 'player' })}
-                            onAddPick={picksEnabled ? () => setPickerOpen({ side: 'yours', type: 'pick' }) : null}
+                            onAddPick={() => setPickerOpen({ side: 'yours', type: 'pick' })}
                             onOpenPlayer={openStatsModalForPlayer}
                             {...sharedPlateProps}
                           />
@@ -1303,7 +1295,7 @@ export default function TradeProposalBuilder({
                             onRemovePlayer={id => removePlayer('theirs', id)}
                             onRemovePick={key => removePick('theirs', key)}
                             onAddPlayer={partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'player' }) : null}
-                            onAddPick={picksEnabled && partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'pick' }) : null}
+                            onAddPick={partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'pick' }) : null}
                             onOpenPlayer={openStatsModalForPlayer}
                             {...sharedPlateProps}
                           />
@@ -1349,7 +1341,7 @@ export default function TradeProposalBuilder({
                         onRemovePlayer={id => removePlayer('yours', id)}
                         onRemovePick={key => removePick('yours', key)}
                         onAddPlayer={() => setPickerOpen({ side: 'yours', type: 'player' })}
-                        onAddPick={picksEnabled ? () => setPickerOpen({ side: 'yours', type: 'pick' }) : null}
+                        onAddPick={() => setPickerOpen({ side: 'yours', type: 'pick' })}
                         onOpenPlayer={openStatsModalForPlayer}
                         {...sharedPlateProps}
                       />
@@ -1363,7 +1355,7 @@ export default function TradeProposalBuilder({
                         onRemovePlayer={id => removePlayer('theirs', id)}
                         onRemovePick={key => removePick('theirs', key)}
                         onAddPlayer={partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'player' }) : null}
-                        onAddPick={picksEnabled && partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'pick' }) : null}
+                        onAddPick={partnerRosterId ? () => setPickerOpen({ side: 'theirs', type: 'pick' }) : null}
                         onOpenPlayer={openStatsModalForPlayer}
                         {...sharedPlateProps}
                       />

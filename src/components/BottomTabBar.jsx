@@ -1,6 +1,6 @@
 import StatusBadge from './ui/StatusBadge';
 
-export default function BottomTabBar({ activeTab, onTabChange, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available for the connected platform.', tradeUnreadCount = 0, leagueDisabled = false, hiddenTabs = [] }) {
+export default function BottomTabBar({ activeTab, onTabChange, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available right now.', tradeUnreadCount = 0, leagueDisabled = false, hiddenTabs = [] }) {
   const numericTradeUnreadCount = Number(tradeUnreadCount);
   const normalizedTradeUnreadCount = Number.isFinite(numericTradeUnreadCount)
     ? Math.max(0, Math.floor(numericTradeUnreadCount))

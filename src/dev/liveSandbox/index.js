@@ -91,7 +91,6 @@ function buildSandboxBase(fixture, mode) {
   const getUserDisplayName = buildDisplayNameLookup(fixture);
   const isReplay = mode === 'replay';
   return {
-    platform: 'sleeper',
     selectedLeagueId: league.league_id,
     league,
     season,

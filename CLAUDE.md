@@ -5,6 +5,7 @@
 - GridShift is a React 19 + Vite 7 + Tailwind CSS 3 application.
 - Barlow Condensed is the display/brand font; Figtree is the body/UI font.
 - Dark mode uses the .dark class on html.
+- Sleeper is the only fantasy platform. No code, docs, or copy may add or refer to another fantasy platform. NFL data providers (ESPN NFL data, BALLDONTLIE) are not fantasy platforms, and this rule does not cover them.
 - Treat actual Git state and package metadata as authoritative; do not maintain a current-version or active-branch claim here.
 
 ## Core working rules
@@ -143,5 +144,5 @@ Use docs/Agent Workflow.md for the full routing rubric, output contracts, comple
 
 - Guides are succinct and instructional.
 - Prefer plain-language labels over niche acronyms.
-- Fantasy-platform errors reference the connected platform dynamically rather than hardcoding a provider name.
+- Fantasy-platform errors name Sleeper, the only fantasy platform.
 - Cut taglines, helper text and secondary labels. If a screen needs them to make sense, fix the layout.
