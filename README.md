@@ -8,7 +8,7 @@ Plan the season, follow your matchups, prepare for your draft, and explore the n
 
 ## What you can do
 
-- **Follow your fantasy league.** Connect a Sleeper league to explore rosters, scoring, weekly matchups, schedules, league history, and trade tools.
+- **Follow your fantasy league.** Connect a Sleeper league to explore rosters, scoring, weekly matchups, schedules, standings with a live playoff bracket, league history, and trade tools.
 - **See the story behind a matchup.** Compare projections and game context. Fantasy Live (Alpha) adds scoring plays, a replay bar, and win chance for enabled leagues with the required data access.
 - **Prepare for draft day.** Use the Draft Assistant (Beta) for rankings, a draft board, and team blueprints; explore prospects and comparisons in Scout (Beta).
 - **Plan the NFL season.** Pick game outcomes, project standings and playoff seeds, and share your predictions.
@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.6.2 — Team defense names.** The Fantasy Matchups player drilldown now shows the team name for a team defense, such as New Orleans Saints. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.6.3 — League playoff bracket.** League Standings now shows clinch marks, a projected bracket, and a live playoff bracket that fills each round as soon as it is decided. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

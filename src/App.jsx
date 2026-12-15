@@ -2960,7 +2960,10 @@ function AppInner() {
             <>
               {leagueView === 'standings' && (
                 <Suspense fallback={<SectionLoading label="Loading Standings" />}>
-                  <CompanionStandings onOpenRoster={(rosterId) => openFantasyTeamFromStats({ rosterId })} />
+                  <CompanionStandings
+                    onOpenRoster={(rosterId) => openFantasyTeamFromStats({ rosterId })}
+                    onOpenMatchup={(rosterId) => openFantasyTeamFromStats({ rosterId, view: 'matchup' })}
+                  />
                 </Suspense>
               )}
               {leagueView === 'history' && (

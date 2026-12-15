@@ -1771,3 +1771,13 @@ All notable changes, oldest first. Add new entries at the bottom.
 *2026-12-14*
 
 - **Team defenses show their name** - The player drilldown in Fantasy Matchups now shows the team name for a team defense, such as New Orleans Saints, instead of `Unknown Player`.
+
+## v9.6.3 - League Playoff Bracket
+*2026-12-15*
+
+- **Playoff picture in League Standings** - Once a team clinches a playoff spot or is eliminated, current-season League Standings shows the marks `*` (first-round bye), `z` (division), `x` (playoff spot), and `e` (eliminated) beside team names, a lock on each seed that can no longer change, and a `GB` column for games behind the last playoff seed. Marks use safe math, so a mark never shows before it is certain.
+- **Projected bracket** - During the regular season, a projected bracket shows the seeds as if the season ended today, with each first-round game tagged `Set` or `Projected` and a count of locked seeds.
+- **Live playoff bracket** - During the playoffs, the championship bracket and the Toilet Bowl or consolation bracket show live scores that refresh every minute. Each round fills in as soon as its NFL games are final, before Sleeper records the result.
+- **Every Sleeper playoff setting** - Brackets follow the league's playoff start week, 4 to 8 playoff teams, one or two weeks per round or a two-week championship, fixed or re-seeded rounds, and a Toilet Bowl or consolation lower bracket.
+- **Bracket fixes for finished seasons** - Division winners take the top seeds, two-week rounds add both weeks, and re-seed brackets show Round 1 and the byes.
+- **Easier bracket scrolling on phones** - The fade at the edge of a scrolling bracket is lighter, so the next round stays readable. Team names with a clinch mark wrap to two lines before they are cut.

@@ -85,6 +85,7 @@ Use docs/Agent Workflow.md for the full routing rubric, output contracts, comple
 - docs/Companion Shared Rows.md — canonical Companion and Trade-adjacent rows.
 - docs/Scoring Call Sites.md — scoring call-site audit.
 - docs/Fantasy Live.md — Fantasy Live chart, replay, probability, and filter rules.
+- docs/League Playoffs.md — League Standings playoff picture: Sleeper seeding with divisions, safe clinch and elimination marks, phases, and a bracket that fills each round as soon as it is decided.
 - docs/Trade Engine.md and docs/Trade Proposal Cards.md — Trade architecture and card contracts.
 - docs/Scout.md — Scout architecture, APIs, importers, production data, and routing.
 - docs/Global Search.md — global search vocabulary, matching rules, index measurements, and answer-resolver boundaries.

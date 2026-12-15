@@ -14,6 +14,9 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| League Standings seeded division leagues by record alone, so a division winner could seed below a wild-card team and lose its bye. Division winners now take the top seeds, as on Sleeper. | v9.6.3 |
+| League Standings brackets for leagues with two-week playoff rounds showed only one week's score, so the shown winner could disagree with the score. Two-week rounds now add both weeks. | v9.6.3 |
+| League Standings brackets for leagues that re-seed each round lost Round 1 and the bye teams. Re-seed brackets now show every round and the byes. | v9.6.3 |
 | The Fantasy Matchups player drilldown showed "Unknown Player" in the header for a team defense instead of the team name, such as New Orleans Saints. | v9.6.2 |
 | Statistics Standings, Playoff Picture, Schedule, and Scores stopped updating game results when the score service refused the GridShift server, so records stayed frozen at the last stored week, clinch and elimination marks did not appear, and a new browser showed "The playoff picture starts after Week 1" in mid-season. Results now load from the browser when the server cannot get them. | v9.6.1 |
 | Live Fantasy Matchups player cards packed the clock, the play text, the opponent, the rank, and the weather onto one line, so the line cut off mid-word, especially on phones. Live cards now show only the clock, the game score, and the opponent. | v9.5.4 |

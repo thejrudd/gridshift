@@ -16,6 +16,7 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Live layer in Matchups (replay bar, win chance chart, scoring plays, hover cards) | [Fantasy Live](#fantasy-live) |
 | Rostered weekly injuries and player designations | [Fantasy Injuries](#fantasy-injuries) |
 | Season-long fantasy pairings by week | [Fantasy Schedule](#fantasy-schedule) |
+| Current-season fantasy playoff race, clinch marks, and live bracket (League Standings) | [[League Playoffs]] |
 | NFL scoreboard, box scores, play-by-play visuals | [Statistics Scores And NFL Plays](#statistics-scores-and-nfl-plays) |
 | NFL matchup drill-in from a team's schedule (unit vs unit, live tracker, Defenses hand-off) | [Statistics Schedule Matchup Drill-In](#statistics-schedule-matchup-drill-in) |
 | Provider gateway, quotas, caches, sidecar server | [Live Data Server, Budgets, And Scaling](#live-data-server-budgets-and-scaling) |
@@ -179,6 +180,18 @@ Rules: Sleeper roster status and BALLDONTLIE weekly status remain separate evide
 
 Rules: the view fetches weeks 1 through the last regular-season week once per league/season and caches the result; playoff weeks are never fetched or seeded here. Its default current week comes from `useSleeperLeague().currentFantasyWeek`, which is backed by the shared live Sleeper `/state/nfl` snapshot with a selected-league fallback. A week the provider has not returned is pending, a week returned without this roster is unscheduled, and a single-sided group is a bye — the three are distinct and none of them renders as another. A matchup is only treated as played when it is behind the league's current week and a side has an official score from `getOfficialMatchupRowPoints()` (Sleeper `custom_points` replaces `points`), because unscored rows read 0. Past rows show the opponent's record and PPG entering that week, plus the result when scored; their Edge is the pregame PPG gap. Week 1 starts at 0–0 and has no prior PPG or Edge. If any earlier matchup is missing or unscored, historical values remain unavailable rather than partial. Other current and future rows use the latest roster summaries, and completed scores are labeled explicitly as points for/against.
 
+## League Playoffs
+
+Read first: [[League Playoffs]] (seeding, safe marks, phases, round fill, display rules).
+
+| File | Owns |
+| --- | --- |
+| `src/utils/fantasyPlayoffFormat.js` | Sleeper playoff settings (team count, weeks per round, re-seed, lower bracket); also used by finished-season brackets |
+| `src/utils/fantasyPlayoffPicture.js`, `src/utils/fantasyPlayoffSeeds.js` | Seeds, safe marks, projected bracket, phases, decided-round fill |
+| `src/hooks/useFantasyPlayoffPicture.js` | Current-season load, cache, refresh |
+| `src/components/companion/LeaguePlayoffPicture.jsx` | Banner, brackets, key, and open-week polling under League Standings |
+| `src/components/companion/LeagueBracket.jsx` | Shared bracket (current and finished seasons) |
+
 ## Statistics Schedule Matchup Drill-In
 
 | File | Owns |
@@ -301,7 +314,7 @@ Fantasy Matchups: `CompanionMatchup.jsx` owns the player Tale of the Tape and th
 | --- | --- |
 | `src/utils/leagueHistory.js` | Season snapshot cache, participant identity, matchup/standings/bracket calculations, transaction normalization, record leaders, Draft Blueprint summaries |
 | `src/hooks/useLeagueHistoryData.js` | Selected-season-plus-prior-lineage loading, focused error/retry state |
-| `src/components/companion/CompanionStandings.jsx` | Current + historical tables, divisions, evidence-backed brackets (Toilet Bowl vs consolation) |
+| `src/components/companion/CompanionStandings.jsx` | Current + historical tables, divisions, evidence-backed brackets (Toilet Bowl vs consolation) through the shared `LeagueBracket.jsx`; seeds come from `fantasyPlayoffSeeds.js`; current-season marks, locks, GB, and `LeaguePlayoffPicture.jsx` |
 | `src/components/companion/CompanionHistory.jsx` | Lifetime leaderboard, champions, rivalries, records |
 | `src/components/companion/CompanionActivity.jsx` | Transaction ledger, filters, drillable visuals, commissioner events hidden by default |
 | `src/components/companion/LeagueHistoryIcon.jsx` | Shared archive glyph |

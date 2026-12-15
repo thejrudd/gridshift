@@ -88,6 +88,15 @@ export function getLosersBracket(leagueId) {
   return get(`/league/${leagueId}/losers_bracket`);
 }
 
+// Uncached bracket reads for the current season, where results change weekly.
+export function getLiveWinnersBracket(leagueId) {
+  return getLive(`/league/${leagueId}/winners_bracket`);
+}
+
+export function getLiveLosersBracket(leagueId) {
+  return getLive(`/league/${leagueId}/losers_bracket`);
+}
+
 export function getTradedPicks(leagueId) {
   return get(`/league/${leagueId}/traded_picks`);
 }

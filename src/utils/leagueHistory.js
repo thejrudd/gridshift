@@ -15,6 +15,8 @@ import {
   evaluateScoreAgainstMedian,
   hasLeagueMedianMatch,
 } from './leagueMedian.js';
+import { assignFantasyPlayoffSeeds, standingComparator } from './fantasyPlayoffSeeds.js';
+import { getFantasyPlayoffFormat, getPlayoffRoundWeeks } from './fantasyPlayoffFormat.js';
 
 export const LEAGUE_HISTORY_WEEKS = Array.from({ length: 18 }, (_, index) => index + 1);
 export const LEAGUE_HISTORY_TRANSACTION_ROUNDS = Array.from({ length: 19 }, (_, index) => index);
@@ -178,16 +180,6 @@ function blankStanding(identity) {
   };
 }
 
-function standingComparator(left, right) {
-  const leftGames = left.wins + left.losses + left.ties;
-  const rightGames = right.wins + right.losses + right.ties;
-  const leftPct = leftGames ? (left.wins + left.ties * 0.5) / leftGames : 0;
-  const rightPct = rightGames ? (right.wins + right.ties * 0.5) / rightGames : 0;
-  return rightPct - leftPct
-    || right.pointsFor - left.pointsFor
-    || left.teamName.localeCompare(right.teamName);
-}
-
 export function buildSeasonStandings(snapshot, { historical = false } = {}) {
   const identities = buildSeasonParticipantIdentities(snapshot);
   const latestFinalizedWeek = getLatestFinalizedWeek(snapshot);
@@ -260,12 +252,13 @@ export function buildSeasonStandings(snapshot, { historical = false } = {}) {
     }
   }
 
-  const rows = [...rowsById.values()].map((row) => ({
+  const standingRows = [...rowsById.values()].map((row) => ({
     ...row,
     pointsFor: roundScore(row.pointsFor),
     pointsAgainst: roundScore(row.pointsAgainst),
     recentForm: row.recentForm.slice(-5),
-  })).sort(standingComparator).map((row, index) => ({ ...row, seed: index + 1 }));
+  }));
+  const rows = assignFantasyPlayoffSeeds(standingRows);
   const divisionGroups = new Map();
   rows.forEach((row) => {
     const id = row.division || 'League';
@@ -409,7 +402,10 @@ function directRosterId(value) {
   return value && typeof value === 'object' ? null : key(value);
 }
 
-function resolveBracketRosterId(matchup, side, matchupsById, seen = new Set()) {
+// `guessUnrecorded`: when a feeder game has no recorded result, finished
+// seasons take the feeder's own side. The live bracket turns this off, so a
+// slot stays empty until its feeder game has a winner.
+function resolveBracketRosterId(matchup, side, matchupsById, seen = new Set(), guessUnrecorded = true) {
   const directId = directRosterId(matchup?.[side]);
   if (directId) return directId;
   const source = bracketSource(matchup, side);
@@ -420,9 +416,48 @@ function resolveBracketRosterId(matchup, side, matchupsById, seen = new Set()) {
   if (!sourceMatch) return null;
   const resultId = directRosterId(sourceMatch?.[outcome]);
   if (resultId) return resultId;
+  if (!guessUnrecorded) return null;
   const nextSeen = new Set(seen);
   nextSeen.add(sourceMatchId);
   return resolveBracketRosterId(sourceMatch, outcome === 'w' ? 't1' : 't2', matchupsById, nextSeen);
+}
+
+function groupRowsByMatchup(rows) {
+  const grouped = new Map();
+  (rows ?? []).forEach((row) => {
+    const matchupId = key(row?.matchup_id);
+    if (!matchupId) return;
+    if (!grouped.has(matchupId)) grouped.set(matchupId, []);
+    grouped.get(matchupId).push(row);
+  });
+  return grouped;
+}
+
+function findPairRows(rows, teamIds) {
+  if (teamIds.length !== 2) return null;
+  return [...groupRowsByMatchup(rows).values()].find((pair) => (
+    pair.length >= 2 && teamIds.every((teamId) => pair.some((row) => key(row?.roster_id) === teamId))
+  )) ?? null;
+}
+
+// A round can span two weeks (playoff_round_type 1 for the final, 2 for every
+// round); Sleeper decides it on the total, so both weeks are added.
+function findRoundSpanScores(snapshot, round, teamIds) {
+  const format = getFantasyPlayoffFormat(snapshot?.league);
+  const weeks = getPlayoffRoundWeeks(format, round);
+  if (weeks.length === 0 || teamIds.length !== 2) return null;
+  const totals = new Map();
+  let found = false;
+  weeks.forEach((week) => {
+    const pair = findPairRows(snapshot?.matchupsByWeek?.[week], teamIds);
+    if (!pair) return;
+    found = true;
+    pair.forEach((row) => {
+      const rosterId = key(row?.roster_id);
+      totals.set(rosterId, roundScore((totals.get(rosterId) ?? 0) + matchupScore(row)));
+    });
+  });
+  return found ? { week: weeks[0], weeks, byRosterId: totals } : null;
 }
 
 function findBracketMatchupScores(snapshot, matchup, round, resolvedTeamIds = []) {
@@ -431,6 +466,8 @@ function findBracketMatchupScores(snapshot, matchup, round, resolvedTeamIds = []
   const teamIds = resolvedTeamIds.length
     ? resolvedTeamIds
     : [directRosterId(matchup?.t1), directRosterId(matchup?.t2)].filter(Boolean);
+  const spanScores = findRoundSpanScores(snapshot, round, teamIds);
+  if (spanScores) return spanScores;
   const weeks = Object.entries(snapshot?.matchupsByWeek ?? {})
     .map(([week, rows]) => [number(week, 0), rows ?? []])
     .filter(([week]) => week > 0)
@@ -466,7 +503,45 @@ function findBracketMatchupScores(snapshot, matchup, round, resolvedTeamIds = []
   return { week: expectedWeek || null, byRosterId: new Map() };
 }
 
-function collectChampionshipMatchIds(rows = []) {
+// Title-path games in a re-seeded bracket. Sleeper leaves re-seeded rounds
+// without links to the round before, and lists them alongside placement games
+// that carry no place either. The difference is the teams: a game between
+// teams that already lost a title game is a placement game. Games whose teams
+// are not known yet fill the open title slots in Sleeper's listing order.
+function collectReseededTitleMatchIds(rows, roundCount) {
+  const ids = new Set();
+  const eliminated = new Set();
+  const rounds = [...new Set(rows.map((matchup) => number(matchup?.r, 0)).filter((round) => round > 0))].sort((a, b) => a - b);
+  const lastRound = roundCount || rounds.at(-1) || 0;
+  rounds.forEach((round) => {
+    const slots = Math.max(1, 2 ** Math.max(0, lastRound - round));
+    const candidates = rows
+      .filter((matchup) => number(matchup?.r, 0) === round)
+      .filter((matchup) => {
+        const place = number(matchup?.p, 0);
+        if (place > 1) return false;
+        return !['t1', 't2'].some((side) => sourceOutcome(bracketSource(matchup, side)) === 'l');
+      })
+      .sort((left, right) => number(left?.m, 0) - number(right?.m, 0));
+    const teamsOf = (matchup) => [directRosterId(matchup?.t1), directRosterId(matchup?.t2)].filter(Boolean);
+    const known = candidates.filter((matchup) => teamsOf(matchup).length > 0);
+    const chosen = known.filter((matchup) => !teamsOf(matchup).some((teamId) => eliminated.has(teamId)));
+    candidates
+      .filter((matchup) => teamsOf(matchup).length === 0)
+      .forEach((matchup) => {
+        if (chosen.length < slots || number(matchup?.p, 0) === 1) chosen.push(matchup);
+      });
+    chosen.forEach((matchup) => {
+      const matchupId = key(matchup?.m);
+      if (matchupId) ids.add(matchupId);
+      const loser = key(matchup?.l);
+      if (loser) eliminated.add(loser);
+    });
+  });
+  return ids;
+}
+
+function collectChampionshipMatchIds(rows = [], format = null) {
   const matchupsById = new Map(rows
     .map((matchup) => [key(matchup?.m), matchup])
     .filter(([matchupId]) => matchupId));
@@ -491,10 +566,16 @@ function collectChampionshipMatchIds(rows = []) {
     });
   };
   visit(final);
+  if (format?.reseed) collectReseededTitleMatchIds(rows, format.rounds).forEach((id) => championshipIds.add(id));
   return championshipIds;
 }
 
-function addBracketByeNodes(normalizedRows, seeds, playoffStart) {
+function roundStartWeek(round, playoffStart, format) {
+  if (format) return format.roundStartWeeks[round - 1] ?? null;
+  return playoffStart > 0 ? playoffStart + round - 1 : null;
+}
+
+function addBracketByeNodes(normalizedRows, seeds, playoffStart, format = null) {
   const matchupsById = new Map((normalizedRows ?? []).map((matchup) => [matchup.id, matchup]));
   const bracketRounds = (normalizedRows ?? []).map((matchup) => matchup.round).filter((round) => round > 0);
   const firstRound = bracketRounds.length > 0 ? Math.min(...bracketRounds) : 1;
@@ -516,7 +597,7 @@ function addBracketByeNodes(normalizedRows, seeds, playoffStart) {
       byes.push({
         id: byeId,
         round: matchup.round - 1,
-        week: playoffStart > 0 ? playoffStart + matchup.round - 2 : null,
+        week: roundStartWeek(matchup.round - 1, playoffStart, format),
         placement: null,
         team1: team,
         team2: null,
@@ -535,11 +616,44 @@ function addBracketByeNodes(normalizedRows, seeds, playoffStart) {
     return nextMatchup;
   });
 
+  // Re-seeded rounds carry no links back, so a bye shows as a team that
+  // appears in the second round without playing in the first.
+  if (format?.reseed) {
+    const firstRoundTeams = new Set(rows
+      .filter((matchup) => matchup.round === firstRound)
+      .flatMap((matchup) => [matchup.team1?.id, matchup.team2?.id])
+      .filter(Boolean));
+    rows
+      .filter((matchup) => matchup.round === firstRound + 1)
+      .forEach((matchup) => {
+        [matchup.team1, matchup.team2].forEach((team) => {
+          if (!team?.id || firstRoundTeams.has(team.id)) return;
+          byes.push({
+            id: `bye:${matchup.id}:${team.id}`,
+            round: firstRound,
+            week: roundStartWeek(firstRound, playoffStart, format),
+            placement: null,
+            team1: team,
+            team2: null,
+            team1Seed: seeds.get(team.id) ?? null,
+            team2Seed: null,
+            team1Score: null,
+            team2Score: null,
+            winner: team,
+            loser: null,
+            team1Source: null,
+            team2Source: null,
+            isBye: true,
+          });
+        });
+      });
+  }
+
   return [...rows, ...byes.filter((bye, index) => byes.findIndex((candidate) => candidate.id === bye.id) === index)]
     .sort((left, right) => left.round - right.round || Number(Boolean(right.isBye)) - Number(Boolean(left.isBye)) || left.id.localeCompare(right.id));
 }
 
-export function normalizeSeasonBrackets(snapshot) {
+export function normalizeSeasonBrackets(snapshot, { guessUnrecorded = true } = {}) {
   const identities = buildSeasonParticipantIdentities(snapshot);
   const standings = buildSeasonStandings(snapshot, { historical: true });
   const seeds = new Map(standings.rows.map((row) => [row.participantId, row.seed]));
@@ -549,8 +663,8 @@ export function normalizeSeasonBrackets(snapshot) {
       .filter(([matchupId]) => matchupId));
     return (rows ?? []).map((matchup) => {
     const round = number(matchup?.r, 0);
-    const team1RosterId = resolveBracketRosterId(matchup, 't1', matchupsById);
-    const team2RosterId = resolveBracketRosterId(matchup, 't2', matchupsById);
+    const team1RosterId = resolveBracketRosterId(matchup, 't1', matchupsById, new Set(), guessUnrecorded);
+    const team2RosterId = resolveBracketRosterId(matchup, 't2', matchupsById, new Set(), guessUnrecorded);
     const team1 = identities.get(team1RosterId) ?? null;
     const team2 = identities.get(team2RosterId) ?? null;
     const scores = findBracketMatchupScores(snapshot, matchup, round, [team1RosterId, team2RosterId].filter(Boolean));
@@ -558,6 +672,7 @@ export function normalizeSeasonBrackets(snapshot) {
       id: key(matchup?.m) ?? `${matchup?.r ?? 0}:${matchup?.p ?? 0}`,
       round,
       week: scores.week,
+      weeks: scores.weeks ?? null,
       placement: number(matchup?.p, 0) || null,
       team1,
       team2,
@@ -573,7 +688,8 @@ export function normalizeSeasonBrackets(snapshot) {
     });
   };
   const normalizedWinners = bracketHasEvidence(snapshot?.winnersBracket) ? normalize(snapshot.winnersBracket) : [];
-  const championshipMatchIds = collectChampionshipMatchIds(snapshot?.winnersBracket ?? []);
+  const format = getFantasyPlayoffFormat(snapshot?.league);
+  const championshipMatchIds = collectChampionshipMatchIds(snapshot?.winnersBracket ?? [], format);
   const championshipRows = normalizedWinners.filter((matchup) => (
     championshipMatchIds.has(matchup.id) || matchup.placement === 3
   ));
@@ -581,6 +697,7 @@ export function normalizeSeasonBrackets(snapshot) {
     championshipRows,
     seeds,
     number(snapshot?.league?.settings?.playoff_week_start, 0),
+    format,
   );
 
   const normalizedLosers = bracketHasEvidence(snapshot?.losersBracket) ? normalize(snapshot.losersBracket) : [];
@@ -597,6 +714,7 @@ export function normalizeSeasonBrackets(snapshot) {
     displayedLosers,
     seeds,
     number(snapshot?.league?.settings?.playoff_week_start, 0),
+    format,
   );
   return {
     championship,

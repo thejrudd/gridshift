@@ -42,6 +42,7 @@ tests/e2e/*
 !tests/e2e/draft-sync.spec.js
 !tests/e2e/draft-injury-context.spec.js
 !tests/e2e/fantasy-live-workbench.spec.js
+!tests/e2e/league-playoffs.spec.js
 !tests/e2e/fantasy-schedule.spec.js
 !tests/e2e/global-search.spec.js
 !tests/e2e/league-history.spec.js
@@ -57,6 +58,7 @@ tests/unit/*
 tests/fixtures/*
 !tests/fixtures/tradeFixtures.js
 !tests/fixtures/nflLateralPlay.js
+!tests/fixtures/playoffFixtures.js
 !tests/drilldown/
 
 # Local docs drafts

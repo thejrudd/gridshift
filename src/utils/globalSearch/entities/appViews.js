@@ -28,7 +28,7 @@ const VIEWS = [
   { id: 'statistics.standings', label: 'NFL standings', section: 'Statistics', aliases: ['standings', 'division standings', 'playoff picture'], route: { activeTab: 'statistics', statisticsView: 'standings' } },
 
   // ── League ────────────────────────────────────────────────────────────────
-  { id: 'league.standings', label: 'League standings', section: 'League', aliases: ['my standings', 'league table'], route: { activeTab: 'league', leagueView: 'standings' } },
+  { id: 'league.standings', label: 'League standings', section: 'League', aliases: ['my standings', 'league table', 'league playoffs', 'league bracket', 'playoff race', 'clinched', 'eliminated'], route: { activeTab: 'league', leagueView: 'standings' } },
   { id: 'league.history', label: 'League history', section: 'League', aliases: ['past seasons', 'champions', 'record book'], route: { activeTab: 'league', leagueView: 'history' } },
   { id: 'league.activity', label: 'League activity', section: 'League', aliases: ['transactions', 'recent moves', 'adds and drops'], route: { activeTab: 'league', leagueView: 'activity' } },
 
