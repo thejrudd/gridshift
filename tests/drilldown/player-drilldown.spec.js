@@ -632,3 +632,10 @@ test.describe('without BALLDONTLIE', () => {
     expect(errors).toEqual([]);
   });
 });
+
+// Sleeper lists a team defense with a city and a nickname, and no full_name.
+test('the header names a team defense', async ({ page }) => {
+  await page.goto('/?phase=final&defense=1');
+  await expect(page.locator('.pmd-hd__name')).toHaveText('Cincinnati Bengals');
+  expect(await auditLayout(page)).toEqual([]);
+});

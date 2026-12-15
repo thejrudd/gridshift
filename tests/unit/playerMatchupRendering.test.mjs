@@ -402,3 +402,18 @@ test('a live game draws the scoring pace against the projection', () => {
   assert.match(html, /Est\. finish/);
   assert.doesNotMatch(html, /Season rank/);
 });
+
+test('the header names a team defense that has no full_name', () => {
+  // Sleeper lists a team defense with a city and a nickname, and no full_name.
+  const defense = { first_name: 'New Orleans', last_name: 'Saints', position: 'DEF', team: 'NO' };
+  globalThis.__gridshiftMatchupRenderState = {
+    platform: 'sleeper', selectedLeagueId: 'league', players: { NO: defense }, weeklyStats: null, season: '2026',
+    activeScoringSettings: { sack: 1 }, scheduleMap: { 1: { NO: { kickoff: '2099-09-12T17:00:00Z', completed: false, opp: 'CAR' } } },
+  };
+  const html = renderToStaticMarkup(createElement(Breakdown, {
+    playerId: 'NO', week: 1, projection: { projected: 13.4 }, baseline: null,
+    enrichedPlayer: { oppTeam: 'CAR', weekPts: null, gameStarted: false }, onClose() {},
+  }));
+  assert.match(html, /<strong>New Orleans Saints<\/strong>/);
+  assert.doesNotMatch(html, /Unknown Player/);
+});

@@ -14,6 +14,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| The Fantasy Matchups player drilldown showed "Unknown Player" in the header for a team defense instead of the team name, such as New Orleans Saints. | v9.6.2 |
 | Statistics Standings, Playoff Picture, Schedule, and Scores stopped updating game results when the score service refused the GridShift server, so records stayed frozen at the last stored week, clinch and elimination marks did not appear, and a new browser showed "The playoff picture starts after Week 1" in mid-season. Results now load from the browser when the server cannot get them. | v9.6.1 |
 | Live Fantasy Matchups player cards packed the clock, the play text, the opponent, the rank, and the weather onto one line, so the line cut off mid-word, especially on phones. Live cards now show only the clock, the game score, and the opponent. | v9.5.4 |
 | Fantasy Heatmap future matchups counted unrostered players who were ruled out or on injured reserve, so teams ranked higher on production those players will not supply. Out players now stay out of matchup scoring unless the new Include Out filter is on. | v9.5.3 |

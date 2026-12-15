@@ -38,6 +38,7 @@ import {
   selectDrilldownStatKeys,
 } from '../../utils/playerDrilldownModel.js';
 import { getLiveGameProgress } from '../../utils/matchupReplay.js';
+import { getSleeperPlayerName } from '../../utils/liveScoringFeed.js';
 import { BridgeChart, CategoryShiftChart, OutlookChart, PaceChart, RankStrip, Ring, StatLineBars, TierChart, WeekColumns } from './drilldown/DrilldownCharts.jsx';
 import { fmt, sgn, statTone } from './drilldown/drilldownChartUtils.js';
 import { usePlayerMatchupTimeline } from '../../hooks/usePlayerMatchupTimeline.js';
@@ -637,6 +638,8 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     return () => clearInterval(timer);
   }, []);
   const player = players?.[playerId];
+  // Sleeper gives a team defense a city and a nickname but no full_name.
+  const playerName = getSleeperPlayerName(player);
   const scheduleEntry = enrichedPlayer?.scheduleEntry ?? scheduleMap?.[week]?.[player?.team] ?? null;
   const phase = getPlayerMatchupPhase({ scheduleEntry, gameStarted: enrichedPlayer?.gameStarted, now });
   const isPregame = phase === 'pregame';
@@ -820,7 +823,7 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     if (!canOpenStatistics) return;
     onClose();
     onViewStats(String(espnId), {
-      displayName: player?.full_name, teamId: player?.team?.toUpperCase(), position,
+      displayName: player && playerName, teamId: player?.team?.toUpperCase(), position,
       experience: player?.years_exp != null ? player.years_exp + 1 : undefined,
     }, { mode: statisticsMode });
   };
@@ -952,7 +955,7 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
       detail: availabilityStatus ? 'Injury designation' : 'No injury tag',
       ...(canOpenInjuries && {
         onClick: openInjuries,
-        ariaLabel: `Status ${availabilityStatus}. View ${player?.full_name ?? 'this player'} in Fantasy Injuries`,
+        ariaLabel: `Status ${availabilityStatus}. View ${playerName} in Fantasy Injuries`,
         title: 'View in Fantasy Injuries',
       }),
     },
@@ -1236,14 +1239,14 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
       <header className="pmd-hd" style={headerStyle}>
         <PlayerAvatar
           player={{ ...player, ...enrichedPlayer, id: playerId }}
-          name={player?.full_name ?? enrichedPlayer?.name}
+          name={playerName}
           size={48}
           className="pmd-hd__avatar"
           background="var(--matchup-header-subtle)"
         />
         <div className="pmd-hd__identity">
           <div className="pmd-hd__name">
-            <strong>{player?.full_name ?? 'Unknown Player'}</strong>
+            <strong>{playerName}</strong>
             {enrichedPlayer?.availabilityStatus && <PlayerStatusBadge status={enrichedPlayer.availabilityStatus} localContrast={false} />}
           </div>
           <span className="pmd-hd__meta">{player?.position} · {player?.team ?? 'FA'} · Week {week}</span>

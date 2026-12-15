@@ -1766,3 +1766,8 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Game results stay current** - Standings, Playoff Picture, Schedule, and Scores keep updating as games end, even when the server cannot reach the score service. Your browser now loads the week's results directly, so records, clinch marks, and eliminated teams match the latest finals.
 - **Clear status when results are missing** - The Playoff Picture says `Loading game results…` while results load and `Game results are not available right now.` if none arrive, instead of saying the playoff picture starts after Week 1.
 - **Games back in the key** - The Playoff Picture key now explains `GB` as games behind the 7 seed, so it reads on touch screens too.
+
+## v9.6.2 - Team Defense Names
+*2026-12-14*
+
+- **Team defenses show their name** - The player drilldown in Fantasy Matchups now shows the team name for a team defense, such as New Orleans Saints, instead of `Unknown Player`.

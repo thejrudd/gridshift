@@ -15,6 +15,11 @@ const fixture = buildFixture({
 });
 // ?status=Q tags the player with an injury designation.
 if (params.get('status')) fixture.props.enrichedPlayer = { ...fixture.props.enrichedPlayer, availabilityStatus: params.get('status') };
+// ?defense=1 lists the player as Sleeper lists a team defense: no full_name.
+if (params.get('defense') === '1') {
+  const { playerId } = fixture.props;
+  fixture.sleeper.players[playerId] = { first_name: 'Cincinnati', last_name: 'Bengals', position: 'DEF', team: 'CIN' };
+}
 globalThis.__drilldownHarness = fixture;
 // Callbacks are recorded so the spec can assert they fired.
 window.__drilldownEvents = [];
