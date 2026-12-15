@@ -1788,3 +1788,9 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Consolation brackets narrow each round** - League Standings consolation brackets now narrow from Round 1 to the semifinals to one final. The other games move to a Placement games lane below the bracket.
 - **True places for consolation games** - Consolation placement games now show league places, such as 11th place, instead of Sleeper's bracket numbers, such as 3rd place. Final placements for finished seasons use the same places.
 - **Sleeper-only fantasy** - Removed ESPN fantasy-league support. Sleeper is the only fantasy platform. ESPN NFL data (scores, schedule, statistics) is unchanged.
+
+## v9.6.6 - Playoff Matchup Opponents
+*2026-12-15*
+
+- **Playoff opponents follow the bracket** - Fantasy Matchups now pairs teams in playoff weeks by the playoff bracket, so each team sees the same opponent as League Standings and Sleeper. Before, a team could see a schedule opponent, such as the 7th seed instead of its first-round opponent.
+- **Undecided playoff opponents** - A playoff team whose next opponent is not decided yet sees that the opponent is not available yet, not a bye week.

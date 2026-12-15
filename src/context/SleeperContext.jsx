@@ -14,6 +14,10 @@ import {
   aggregateSeasonStats,
   getMatchups,
   getLiveMatchups,
+  getWinnersBracket,
+  getLosersBracket,
+  getLiveWinnersBracket,
+  getLiveLosersBracket,
   getNflState,
   getTradedPicks,
   getLeagueDrafts,
@@ -24,6 +28,8 @@ import { clearPlayerCache, checkAndBustCacheIfNeeded } from '../utils/playerCach
 import { createSleeperRosterSync } from '../utils/sleeperRosterSync';
 import { sanitizePersistedSleeperState } from '../utils/sleeperSeasonState.js';
 import { getFantasyCurrentWeek } from '../utils/fantasySeasonWeeks.js';
+import { getFantasyPlayoffFormat } from '../utils/fantasyPlayoffFormat.js';
+import { alignPlayoffMatchupRows } from '../utils/fantasyPlayoffMatchups.js';
 import {
   getSeasonStats as getCachedSeasonStats,
   setSeasonStats as putCachedSeasonStats,
@@ -1036,9 +1042,30 @@ export function FantasyProvider({ children }) {
     [linkedLeagueHistory],
   );
 
-  const loadMatchups = useCallback(async (leagueId, week, { fresh = false } = {}) => (
-    fresh ? getLiveMatchups(leagueId, week) : getMatchups(leagueId, week)
-  ), []);
+  // Read through a ref so loadMatchups keeps its identity when the league
+  // snapshot refreshes; consumers re-run their effects on a new identity.
+  const playoffLeagueRef = useRef(league);
+  playoffLeagueRef.current = league;
+
+  const loadMatchups = useCallback(async (leagueId, week, { fresh = false } = {}) => {
+    const rowsRequest = fresh ? getLiveMatchups(leagueId, week) : getMatchups(leagueId, week);
+    // Sleeper's playoff-week matchup ids do not follow the bracket. Pair
+    // playoff weeks of the selected league by its published bracket instead.
+    const playoffLeague = playoffLeagueRef.current;
+    const format = normalizeLeagueId(playoffLeague?.league_id) === normalizeLeagueId(leagueId)
+      ? getFantasyPlayoffFormat(playoffLeague)
+      : null;
+    if (!format || Number(week) < format.playoffStart || Number(week) > format.lastPlayoffWeek) return rowsRequest;
+    const [rows, winnersBracket, losersBracket] = await Promise.all([
+      rowsRequest,
+      (fresh ? getLiveWinnersBracket(leagueId) : getWinnersBracket(leagueId)).catch(() => null),
+      (fresh ? getLiveLosersBracket(leagueId) : getLosersBracket(leagueId)).catch(() => null),
+    ]);
+    // A failed bracket read must not hand back schedule ids for a playoff
+    // week. Callers keep their last rows on an error.
+    if (winnersBracket == null) throw new Error('Sleeper playoff bracket unavailable');
+    return alignPlayoffMatchupRows(rows, { league: playoffLeague, week: Number(week), winnersBracket, losersBracket });
+  }, []);
 
   const getTradedPicksForLeague = useCallback(async (leagueId) => getTradedPicks(leagueId), []);
 

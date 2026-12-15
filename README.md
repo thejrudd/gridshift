@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.6.5 — Consolation bracket fix and Sleeper-only fantasy.** League Standings consolation brackets now narrow to one final, and placement games show true league places. Removed ESPN fantasy-league support. Sleeper is the only fantasy platform. ESPN NFL data (scores, schedule, statistics) is unchanged. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.6.6 — Playoff matchups follow the bracket.** Fantasy Matchups now shows each team's real playoff opponent from the bracket, the same as League Standings and Sleeper. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

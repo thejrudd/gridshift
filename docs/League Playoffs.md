@@ -13,6 +13,7 @@ League → Standings shows the current season's playoff picture below the standi
 | `src/components/companion/CompanionStandings.jsx` | Marks, seed locks, and the GB column in the standings table |
 | `src/components/companion/LeaguePlayoffPicture.jsx` | Race banner, brackets, key, and polling of open playoff weeks |
 | `src/components/companion/LeagueBracket.jsx`, `src/utils/leagueBracketFormat.js` | Shared bracket grid, cards, connectors, marks, seed locks, and status tags. Finished seasons use the same bracket |
+| `src/utils/fantasyPlayoffMatchups.js` | Fantasy Matchups pairing in playoff weeks (see below) |
 | `tests/unit/fantasyPlayoffPicture.test.mjs`, `tests/e2e/league-playoffs.spec.js`, `tests/fixtures/playoffFixtures.js` | Safety, format, fill, and view coverage |
 
 ## Seeding
@@ -70,3 +71,12 @@ Each round fills as soon as it is decided (`fillDecidedBracketRounds`):
 - Lower brackets narrow to their final. The games that lead to the final form the main tree; every other game shows in the Placement games lane below it.
 - Lower-bracket placement games show league places, not Sleeper's numbers inside that bracket. A Toilet Bowl counts up from last place; a consolation game numbered `p` decides place `playoff_teams + p`.
 - If the playoff data cannot load, the standings still show and a compact note offers Try again.
+
+## Fantasy Matchups in playoff weeks
+
+Sleeper's weekly matchup rows keep schedule-style `matchup_id` values in playoff weeks that do not follow the bracket. `loadMatchups` in `SleeperContext.jsx` re-pairs the selected league's playoff weeks with `alignPlayoffMatchupRows`, so Matchups, the live layer, the game-week export, and search agree with the bracket.
+
+- A bracket game of the week's round with both teams set shares one id: the winners game `m`, or `100 + m` for a lower-bracket game. Two-week rounds keep the pairing for both weeks.
+- Other rows get no id. While the round still has an open slot, a bracket team is marked `playoffOpponentPending` and Matchups shows that the opponent is not available yet. Otherwise the team has a bye or is out.
+- Before the bracket is published, rows stay as Sleeper sends them. If the bracket cannot load in a playoff week, `loadMatchups` fails, and callers keep their last rows.
+- Coverage: `tests/unit/fantasyPlayoffMatchups.test.mjs`.

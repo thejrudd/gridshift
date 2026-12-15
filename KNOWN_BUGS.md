@@ -14,6 +14,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Fantasy Matchups paired teams in playoff weeks by Sleeper's weekly schedule, not by the playoff bracket, so a team could see the wrong opponent, such as the 7th seed instead of its first-round opponent. Playoff matchups now follow the bracket. | v9.6.6 |
 | League Standings consolation brackets did not narrow round by round, and their placement games showed bracket numbers such as 3rd place instead of league places. The main bracket now narrows to its final, and placement games show league places, such as 11th place. | v9.6.5 |
 | League Standings seeded division leagues by record alone, so a division winner could seed below a wild-card team and lose its bye. Division winners now take the top seeds, as on Sleeper. | v9.6.3 |
 | League Standings brackets for leagues with two-week playoff rounds showed only one week's score, so the shown winner could disagree with the score. Two-week rounds now add both weeks. | v9.6.3 |

@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSleeperBase } from '../context/SleeperContext';
-import { getLiveMatchups, getWeeklyProjections } from '../api/sleeperApi';
+import { getWeeklyProjections } from '../api/sleeperApi';
 import { calcPoints, calcPointsFromTotals } from '../utils/scoringEngine';
 import { fetchSeasonSchedule } from '../utils/playerApi.js';
 import {
@@ -638,7 +638,7 @@ export default function useMatchupLiveFeed({
     const refreshMatchups = sandboxReplay
       ? () => loadMatchups(selectedLeagueId, week)
       : !sandboxActive
-        ? () => getLiveMatchups(selectedLeagueId, week)
+        ? () => loadMatchups(selectedLeagueId, week, { fresh: true })
         : null;
     const matchupsRequest = refreshMatchups
       ? Promise.resolve().then(refreshMatchups).catch(() => null)
@@ -1096,7 +1096,10 @@ export default function useMatchupLiveFeed({
   }, [allStartersOfficiallySettled, finalReconciliationKey, finalReconciliation.status]);
 
   const finalMatchupId = currentMatchup?.matchupId ?? null;
-  const finalMatchupLoader = sandbox ? sandbox.base.loadMatchups : getLiveMatchups;
+  const finalMatchupLoader = useCallback(
+    (leagueId, loaderWeek) => (sandbox ? sandbox.base.loadMatchups(leagueId, loaderWeek) : loadMatchups(leagueId, loaderWeek, { fresh: true })),
+    [loadMatchups, sandbox],
+  );
   useEffect(() => {
     if (
       !allStartersOfficiallySettled

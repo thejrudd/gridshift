@@ -17,7 +17,7 @@ import { summarizeExternalProjection, summarizeRecordedPregameProjection } from 
 import { STADIUMS, WEEK_DATES_2025 } from '../../data/stadiums';
 import { fetchGameWeather, formatWeather } from '../../api/weatherApi';
 import { getFantasyProjections } from '../../api/fantasyProjectionsApi.js';
-import { getLiveMatchups, getWeeklyProjections } from '../../api/sleeperApi';
+import { getWeeklyProjections } from '../../api/sleeperApi';
 import {
   getFantasyProjectionSourceLabel,
   mapFantasyProjectionsToSleeperPlayers,
@@ -145,6 +145,8 @@ function isRosterFantasyByeWeek(matchupRows, rosterId) {
   const rosterMatchup = matchupRows.find(row => String(row?.roster_id) === String(rosterId));
   if (!rosterMatchup) return false;
   if (rosterMatchup.metadata?.isBye === true) return true;
+  // A playoff team whose opponent is not decided yet does not have a bye.
+  if (rosterMatchup.playoffOpponentPending === true) return false;
   if (rosterMatchup.matchup_id == null) return true;
   const sides = matchupRows.filter(row => String(row?.matchup_id) === String(rosterMatchup.matchup_id));
   return sides.length === 1;
@@ -795,7 +797,7 @@ function CompanionMatchupView({
     [oppPointsMap, opponentRosterPreviewReady],
   );
   const matchupSideCount = selectedMatchupGroup?.sides?.length ?? 0;
-  const isByeMatchup = Boolean(myMatchup) && (
+  const isByeMatchup = Boolean(myMatchup) && myMatchup.playoffOpponentPending !== true && (
     matchupSideCount === 1
     || isRosterFantasyByeWeek(visibleMatchups, myRosterId)
   );
@@ -1535,7 +1537,7 @@ function CompanionMatchupView({
 
     let cancelled = false;
     const attempts = finalMatchupReconciliation.attempts;
-    getLiveMatchups(selectedLeagueId, week)
+    loadMatchups(selectedLeagueId, week, { fresh: true })
       .then((rows) => {
         if (cancelled) return;
         const nextMatchups = Array.isArray(rows) ? rows : [];
@@ -1569,6 +1571,7 @@ function CompanionMatchupView({
     finalMatchupReconciliation.key,
     finalMatchupReconciliation.status,
     finalMatchupReconciliationKey,
+    loadMatchups,
     season,
     selectedLeagueId,
     shouldReconcileFinalMatchup,
