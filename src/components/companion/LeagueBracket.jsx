@@ -193,7 +193,7 @@ function collectBracketAncestors(rows, finalMatch) {
   return ids;
 }
 
-function BracketGrid({ rows, allRounds, gridColumns, finalMatch = null, champion = false, toiletBowl = false, thirdPlace = null, placementLane = false, decorate = null, onOpenTeam = null }) {
+function BracketGrid({ rows, allRounds, gridColumns, finalMatch = null, champion = false, toiletBowl = false, consolation = false, thirdPlace = null, placementLane = false, decorate = null, onOpenTeam = null }) {
   const rounds = new Map();
   rows.forEach((matchup) => {
     if (!rounds.has(matchup.round)) rounds.set(matchup.round, []);
@@ -211,7 +211,7 @@ function BracketGrid({ rows, allRounds, gridColumns, finalMatch = null, champion
     const matchSpan = Math.max(1, Math.floor(totalRows / Math.max(1, matchups.length)));
     if (!placementLane) {
       const roundName = absoluteRoundIndex === allRounds.length - 1
-        ? toiletBowl ? 'Finals' : 'Championship'
+        ? toiletBowl || consolation ? 'Finals' : 'Championship'
         : absoluteRoundIndex === allRounds.length - 2
           ? toiletBowl ? `Round ${round}` : 'Semifinals'
           : `Round ${round}`;
@@ -237,7 +237,7 @@ function BracketGrid({ rows, allRounds, gridColumns, finalMatch = null, champion
             final={isFinal}
             minor={Boolean(matchup.placement) && !isFinal}
             title={matchup.placement && !isFinal ? `${ordinal(matchup.placement)} place${matchup.week ? ` · Week ${matchup.week}` : ''}` : ''}
-            winnerLabel={isFinal ? (toiletBowl ? 'Toilet Bowl winner' : champion ? 'League champion' : '') : ''}
+            winnerLabel={isFinal ? (toiletBowl ? 'Toilet Bowl winner' : champion ? 'League champion' : consolation ? 'Consolation winner' : '') : ''}
             toiletBowl={toiletBowl && !placementLane}
             preserveOrder={toiletBowl}
             decorate={decorate}
@@ -308,7 +308,7 @@ function BracketGrid({ rows, allRounds, gridColumns, finalMatch = null, champion
   );
 }
 
-export function Bracket({ title, rows, champion = false, toiletBowl = false, meta = 'Verified Sleeper bracket', decorate = null, onOpenTeam = null, children = null }) {
+export function Bracket({ title, rows, champion = false, toiletBowl = false, consolation = false, meta = 'Verified Sleeper bracket', decorate = null, onOpenTeam = null, children = null }) {
   const viewportRef = useRef(null);
   const thirdPlace = champion ? rows.find((matchup) => matchup.placement === 3) ?? null : null;
   const bracketRows = rows.filter((matchup) => matchup !== thirdPlace);
@@ -318,14 +318,24 @@ export function Bracket({ title, rows, champion = false, toiletBowl = false, met
     bracketRows.filter((matchup) => matchup.round === terminalRound),
     { toiletBowl, terminal: true },
   );
+  // A consolation bracket's final decides its best place: the lowest
+  // placement number in the last round.
+  const consolationFinal = consolation
+    ? terminalMatches
+      .filter((matchup) => matchup.placement != null)
+      .sort((left, right) => left.placement - right.placement)[0] ?? null
+    : null;
   const finalMatch = toiletBowl
     ? terminalMatches.find(isToiletBowlFinal) ?? terminalMatches[0] ?? null
-    : bracketRows.find((matchup) => matchup.placement === 1)
+    : consolationFinal
+      ?? bracketRows.find((matchup) => matchup.placement === 1)
       ?? terminalMatches.find((matchup) => matchup.winner)
       ?? null;
-  const mainIds = toiletBowl ? collectBracketAncestors(bracketRows, finalMatch) : new Set(bracketRows.map((matchup) => matchup.id));
+  // Lower brackets narrow to their final; the other games form the placement lane.
+  const splitLanes = (toiletBowl || consolation) && finalMatch != null;
+  const mainIds = splitLanes ? collectBracketAncestors(bracketRows, finalMatch) : new Set(bracketRows.map((matchup) => matchup.id));
   const mainRows = bracketRows.filter((matchup) => mainIds.has(matchup.id));
-  const placementRows = toiletBowl ? bracketRows.filter((matchup) => !mainIds.has(matchup.id)) : [];
+  const placementRows = splitLanes ? bracketRows.filter((matchup) => !mainIds.has(matchup.id)) : [];
   const gridColumns = allRounds.map((_, index) => (
     index === allRounds.length - 1
       ? 'minmax(var(--league-bracket-card-width), 1.05fr)'
@@ -348,6 +358,7 @@ export function Bracket({ title, rows, champion = false, toiletBowl = false, met
               finalMatch={finalMatch}
               champion={champion}
               toiletBowl={toiletBowl}
+              consolation={consolation}
               thirdPlace={thirdPlace}
               decorate={decorate}
               onOpenTeam={onOpenTeam}
@@ -355,7 +366,7 @@ export function Bracket({ title, rows, champion = false, toiletBowl = false, met
             {placementRows.length > 0 && (
               <div className="league-bracket-placement">
                 <span className="league-bracket-placement__label">Placement games</span>
-                <BracketGrid rows={placementRows} allRounds={allRounds} gridColumns={gridColumns} toiletBowl placementLane decorate={decorate} onOpenTeam={onOpenTeam} />
+                <BracketGrid rows={placementRows} allRounds={allRounds} gridColumns={gridColumns} toiletBowl={toiletBowl} placementLane decorate={decorate} onOpenTeam={onOpenTeam} />
               </div>
             )}
           </div>

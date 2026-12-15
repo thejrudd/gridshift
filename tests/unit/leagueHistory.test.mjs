@@ -511,6 +511,42 @@ test('fills final placement slots for uneven championship and toilet-bowl bracke
   ]);
 });
 
+test('consolation brackets show league places below the playoff teams', () => {
+  const teams = [9, 10, 11, 12, 13, 14, 15, 16];
+  const snapshot = {
+    season: '2025',
+    completed: true,
+    league: { total_rosters: 16, settings: { playoff_week_start: 15, playoff_teams: 8, playoff_type: 1 } },
+    users: teams.map((rosterId) => ({ user_id: `u${rosterId}`, display_name: `Team ${rosterId}`, metadata: { team_name: `Team ${rosterId}` } })),
+    rosters: teams.map((rosterId) => ({ roster_id: rosterId, owner_id: `u${rosterId}` })),
+    winnersBracket: [],
+    losersBracket: [
+      { r: 1, m: 1, t1: 9, t2: 16, w: 9, l: 16 },
+      { r: 1, m: 2, t1: 12, t2: 13, w: 12, l: 13 },
+      { r: 1, m: 3, t1: 10, t2: 15, w: 10, l: 15 },
+      { r: 1, m: 4, t1: 11, t2: 14, w: 11, l: 14 },
+      { r: 2, m: 5, t1_from: { w: 1 }, t2_from: { w: 2 }, w: 9, l: 12 },
+      { r: 2, m: 6, t1_from: { w: 3 }, t2_from: { w: 4 }, w: 10, l: 11 },
+      { r: 2, m: 7, t1_from: { l: 1 }, t2_from: { l: 2 }, w: 13, l: 16 },
+      { r: 2, m: 8, t1_from: { l: 3 }, t2_from: { l: 4 }, w: 14, l: 15 },
+      { r: 3, m: 9, t1_from: { w: 5 }, t2_from: { w: 6 }, w: 10, l: 9, p: 1 },
+      { r: 3, m: 10, t1_from: { l: 5 }, t2_from: { l: 6 }, w: 11, l: 12, p: 3 },
+      { r: 3, m: 11, t1_from: { w: 7 }, t2_from: { w: 8 }, w: 14, l: 13, p: 5 },
+      { r: 3, m: 12, t1_from: { l: 7 }, t2_from: { l: 8 }, w: 15, l: 16, p: 7 },
+    ],
+  };
+  const brackets = normalizeSeasonBrackets(snapshot);
+  assert.equal(brackets.losersBracketType, 'consolation');
+  const finals = brackets.consolation.filter((matchup) => matchup.round === 3).sort((left, right) => left.placement - right.placement);
+  assert.deepEqual(finals.map((matchup) => matchup.placement), [9, 11, 13, 15]);
+  assert.deepEqual(finals.map((matchup) => matchup.bracketPlacement), [1, 3, 5, 7]);
+  const placements = buildFinalPlacements(snapshot);
+  assert.equal(placements.complete, true);
+  assert.deepEqual(placements.rows.map((row) => [row.rosterId, row.placement]), [
+    ['10', 9], ['9', 10], ['11', 11], ['12', 12], ['14', 13], ['13', 14], ['15', 15], ['16', 16],
+  ]);
+});
+
 test('builds lifetime leaderboard, rivalries, champions, and core record leaders', () => {
   const model = buildLeagueHistoryModel([snapshot2024, snapshot2025], {
     'player-a': { full_name: 'Record Starter' },

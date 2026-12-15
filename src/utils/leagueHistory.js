@@ -703,11 +703,20 @@ export function normalizeSeasonBrackets(snapshot, { guessUnrecorded = true } = {
   const normalizedLosers = bracketHasEvidence(snapshot?.losersBracket) ? normalize(snapshot.losersBracket) : [];
   const losersBracketType = inferLosersBracketType(snapshot?.losersBracket, snapshot?.league, normalizedLosers);
   const totalRosters = number(snapshot?.league?.total_rosters, 0) || (snapshot?.rosters ?? []).length;
-  const displayedLosers = losersBracketType === 'toilet-bowl' && totalRosters > 0
+  // Sleeper numbers lower-bracket games from 1 inside that bracket. Show
+  // league places: a Toilet Bowl counts up from last place, a consolation
+  // bracket counts down from the first team outside the playoffs.
+  const playoffTeams = Math.max(0, number(snapshot?.league?.settings?.playoff_teams, 0));
+  const leaguePlacement = losersBracketType === 'toilet-bowl' && totalRosters > 0
+    ? (placement) => totalRosters - placement + 1
+    : losersBracketType === 'consolation' && playoffTeams > 0
+      ? (placement) => playoffTeams + placement
+      : null;
+  const displayedLosers = leaguePlacement
     ? normalizedLosers.map((matchup) => ({
       ...matchup,
       bracketPlacement: matchup.placement,
-      placement: matchup.placement == null ? null : totalRosters - matchup.placement + 1,
+      placement: matchup.placement == null ? null : leaguePlacement(matchup.placement),
     }))
     : normalizedLosers;
   const consolation = addBracketByeNodes(

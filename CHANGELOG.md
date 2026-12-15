@@ -1781,3 +1781,9 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Every Sleeper playoff setting** - Brackets follow the league's playoff start week, 4 to 8 playoff teams, one or two weeks per round or a two-week championship, fixed or re-seeded rounds, and a Toilet Bowl or consolation lower bracket.
 - **Bracket fixes for finished seasons** - Division winners take the top seeds, two-week rounds add both weeks, and re-seed brackets show Round 1 and the byes.
 - **Easier bracket scrolling on phones** - The fade at the edge of a scrolling bracket is lighter, so the next round stays readable. Team names with a clinch mark wrap to two lines before they are cut.
+
+## v9.6.5 - Consolation Bracket Fix
+*2026-12-15*
+
+- **Consolation brackets narrow each round** - League Standings consolation brackets now narrow from Round 1 to the semifinals to one final. The other games move to a Placement games lane below the bracket.
+- **True places for consolation games** - Consolation placement games now show league places, such as 11th place, instead of Sleeper's bracket numbers, such as 3rd place. Final placements for finished seasons use the same places.

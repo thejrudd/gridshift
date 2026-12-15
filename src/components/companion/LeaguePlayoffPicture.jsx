@@ -201,6 +201,7 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
           meta={losers.liveMeta}
           rows={picture.consolation}
           toiletBowl={picture.losersBracketType === 'toilet-bowl'}
+          consolation={picture.losersBracketType === 'consolation'}
           onOpenTeam={openTeam}
         />
       )}

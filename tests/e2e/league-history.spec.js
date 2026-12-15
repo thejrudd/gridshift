@@ -452,6 +452,77 @@ test('Activity sticky filters occlude the scrolling feed through the page inset'
   expect(coverage.maskBackground).toBe(coverage.railBackground);
 });
 
+test('consolation bracket narrows each round and moves placement games to their own lane', async ({ page }) => {
+  const archivedLeague = {
+    ...league,
+    season: '2025',
+    status: 'complete',
+    total_rosters: 16,
+    settings: { ...league.settings, last_scored_leg: 17, playoff_week_start: 15, playoff_teams: 8, playoff_type: 1 },
+    metadata: { ...league.metadata },
+  };
+  const archivedRosters = Array.from({ length: 16 }, (_, index) => ({
+    roster_id: index + 1,
+    owner_id: `cons-user-${index + 1}`,
+    settings: { wins: 16 - index, losses: index, ties: 0, fpts: 1900 - index * 40, fpts_decimal: 0 },
+  }));
+  const archivedUsers = archivedRosters.map((roster) => ({
+    user_id: roster.owner_id,
+    display_name: `Manager ${roster.roster_id}`,
+    metadata: { team_name: `Team ${roster.roster_id}` },
+  }));
+  const archivedState = {
+    ...persistedSleeperState(),
+    league: archivedLeague,
+    leagues: [archivedLeague],
+    rosters: archivedRosters,
+    leagueUsers: archivedUsers,
+    season: '2025',
+    availableSeasons: ['2025'],
+    leaguesBySeason: { 2025: [archivedLeague] },
+  };
+  await installTradeFixtures(page, {
+    persistedSleeperState: archivedState,
+    league: archivedLeague,
+    rosters: archivedRosters,
+    leagueUsers: archivedUsers,
+    leaguesBySeason: { 2025: [archivedLeague] },
+    winnersBracket: [],
+    losersBracket: [
+      { r: 1, m: 1, t1: 9, t2: 16 },
+      { r: 1, m: 2, t1: 12, t2: 13 },
+      { r: 1, m: 3, t1: 10, t2: 15 },
+      { r: 1, m: 4, t1: 11, t2: 14 },
+      { r: 2, m: 5, t1_from: { w: 1 }, t2_from: { w: 2 } },
+      { r: 2, m: 6, t1_from: { w: 3 }, t2_from: { w: 4 } },
+      { r: 2, m: 7, t1_from: { l: 1 }, t2_from: { l: 2 } },
+      { r: 2, m: 8, t1_from: { l: 3 }, t2_from: { l: 4 } },
+      { r: 3, m: 9, t1_from: { w: 5 }, t2_from: { w: 6 }, p: 1 },
+      { r: 3, m: 10, t1_from: { l: 5 }, t2_from: { l: 6 }, p: 3 },
+      { r: 3, m: 11, t1_from: { w: 7 }, t2_from: { w: 8 }, p: 5 },
+      { r: 3, m: 12, t1_from: { l: 7 }, t2_from: { l: 8 }, p: 7 },
+    ],
+    matchupsForWeek: () => [],
+  });
+
+  await page.goto('/league/standings');
+  const consolation = page.locator('.league-bracket-section').filter({ has: page.getByRole('heading', { name: 'Consolation Bracket' }) });
+  await expect(consolation).toBeVisible();
+  await expect(consolation.locator('[data-bracket-lane="main"][data-bracket-round="1"]')).toHaveCount(4);
+  await expect(consolation.locator('[data-bracket-lane="main"][data-bracket-round="2"]')).toHaveCount(2);
+  await expect(consolation.locator('[data-bracket-lane="main"][data-bracket-round="3"]')).toHaveCount(1);
+  await expect(consolation.locator('[data-bracket-lane="main"][data-bracket-matchup="9"]')).toHaveCount(1);
+  await expect(consolation.locator('[data-bracket-lane="placement"][data-bracket-round="2"]')).toHaveCount(2);
+  await expect(consolation.locator('[data-bracket-lane="placement"][data-bracket-round="3"]')).toHaveCount(3);
+  await expect(consolation.locator('[data-target-matchup="5"]')).toHaveAttribute('data-source-matchups', '1,2');
+  await expect(consolation.locator('[data-target-matchup="9"]')).toHaveAttribute('data-source-matchups', '5,6');
+  await expect(consolation.getByText('Finals · Week 17')).toBeVisible();
+  await expect(consolation.locator('[data-bracket-matchup="10"]')).toContainText('11th place');
+  await expect(consolation.locator('[data-bracket-matchup="11"]')).toContainText('13th place');
+  await expect(consolation.locator('[data-bracket-matchup="12"]')).toContainText('15th place');
+  await expect(consolation.getByText('3rd place', { exact: false })).toHaveCount(0);
+});
+
 function pick(pickNo, round, rosterId, playerId) {
   const player = players[playerId];
   const draftManager = leagueUsers.find((user) => rosters.find((roster) => (

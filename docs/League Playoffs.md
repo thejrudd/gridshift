@@ -67,4 +67,6 @@ Each round fills as soon as it is decided (`fillDecidedBracketRounds`):
 - The key lists only the marks in use, plus the lock, Set, Live, and GB when shown. It is the touch answer for hover titles.
 - Bracket team rows are buttons: before the playoffs they open the roster, during the playoffs they open the matchup.
 - Finished seasons keep their final bracket and placements on the same page.
+- Lower brackets narrow to their final. The games that lead to the final form the main tree; every other game shows in the Placement games lane below it.
+- Lower-bracket placement games show league places, not Sleeper's numbers inside that bracket. A Toilet Bowl counts up from last place; a consolation game numbered `p` decides place `playoff_teams + p`.
 - If the playoff data cannot load, the standings still show and a compact note offers Try again.

@@ -215,7 +215,7 @@ export default function CompanionStandings({ onOpenRoster = null, onOpenMatchup 
         <LeaguePlayoffPicture data={playoffs} onOpenRoster={onOpenRoster} onOpenMatchup={onOpenMatchup} />
       )}
       {historical && brackets?.hasChampionship && <Bracket title="Championship playoff" rows={brackets.championship} champion />}
-      {historical && brackets?.hasConsolation && <Bracket title={losersBracket.title} meta={losersBracket.meta} rows={brackets.consolation} toiletBowl={brackets.losersBracketType === 'toilet-bowl'} />}
+      {historical && brackets?.hasConsolation && <Bracket title={losersBracket.title} meta={losersBracket.meta} rows={brackets.consolation} toiletBowl={brackets.losersBracketType === 'toilet-bowl'} consolation={brackets.losersBracketType === 'consolation'} />}
       {historical && finalPlacements?.complete && (
         <Section className="league-final-placements-section" headingId="league-final-placements-title" title="Final placement" meta={`${finalPlacements.totalTeams}-team postseason finish`} icon={<LeagueHistoryIcon name="trophy" size="sm" />}>
           <FinalPlacementRows rows={finalPlacements.rows} />
