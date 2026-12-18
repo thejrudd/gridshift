@@ -35,7 +35,8 @@ function playText(play) {
 // first written as "No Play" (W3 LAC at BUF: J.Allen's 8-yard run and
 // A.Mesidor's tackle; W4 PIT at CLE: R.Spears-Jennings' interception and
 // J.Sawyer's tip and hit, all in Sleeper's lines).
-function isWipedOut(play) {
+// A play a penalty erased ("No Play", "wiped out by"): it credits no stats.
+export function isWipedOut(play) {
   if (play?.narrative?.negated === true) return true;
   return /\bno play\b|wiped out by/i.test([
     authoritativeText(play?.description ?? ''),
@@ -160,9 +161,18 @@ export function estimatePlayPoints(
  */
 export function getPricedTackleKey(play, delta, scoringSettings, share = null) {
   if (!((Number(delta?.idp_tkl) || 0) > 0) || (Number(scoringSettings?.idp_tkl) || 0)) return null;
-  if (share === 'solo') return 'idp_tkl_solo';
-  if (share === 'assisted') return 'idp_tkl_ast';
-  return countTacklers(play) > 1 ? 'idp_tkl_ast' : 'idp_tkl_solo';
+  return getTackleShare(play, share) === 'solo' ? 'idp_tkl_solo' : 'idp_tkl_ast';
+}
+
+/**
+ * 'solo' or 'assisted' for one defender's tackle on a play: the gamebook's own
+ * `share` when it gives one, else solo for a lone defender credited with the
+ * stop and assisted when several are. Statistics Scores' quarter split counts
+ * solo tackles by the same rule the fantasy estimate prices them.
+ */
+export function getTackleShare(play, share = null) {
+  if (share === 'solo' || share === 'assisted') return share;
+  return countTacklers(play) > 1 ? 'assisted' : 'solo';
 }
 
 // Defenders credited with the stop: tacklers, or the sackers on a sack.

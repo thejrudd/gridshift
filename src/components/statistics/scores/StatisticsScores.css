@@ -1080,6 +1080,9 @@ button.scores-stat-players-row:hover strong { text-decoration: underline; }
 .scores-player-detail-row > td { padding: 0 10px 14px; background: var(--color-fill-tertiary); text-align: left; }
 .scores-player-table tbody tr.scores-player-quarter-row > th,
 .scores-player-table tbody tr.scores-player-quarter-row > td { height: 36px; padding-block: 6px; background: var(--color-fill-tertiary); font-size: var(--type-label); white-space: nowrap; }
+/* Quarter values sit right-aligned under their column headings, like the
+   full-game row; the generic detail-row cell is a left-aligned panel. */
+.scores-player-table tbody tr.scores-player-quarter-row > td { text-align: right; }
 .scores-player-table tbody tr.scores-player-quarter-row > th:first-child { padding-left: 24px; }
 .scores-player-table tbody tr.scores-player-quarter-row.is-heading > th { border-bottom: 2px solid var(--color-label); color: var(--color-label-tertiary); font-family: var(--font-display, 'Barlow Condensed', sans-serif); font-size: var(--type-micro); letter-spacing: 0.08em; text-transform: uppercase; }
 .scores-player-table tbody tr.scores-player-quarter-row.is-heading > th:first-child { color: var(--color-label); }
@@ -1308,7 +1311,15 @@ button.scores-stat-players-row:hover strong { text-decoration: underline; }
   .scores-player-cards > article > p { margin: 4px 0 0; color: var(--color-label-secondary); font-size: var(--type-label); font-variant-numeric: tabular-nums; }
   .scores-player-card-measurements { display: block; color: var(--color-label-tertiary); font-size: var(--type-micro); font-weight: 650; }
   .scores-player-cards > article > div { padding-top: 10px; }
-  .scores-player-cards .scores-player-quarter-table { min-width: 500px; }
+  /* The card's quarter table fits the phone width: every column shows
+     without a sideways scroll (the shell still scrolls on very narrow screens). */
+  .scores-player-cards .scores-player-quarter-table { min-width: 0; table-layout: fixed; }
+  .scores-player-cards .scores-player-quarter-table th,
+  .scores-player-cards .scores-player-quarter-table td { padding-inline: 4px; }
+  .scores-player-cards .scores-player-quarter-table thead th { letter-spacing: 0.04em; }
+  .scores-player-cards .scores-player-quarter-table th:first-child { width: 52px; min-width: 0; padding-left: 0; }
+  .scores-player-cards .scores-player-quarter-table td:last-child,
+  .scores-player-cards .scores-player-quarter-table thead th:last-child { padding-right: 0; }
 
   .scores-section-heading { flex-wrap: wrap; }
   .scores-section-heading::after { min-width: 40px; }

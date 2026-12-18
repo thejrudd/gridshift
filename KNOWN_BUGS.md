@@ -14,6 +14,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Statistics Scores player drilldowns showed quarter values out of line with their column headings, cut off the right columns on phones, and left solo tackles, tackles for loss, and passes defended blank in the Defense quarter rows even when the game total counted them. Quarter values now line up, phone tables fit the card, and Defense quarters show every column. | v9.6.7 |
 | Fantasy Matchups paired teams in playoff weeks by Sleeper's weekly schedule, not by the playoff bracket, so a team could see the wrong opponent, such as the 7th seed instead of its first-round opponent. Playoff matchups now follow the bracket. | v9.6.6 |
 | League Standings consolation brackets did not narrow round by round, and their placement games showed bracket numbers such as 3rd place instead of league places. The main bracket now narrows to its final, and placement games show league places, such as 11th place. | v9.6.5 |
 | League Standings seeded division leagues by record alone, so a division winner could seed below a wild-card team and lose its bye. Division winners now take the top seeds, as on Sleeper. | v9.6.3 |

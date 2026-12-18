@@ -676,7 +676,8 @@ test('derives quarter player splits from confident BALLDONTLIE play actors', () 
   assert.deepEqual(punting.rows[0].quarterValues.periods[1].values, ['1', '45.0', '—', '45']);
   assert.deepEqual(returns.rows[0].quarterValues.periods[1].values, ['1', '14', '14.0', '14']);
   assert.deepEqual(kicking.rows[0].quarterValues.periods[2].values, ['1/1', '41', '—', '3']);
-  assert.deepEqual(defense.rows[0].quarterValues.periods[2].values, ['1', '—', '1.0', '—', '—']);
+  // A lone sack: one solo tackle, one sack, one tackle for loss, no pass defended.
+  assert.deepEqual(defense.rows[0].quarterValues.periods[2].values, ['1', '1', '1.0', '1', '0']);
   assert.equal(passing.rows[0].quarterValues.source, 'play-by-play');
 });
 

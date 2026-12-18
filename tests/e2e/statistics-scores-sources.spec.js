@@ -205,6 +205,9 @@ test('the developer fixture opens the fully populated comparison drilldown witho
     await expect(passingQuarterRows.first()).toHaveText('Period');
     await expect(passingQuarterRows.nth(1)).toHaveText('Q1');
     await expect(passingQuarterRows.last()).toHaveText('Total');
+    // Quarter values sit under their column headings, like the full-game row.
+    await expect(page.locator('.scores-player-table .scores-player-quarter-row:not(.is-heading) > td').first()).toHaveCSS('text-align', 'right');
+    await expect(passingQuarterRows.nth(1)).toHaveCSS('text-align', 'left');
   } else {
     await expect(page.locator('.scores-player-cards')).toContainText('Jared Goff');
   }

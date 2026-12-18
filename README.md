@@ -43,7 +43,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.6.6 — Playoff matchups follow the bracket.** Fantasy Matchups now shows each team's real playoff opponent from the bracket, the same as League Standings and Sleeper. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.6.7 — Player quarter splits line up and are complete.** Statistics Scores player drilldowns now align quarter values under their columns, fit phone screens, and show solo tackles, tackles for loss, and passes defended by quarter. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

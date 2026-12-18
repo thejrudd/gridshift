@@ -3,6 +3,7 @@ import { PLAY_ROLES, parseInterception } from './nflPlays/playNarrative.js';
 import { buildPlayerNameIndex, lookupPlayerByName } from './nflPlays/playerNameIndex.js';
 import { attributePlayActors, collectPlayActors } from './playByPlay/attributePlayActors.js';
 import { readPlayNarrative, resolveOffenseDefenseTeams } from './playByPlay/normalizePlay.js';
+import { buildPlayStatDelta, getTackleShare, isWipedOut } from './playByPlay/playStatDelta.js';
 
 const CATEGORY_IDS = Object.freeze([
   'passing',
@@ -193,6 +194,40 @@ function playerActorMap(narrative, play, context, index) {
     .map(({ actor, playerId }) => ({ ...actor, playerKey: playerId }));
 }
 
+const DEFENSIVE_SPLIT_ROLES = new Set([
+  PLAY_ROLES.TACKLER,
+  PLAY_ROLES.SACKER,
+  PLAY_ROLES.PASS_DEFENDER,
+  PLAY_ROLES.INTERCEPTER,
+]);
+
+/**
+ * Each defender's credits on one play, keyed by box-score row key: the
+ * narrative's defenders plus the gamebook's explicit credits
+ * (`play.defensiveActors`), which carry the solo/assisted share and the pass
+ * defenders the narrative leaves out. The credit itself is Fantasy Live's
+ * (`buildPlayStatDelta`), so a solo tackle, a tackle for loss, a pass defended
+ * and a shared half sack read the same in both places.
+ */
+function defensiveCredits(play, narrative, context, index) {
+  const actors = collectPlayActors(play, { narrative, includeDefensiveActors: true })
+    .filter((actor) => DEFENSIVE_SPLIT_ROLES.has(actor.role));
+  if (!actors.length) return [];
+  const byPlayer = new Map();
+  attributePlayActors(play, index, { actors, ...playSides(play, context), normalizeTeam: canonicalTeam })
+    .forEach(({ actor, playerId }) => {
+      if (!playerId) return;
+      const entry = byPlayer.get(playerId) ?? { playerKey: playerId, roles: [], share: null };
+      if (!entry.roles.includes(actor.role)) entry.roles.push(actor.role);
+      if (actor.role === PLAY_ROLES.TACKLER && actor.share && !entry.share) entry.share = actor.share;
+      byPlayer.set(playerId, entry);
+    });
+  return [...byPlayer.values()].map((entry) => ({
+    ...entry,
+    delta: buildPlayStatDelta(play, 'defense', null, entry.roles, { tackleShare: entry.share }),
+  }));
+}
+
 function calculatePasserRating(bucket) {
   const attempts = bucket.attempts;
   if (!attempts || bucket.yardsKnown === false) return null;
@@ -257,10 +292,10 @@ function valuesFor(category, bucket) {
     case 'defense':
       return [
         displayedValue(bucket.totalTackles ?? null),
-        '—',
+        displayedValue(bucket.soloTackles ?? null),
         displayedValue(bucket.sacks ?? null, 1),
-        '—',
-        '—',
+        displayedValue(bucket.tacklesForLoss ?? null),
+        displayedValue(bucket.passesDefended ?? null),
       ];
     case 'kicking':
       return [
@@ -336,12 +371,25 @@ function addReceivingStats(store, actor, period, narrative, play, actors) {
   if (complete && touchdown(play, narrative)) addCounter(bucket, 'touchdowns');
 }
 
-function addDefenseStats(store, actor, period, role) {
-  const bucket = getBucket(store, actor.playerKey, 'defense', period);
+// One play's defensive credit for one player. A tackle counts once however
+// many roles name the player (a sacker is also a tackler), including a
+// special-teams coverage tackle, which the box score's tackle total carries.
+function addDefenseStats(store, credit, period, play) {
+  const bucket = getBucket(store, credit.playerKey, 'defense', period);
+  const { delta, roles } = credit;
   bucket.events += 1;
+  bucket.totalTackles ??= 0;
+  bucket.soloTackles ??= 0;
   bucket.sacks ??= 0;
-  if (role === PLAY_ROLES.TACKLER || role === PLAY_ROLES.SACKER) addCounter(bucket, 'totalTackles');
-  if (role === PLAY_ROLES.SACKER) addCounter(bucket, 'sacks');
+  bucket.tacklesForLoss ??= 0;
+  bucket.passesDefended ??= 0;
+  if (roles.includes(PLAY_ROLES.TACKLER) || roles.includes(PLAY_ROLES.SACKER)) {
+    addCounter(bucket, 'totalTackles');
+    if (getTackleShare(play, credit.share) === 'solo') addCounter(bucket, 'soloTackles');
+  }
+  addCounter(bucket, 'sacks', Number(delta.idp_sack) || 0);
+  addCounter(bucket, 'tacklesForLoss', Number(delta.idp_tkl_loss) || 0);
+  addCounter(bucket, 'passesDefended', Number(delta.idp_pd) || 0);
 }
 
 function addKickingStats(store, actor, period, narrative, play) {
@@ -424,10 +472,18 @@ export function buildPlayerQuarterStats({
     periods.add(period);
 
     const narrative = readPlayNarrative(play);
+    if (narrative.administrative || narrative.negated) continue;
+    // The gamebook's defensive credits stand even when the play's own
+    // grammar is not one the narrative reads confidently, unless a penalty
+    // erased the play.
+    const defenseCredits = isWipedOut(play) ? [] : defensiveCredits(play, narrative, context, index);
+    for (const credit of defenseCredits) {
+      if (credit.roles.some((role) => role !== PLAY_ROLES.INTERCEPTER)) addDefenseStats(store, credit, period, play);
+    }
     const interception = isInterception(play, narrative)
       ? parseInterception(play?.rawText || play?.description)
       : null;
-    if ((!narrative.confident && !interception?.passer) || narrative.administrative || narrative.negated) continue;
+    if (!narrative.confident && !interception?.passer) continue;
     const actors = playerActorMap(narrative, play, context, index);
     if (!actors.length) continue;
 
@@ -437,7 +493,6 @@ export function buildPlayerQuarterStats({
       if (actor.role === PLAY_ROLES.PASSER && pass) addPassingStats(store, actor, period, narrative, play, actors);
       if (actor.role === PLAY_ROLES.RUSHER && rush) addRushingStats(store, actor, period, narrative, play);
       if (actor.role === PLAY_ROLES.RECEIVER && pass) addReceivingStats(store, actor, period, narrative, play, actors);
-      if (actor.role === PLAY_ROLES.TACKLER || actor.role === PLAY_ROLES.SACKER) addDefenseStats(store, actor, period, actor.role);
       if (actor.role === PLAY_ROLES.KICKER) addKickingStats(store, actor, period, narrative, play);
       if (actor.role === PLAY_ROLES.PUNTER) addPuntingStats(store, actor, period, narrative);
       if (actor.role === PLAY_ROLES.RETURNER) addReturnStats(store, actor, period, narrative);

@@ -1794,3 +1794,10 @@ All notable changes, oldest first. Add new entries at the bottom.
 
 - **Playoff opponents follow the bracket** - Fantasy Matchups now pairs teams in playoff weeks by the playoff bracket, so each team sees the same opponent as League Standings and Sleeper. Before, a team could see a schedule opponent, such as the 7th seed instead of its first-round opponent.
 - **Undecided playoff opponents** - A playoff team whose next opponent is not decided yet sees that the opponent is not available yet, not a bye week.
+
+## v9.6.7 - Player Quarter Splits
+*2026-12-18*
+
+- **Quarter values line up** - Statistics Scores player drilldowns now show each quarter's values under the matching column heading, like the full-game row.
+- **Phone quarter tables fit** - On phones, the quarter table fits the player card, so every column and the Total row show without a sideways scroll.
+- **Complete Defense quarters** - Defense quarter rows now show solo tackles, tackles for loss, and passes defended, and a shared sack counts as half a sack each.
