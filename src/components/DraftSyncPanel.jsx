@@ -19,7 +19,7 @@ function ActionButton({ children, onClick, disabled = false, primary = false }) 
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-opacity active:opacity-60 disabled:cursor-not-allowed disabled:opacity-45"
+      className="min-h-11 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-45"
       style={{
         background: primary ? 'var(--color-accent)' : 'var(--color-fill)',
         color: primary ? 'var(--color-bg-secondary)' : 'var(--color-label-secondary)',

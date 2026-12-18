@@ -39,6 +39,7 @@ tests/*
 tests/e2e/*
 !tests/e2e/companion-responsive.spec.js
 !tests/e2e/display-responsive.spec.js
+!tests/e2e/lite.spec.js
 !tests/e2e/draft-sync.spec.js
 !tests/e2e/draft-injury-context.spec.js
 !tests/e2e/fantasy-live-workbench.spec.js
@@ -47,8 +48,10 @@ tests/e2e/*
 !tests/e2e/global-search.spec.js
 !tests/e2e/league-history.spec.js
 !tests/e2e/player-matchup-drilldown.spec.js
+!tests/e2e/press-feedback.spec.js
 !tests/e2e/statistics-scores-sources.spec.js
 !tests/e2e/statistics-scores-laterals.spec.js
+!tests/e2e/tooltip-timing.spec.js
 !tests/e2e/tradeTestHarness.js
 !tests/e2e/whats-new-tour.spec.js
 !tests/unit/

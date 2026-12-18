@@ -1,0 +1,37 @@
+html[data-style='minimal'] .companion-stats-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 4px 10px;
+  border: 1px solid var(--color-separator);
+  background: var(--color-bg);
+  color: var(--color-label);
+  font-size: var(--type-micro);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+html[data-style='minimal'] .companion-stats-toggle--standalone {
+  display: flex;
+  width: fit-content;
+  margin: 0 1rem 0.5rem auto;
+}
+
+html[data-style='minimal'] .companion-roster-position-bar:has(.companion-stats-toggle) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+html[data-style='minimal'] .matchup-live-label .companion-stats-toggle {
+  align-self: center;
+  margin-inline-start: auto;
+  order: 1;
+}
+
+@media (pointer: coarse) {
+  html[data-style='minimal'] .companion-stats-toggle {
+    min-height: 44px;
+  }
+}

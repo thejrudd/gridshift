@@ -1,3 +1,4 @@
+import { GROUP_TOOLTIP_MS } from '../../utils/tooltipTiming.js';
 import { FantasyTabActivationContext } from '../../context/FantasyTabVisibility.js';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSleeperBase, useSleeperStatsEnhancing, useSleeperStatsProgress } from '../../context/SleeperContext';
@@ -50,6 +51,8 @@ import {
 } from '../../utils/leagueMedian.js';
 import { debugCompanionLog, debugCompanionMeasure, debugCompanionTimeAsync } from '../../utils/companionPerfDebug';
 import { CompanionSelectorButton } from './CompanionSelectorControls.jsx';
+import { MinimalStatsToggle } from './MinimalStats.jsx';
+import { useMinimalStats } from './useMinimalStats.js';
 import CompanionPlayerRow, { CompanionPlayerMetric, CompanionPlayerStatus } from './CompanionPlayerRow.jsx';
 import PlayerStatusBadge from './PlayerStatusBadge.jsx';
 import PlayerAvatar from '../shared/PlayerAvatar.jsx';
@@ -347,6 +350,7 @@ function CompanionMatchupView({
 }) {
   const activation = useContext(FantasyTabActivationContext);
   const { darkMode } = useTheme();
+  const stats = useMinimalStats();
   const isCompactPhone = useMediaQuery(COMPACT_PHONE_QUERY);
   const statsEnhancing = useSleeperStatsEnhancing();
   const {
@@ -1899,6 +1903,7 @@ function CompanionMatchupView({
   const liveRevealing = animateEntrance && liveLayerActive && liveRevealDoneKey !== matchupIdentityKey;
   const liveMineKey = live.sideKeyByRosterId[myRosterId] ?? 'a';
   const [replayAt, setReplayAt] = useState(null);
+  const [scrubbing, setScrubbing] = useState(false);
   const [selectedPlayId, setSelectedPlayId] = useState(null);
   const [playScrollRequest, setPlayScrollRequest] = useState(0);
   const [chartView, setChartView] = useState('wp');
@@ -1907,16 +1912,18 @@ function CompanionMatchupView({
   const [liveTab, setLiveTab] = useState('lineup');
   const [hoverTarget, setHoverTarget] = useState(null);
   const pageFrameRef = useRef(null);
-  const hoverTimersRef = useRef({ show: null, hide: null });
+  const hoverTimerRef = useRef(null);
   const effectiveReplayAt = liveLayerActive ? replayAt : null;
 
   // A matchup is its own navigation context: never carry a replay moment, a
   // selected play, filters or a hover card across matchups or weeks.
   useEffect(() => {
+    setScrubbing(false);
     setReplayAt(null);
     setSelectedPlayId(null);
     setPlaySide('all');
     setBigPlaysOnly(false);
+    window.clearTimeout(hoverTimerRef.current);
     setHoverTarget(null);
     setLiveTab('lineup');
   }, [selectedMatchupGroup?.key, week]);
@@ -2237,51 +2244,53 @@ function CompanionMatchupView({
     setSelectedPlayId(playId);
     // Rewind the whole page to the moment right after this play.
     const position = Number(event.progress);
+    setScrubbing(false);
     setReplayAt(Number.isFinite(position) && position < live.nowProgress - 1e-6 ? position : null);
     if (playSide !== 'all' && ![event.side, ...(event.sides ?? [])].includes(playSide)) setPlaySide('all');
     if (bigPlaysOnly) setBigPlaysOnly(false);
     if (source !== 'list') setPlayScrollRequest((request) => request + 1);
   }, [bigPlaysOnly, live.nowProgress, liveEvents, playSide, selectedPlayId]);
 
-  const seekLive = useCallback((position) => {
+  const seekLive = useCallback((position, direct = false) => {
+    setScrubbing(direct);
     setReplayAt(position);
     if (position == null) setSelectedPlayId(null);
   }, []);
 
-  // Desktop hover cards on starter rows: 120ms to open, instant between rows.
-  const hoverOpenIdRef = useRef(null);
-  useEffect(() => { hoverOpenIdRef.current = hoverTarget?.id ?? null; }, [hoverTarget]);
   // `point` is the pointer's position when a mouse opened the card (the card
   // then follows the pointer itself); keyboard focus leaves it null and the
   // card sits by the row.
   const showHoverCard = useCallback((element, point = null) => {
     const id = element?.dataset?.hoverPlayer;
     if (!id) return;
-    window.clearTimeout(hoverTimersRef.current.hide);
-    if (hoverOpenIdRef.current === id) return;
-    window.clearTimeout(hoverTimersRef.current.show);
-    if (hoverOpenIdRef.current) {
-      hoverOpenIdRef.current = id;
+    window.clearTimeout(hoverTimerRef.current);
+    const open = () => {
+      if (!element.isConnected) return;
       setHoverTarget({ id, anchor: element, point });
-      return;
+    };
+    if (point && element.closest('[data-player-tooltip-group]')?.querySelectorAll('[data-hover-player]').length > 1) {
+      setHoverTarget(null);
+      hoverTimerRef.current = window.setTimeout(open, GROUP_TOOLTIP_MS);
+    } else {
+      open();
     }
-    hoverTimersRef.current.show = window.setTimeout(() => {
-      hoverOpenIdRef.current = id;
-      setHoverTarget({ id, anchor: element, point });
-    }, 120);
   }, []);
   const hideHoverCard = useCallback(() => {
-    window.clearTimeout(hoverTimersRef.current.show);
-    window.clearTimeout(hoverTimersRef.current.hide);
-    hoverTimersRef.current.hide = window.setTimeout(() => {
-      hoverOpenIdRef.current = null;
-      setHoverTarget(null);
-    }, 80);
+    window.clearTimeout(hoverTimerRef.current);
+    setHoverTarget(null);
   }, []);
-  useEffect(() => () => {
-    window.clearTimeout(hoverTimersRef.current.show);
-    window.clearTimeout(hoverTimersRef.current.hide);
-  }, []);
+  useEffect(() => {
+    const dismissOnEscape = (event) => {
+      if (event.key === 'Escape') hideHoverCard();
+    };
+    document.addEventListener('keydown', dismissOnEscape);
+    window.addEventListener('scroll', hideHoverCard, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(hoverTimerRef.current);
+      document.removeEventListener('keydown', dismissOnEscape);
+      window.removeEventListener('scroll', hideHoverCard, true);
+    };
+  }, [hideHoverCard]);
   // Gated on the event, not a `(hover: hover)` media query: some desktop
   // browsers (Edge on touch-capable machines) report no hover while the
   // pointer is still a mouse. Touch and pen never open the card.
@@ -2289,11 +2298,13 @@ function CompanionMatchupView({
     onPointerOver: (event) => {
       if (event.pointerType && event.pointerType !== 'mouse') return;
       const element = event.target.closest?.('[data-hover-player]');
-      if (element) showHoverCard(element, { x: event.clientX, y: event.clientY });
+      if (element && !(event.relatedTarget instanceof Node && element.contains(event.relatedTarget))) {
+        showHoverCard(element, { x: event.clientX, y: event.clientY });
+      }
     },
     onPointerOut: (event) => {
       const element = event.target.closest?.('[data-hover-player]');
-      if (!element || element.contains(event.relatedTarget)) return;
+      if (!element || (event.relatedTarget instanceof Node && element.contains(event.relatedTarget))) return;
       hideHoverCard();
     },
     onFocus: (event) => {
@@ -2303,11 +2314,8 @@ function CompanionMatchupView({
       if (element) showHoverCard(element);
     },
     onBlur: hideHoverCard,
-    onClickCapture: () => {
-      window.clearTimeout(hoverTimersRef.current.show);
-      hoverOpenIdRef.current = null;
-      setHoverTarget(null);
-    },
+    onClickCapture: hideHoverCard,
+    onPointerCancel: hideHoverCard,
   };
 
   const hoverCardData = useMemo(() => {
@@ -2606,6 +2614,7 @@ function CompanionMatchupView({
         >
           {label}
         </h2>
+        <MinimalStatsToggle stats={stats} section={label} className="companion-stats-toggle--standalone" />
         <div className="companion-matchup-bench-list">
           {Array.from({ length: slotCount }, (_, index) => {
             const mine = myPlayers[index] ?? null;
@@ -2616,6 +2625,7 @@ function CompanionMatchupView({
                 mine={mine}
                 opp={opp}
                 slotPos={slotPos}
+                showStats={stats.shows(label)}
                 bench
                 emptyLabel={emptyLabel}
                 sharedPlayerNameFontSize={sharedPlayerNameFontSize}
@@ -2652,6 +2662,7 @@ function CompanionMatchupView({
                 oppLineupUnavailable={opponentLineupUnavailable}
                 slotPos={slot.slotPos}
                 sharedPlayerNameFontSize={sharedPlayerNameFontSize}
+                showStats={stats.shows('Starters')}
                 showProgress={liveLayerActive}
                 statLineFor={cardStatLineFor}
                 gameStatusFor={cardGameStatusFor}
@@ -2771,6 +2782,7 @@ function CompanionMatchupView({
         {/* Keyed on the matchup identity so the masthead's wipe and the win-chance
             bar's grow replay on every week or opponent change, not just on mount. */}
         <MatchupMasthead
+          showStats={stats.shows('Starters')}
           animateEntrance={animateEntrance}
           key={`${selectedLeagueId ?? ''}:${season}:${week}:${opponentName}`}
           myName={myName}
@@ -2795,7 +2807,7 @@ function CompanionMatchupView({
           showProjectionDelta={matchupIsSettled && !replayingMasthead}
           myBenchPoints={mineBenchPoints}
           opponentBenchPoints={oppBenchPoints}
-          showBenchPoints={matchupIsSettled && !replayingMasthead}
+          showBenchPoints={stats.shows('Bench') && matchupIsSettled && !replayingMasthead}
           leftIsUser={leftIsUser}
           rightIsUser={rightIsUser}
           matchupOutcome={matchupOutcome}
@@ -2848,6 +2860,8 @@ function CompanionMatchupView({
                 game. */}
             {showLiveChart ? (
             <MatchupLiveChart
+              animateEntrance={animateEntrance}
+              scrubbing={scrubbing}
               key={matchupIdentityKey}
               view={chartView}
               axis={live.axis}
@@ -2898,11 +2912,12 @@ function CompanionMatchupView({
           >
             <div className="matchup-live-label">
               <h2 id="matchup-starters-title">Starters</h2>
+              <MinimalStatsToggle stats={stats} section="Starters" />
               {liveYetToFinish && (
                 <span className="matchup-live-label__scope">{`Yet to finish · You ${liveYetToFinish.mine} · Them ${liveYetToFinish.opp}`}</span>
               )}
             </div>
-            <div {...hoverHandlers}>
+            <div {...hoverHandlers} data-player-tooltip-group>
               {startersContent}
             </div>
           </section>
@@ -2932,7 +2947,8 @@ function CompanionMatchupView({
           </div>
         </div>
       ) : (
-        <div {...hoverHandlers}>
+        <div {...hoverHandlers} data-player-tooltip-group>
+          <MinimalStatsToggle stats={stats} section="Starters" className="companion-stats-toggle--standalone" />
           {startersContent}
         </div>
       )}
@@ -3060,7 +3076,7 @@ function ByeWeekMatchup({ teamName, week, points, onOpenBreakdown }) {
         {hasPoints && (
           <button
             type="button"
-            className="companion-matchup-scorecard mt-6 min-w-[168px] px-5 py-3 active:opacity-70 transition-opacity"
+            className="companion-matchup-scorecard mt-6 min-w-[168px] px-5 py-3 transition-opacity"
             aria-label={`Open scoring breakdown for ${teamName}`}
             onClick={onOpenBreakdown}
             style={{
@@ -3093,6 +3109,7 @@ function ByeWeekMatchup({ teamName, week, points, onOpenBreakdown }) {
 }
 
 function MatchupMasthead({
+  showStats = true,
   animateEntrance = true,
   myName,
   opponentName,
@@ -3147,6 +3164,23 @@ function MatchupMasthead({
   // `(hover: hover)` query, which some desktop browsers fail with a mouse in
   // use. A click hides it while the team drilldown opens.
   const [sourcesOpenSide, setSourcesOpenSide] = useState(null);
+  const sourcesTimerRef = useRef(null);
+  const closePointSources = useCallback(() => {
+    window.clearTimeout(sourcesTimerRef.current);
+    setSourcesOpenSide(null);
+  }, []);
+  useEffect(() => {
+    const dismissOnEscape = (event) => {
+      if (event.key === 'Escape') closePointSources();
+    };
+    document.addEventListener('keydown', dismissOnEscape);
+    window.addEventListener('scroll', closePointSources, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(sourcesTimerRef.current);
+      window.removeEventListener('scroll', closePointSources, true);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [closePointSources]);
   const pointSourcesSide = sourcesOpenSide === 'mine' && myPointSources ? 'mine'
     : sourcesOpenSide === 'opponent' && opponentPointSources ? 'opponent'
       : null;
@@ -3216,23 +3250,36 @@ function MatchupMasthead({
       ref={sideRef}
       type="button"
       aria-label={`${name} scoring breakdown${isUser ? ', your team' : ''}`}
+      data-tooltip-custom={hasPointSources || undefined}
       aria-describedby={hasPointSources && pointSourcesSide === side ? 'matchup-point-sources' : undefined}
       data-testid={side === 'mine' ? 'matchup-forecast-mine' : 'matchup-forecast-opponent'}
       data-tour={side === 'mine' ? 'matchup-team-scoring' : undefined}
       className={`companion-matchup-scorecard companion-matchup-masthead__side is-${side}`}
-      onClick={(event) => { setSourcesOpenSide(null); onClick?.(event); }}
+      onClick={(event) => { closePointSources(); onClick?.(event); }}
       onMouseMove={onMouseMove}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onPointerEnter={(event) => { if (event.pointerType === 'mouse') setSourcesOpenSide(side); }}
-      onPointerLeave={(event) => { if (event.pointerType === 'mouse') setSourcesOpenSide((open) => (open === side ? null : open)); }}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== 'mouse' || !hasPointSources) return;
+        closePointSources();
+        if (!myPointSources || !opponentPointSources) {
+          setSourcesOpenSide(side);
+          return;
+        }
+        sourcesTimerRef.current = window.setTimeout(() => setSourcesOpenSide(side), GROUP_TOOLTIP_MS);
+      }}
+      onPointerLeave={(event) => { if (event.pointerType === 'mouse') closePointSources(); }}
+      onPointerCancel={closePointSources}
       onFocus={(event) => {
         setHovered(true);
-        if (event.currentTarget.matches?.(':focus-visible')) setSourcesOpenSide(side);
+        if (event.currentTarget.matches?.(':focus-visible')) {
+          window.clearTimeout(sourcesTimerRef.current);
+          setSourcesOpenSide(side);
+        }
       }}
       onBlur={() => {
         setHovered(false);
-        setSourcesOpenSide((open) => (open === side ? null : open));
+        closePointSources();
       }}
       style={{
         background,
@@ -3264,7 +3311,7 @@ function MatchupMasthead({
       <span className="companion-matchup-masthead__team-name" title={name}>{name}</span>
       <span className="companion-matchup-masthead__score-label">{scoreLabel}</span>
       <strong className="companion-matchup-masthead__score tabular-nums">{score}</strong>
-      {projectedFinal != null && (
+      {showStats && projectedFinal != null && (
         <span
           className="companion-matchup-masthead__projected-final"
           title={showProjectionDelta ? 'Projected final compared with the official score' : undefined}
@@ -3277,7 +3324,7 @@ function MatchupMasthead({
           )}
         </span>
       )}
-      {showTeamSummary && (
+      {showStats && showTeamSummary && (
         <span
           className="companion-matchup-masthead__team-summary"
           aria-label={`${name} season record ${teamSummary.record}, points for ${teamSummary.pointsFor}, points against ${teamSummary.pointsAgainst}`}
@@ -3572,7 +3619,7 @@ function MatchupProgressBar({ player, align }) {
   );
 }
 
-function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAnchor = false, mineLineupUnavailable = false, oppLineupUnavailable = false, onSelectMine, onSelectOpp, onComparePlayers, onOpenInjuries, sharedPlayerNameFontSize, showProgress = false, statLineFor = null, gameStatusFor = null, onOpenScoresGame = null }) {
+function HeadToHeadRow({ mine, opp, bench, showStats = true, slotPos, emptyLabel = null, tourAnchor = false, mineLineupUnavailable = false, oppLineupUnavailable = false, onSelectMine, onSelectOpp, onComparePlayers, onOpenInjuries, sharedPlayerNameFontSize, showProgress = false, statLineFor = null, gameStatusFor = null, onOpenScoresGame = null }) {
   const { darkMode } = useTheme();
   const isCompactPhone = useMediaQuery(COMPACT_PHONE_QUERY);
   const slotLabel = slotPos ? (SLOT_LABELS[slotPos] ?? slotPos) : (mine?.position ?? opp?.position ?? '?');
@@ -3590,6 +3637,7 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAncho
           data-tour={tourAnchor ? 'matchup-player-card' : undefined}
         >
           <MatchupPlayerRow
+            showStats={showStats}
             player={mine}
             lineupUnavailable={mineLineupUnavailable}
             emptyLabel={emptyLabel}
@@ -3633,6 +3681,7 @@ function HeadToHeadRow({ mine, opp, bench, slotPos, emptyLabel = null, tourAncho
       {/* Opponent — right (mirrored) */}
       <div className="matchup-row-cell" data-hover-player={!bench && opp?.id ? opp.id : undefined}>
         <MatchupPlayerRow
+          showStats={showStats}
           player={opp}
           lineupUnavailable={oppLineupUnavailable}
           emptyLabel={emptyLabel}
@@ -3690,7 +3739,7 @@ const MatchupRowLiveClock = memo(function MatchupRowLiveClock({ game, fallbackLa
   );
 });
 
-function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null, darkMode, compact = false, align = 'left', onSelect, onOpenInjuries = null, nameFontSize = 13, statLine = null, gameStatus = null, onOpenScoresGame = null }) {
+function MatchupPlayerRow({ player, showStats = true, lineupUnavailable = false, emptyLabel = null, darkMode, compact = false, align = 'left', onSelect, onOpenInjuries = null, nameFontSize = 13, statLine = null, gameStatus = null, onOpenScoresGame = null }) {
   const isRight = align === 'right';
   if (lineupUnavailable) {
     return (
@@ -3800,7 +3849,7 @@ function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null
         className={`companion-matchup-player-metric--actual${actualScore == null ? ' is-pending' : ''}`}
       />
     ),
-    displayedProjection != null ? (
+    showStats && displayedProjection != null ? (
       <CompanionPlayerMetric
         key="projection"
         compact
@@ -3817,7 +3866,7 @@ function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null
   ] : null;
   const hasMetricSlot = Boolean(scoreColumns) || isBye;
   // Rank, weather and range describe the game ahead: desktop, pregame only.
-  const detailSegments = compact
+  const detailSegments = compact || !showStats
     ? []
     : getMatchupDetailSegments({ state: cardState, rankText, weatherText, rangeText: projectionRangeText });
   const scoresGameLabel = getMatchupGameLabel(player);
@@ -3882,7 +3931,7 @@ function MatchupPlayerRow({ player, lineupUnavailable = false, emptyLabel = null
             : (gameStatus.clock ?? 'Live').replace(' · ', ' ')}
         </span>
       ) : undefined}
-      detail={statLine ? statLine.map((segment, index) => (
+      detail={statLine && (showStats || cardState === 'pre') ? statLine.map((segment, index) => (
         <span key={segment} className="companion-matchup-stat-line__segment">
           {/* Numbers ("16/26", "-1") a step larger than their labels. */}
           {segment.split(/(-?\d+(?:[./]\d+)*)/).map((part, partIndex) => (

@@ -1,102 +1,52 @@
 import Modal from './Modal';
+import { useTheme } from '../context/ThemeContext';
+import { TEAM_NAMES } from '../data/teamColors';
+import './appearance.css';
 
-const DISPLAY_OPTIONS = [
-  {
-    value: 'compact',
-    label: 'Compact',
-    description: 'More information on screen with a readable minimum type size.',
-    sample: ['Amon-Ra St. Brown', '20.6 AVG/G'],
-  },
-  {
-    value: 'comfortable',
-    label: 'Comfortable',
-    description: 'Balanced spacing and type for everyday use across displays.',
-    sample: ['Amon-Ra St. Brown', '20.6 AVG/G'],
-  },
-  {
-    value: 'large',
-    label: 'Large',
-    description: 'Larger text, controls, and spacing for easier scanning.',
-    sample: ['Amon-Ra St. Brown', '20.6 AVG/G'],
-  },
-];
+const accents = {
+  gold: 'GridShift gold', team: 'Favorite team', blue: 'Ocean blue', green: 'Evergreen',
+  violet: 'Violet', coral: 'Coral', custom: 'Custom',
+};
 
-export default function DisplaySettingsModal({ displaySize, onChange, onClose }) {
-  const handleRadioKeyDown = (event, optionIndex) => {
-    const keys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'];
-    if (!keys.includes(event.key)) return;
-
-    event.preventDefault();
-    const lastIndex = DISPLAY_OPTIONS.length - 1;
-    let nextIndex = optionIndex;
-    if (event.key === 'Home') nextIndex = 0;
-    else if (event.key === 'End') nextIndex = lastIndex;
-    else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (optionIndex + 1) % DISPLAY_OPTIONS.length;
-    else nextIndex = (optionIndex - 1 + DISPLAY_OPTIONS.length) % DISPLAY_OPTIONS.length;
-
-    onChange(DISPLAY_OPTIONS[nextIndex].value);
-    event.currentTarget.parentElement?.querySelectorAll('[role="radio"]')[nextIndex]?.focus();
-  };
-
+export default function DisplaySettingsModal({ onClose }) {
+  const theme = useTheme();
+  const { favoriteTeam, colors, updateAppearance } = theme;
+  const select = (field, label, options) => (
+    <select aria-label={label} value={theme[field]} onChange={e => updateAppearance({ [field]: e.target.value })}>
+      {Object.entries(options).map(([key, name]) => (
+        <option key={key} value={key}>{key === 'team' && favoriteTeam ? name + ' · ' + TEAM_NAMES[favoriteTeam] : name}</option>
+      ))}
+    </select>
+  );
   return (
-    <Modal
-      onClose={onClose}
-      ariaLabel="Display settings"
-      containerClassName="display-settings-modal"
-      containerStyle={{ border: '1px solid var(--color-separator)' }}
-    >
+    <Modal onClose={onClose} ariaLabel="Display settings" containerClassName="display-settings-modal"
+      containerStyle={{ border: '1px solid var(--color-separator)' }}>
       <div className="display-settings-header">
-        <div>
-          <span className="display-settings-eyebrow">Display</span>
-          <h2 className="display-settings-title">Choose your reading size</h2>
-          <p className="display-settings-copy">
-            GridShift will keep the same information hierarchy while adjusting type, controls, and spacing.
-          </p>
+        <h2 className="display-settings-title">Appearance</h2>
+        <button type="button" className="display-settings-close" onClick={onClose} aria-label="Close display settings">×</button>
+      </div>
+      <div className="display-settings-options appearance-options">
+        <label>Style{select('style', 'Style', { classic: 'GridShift Classic', minimal: 'Minimal' })}</label>
+        <label>Spacing{select('displaySize', 'Spacing', { compact: 'Compact', comfortable: 'Comfortable', large: 'Large' })}</label>
+        <label>Appearance{select('mode', 'Appearance', { system: 'System', light: 'Light', dark: 'Dark' })}</label>
+        <div>Accent color
+          <div className="appearance-picker">
+            {select('accent', 'Accent color', accents)}
+            <input type="color" aria-label="Custom color" value={colors.selected}
+              onChange={e => updateAppearance({ accent: 'custom', customColor: e.target.value })} />
+          </div>
         </div>
-        <button type="button" className="display-settings-close" onClick={onClose} aria-label="Close display settings">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
+        {theme.accent === 'team' && <label className="appearance-wide">Favorite team
+          <select value={favoriteTeam ?? ''} onChange={e => theme.setFavoriteTeam(e.target.value || null)}>
+            <option value="">No favorite · GridShift gold</option>
+            {Object.entries(TEAM_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([key, name]) =>
+              <option key={key} value={key}>{name}</option>)}
+          </select>
+        </label>}
+        <p className="appearance-wide">Selected {colors.selected.toUpperCase()} · Text {colors.text.toUpperCase()}</p>
+        {theme.syncMessage && <p role="status" className="appearance-wide">{theme.syncMessage}</p>}
       </div>
-
-      <div className="display-settings-options" role="radiogroup" aria-label="Display size">
-        {DISPLAY_OPTIONS.map((option, optionIndex) => {
-          const selected = option.value === displaySize;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              tabIndex={selected ? 0 : -1}
-              className={`display-settings-option${selected ? ' is-selected' : ''}`}
-              onClick={() => onChange(option.value)}
-              onKeyDown={(event) => handleRadioKeyDown(event, optionIndex)}
-            >
-              <span className="display-settings-option__radio" aria-hidden="true">
-                <span />
-              </span>
-              <span className="display-settings-option__body">
-                <span className="display-settings-option__heading">
-                  <strong>{option.label}</strong>
-                  {option.value === 'comfortable' && <span>Recommended</span>}
-                </span>
-                <span className="display-settings-option__description">{option.description}</span>
-                <span className={`display-settings-preview display-settings-preview--${option.value}`} aria-hidden="true">
-                  <span>{option.sample[0]}</span>
-                  <strong>{option.sample[1]}</strong>
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="display-settings-footer">
-        <p>Browser zoom and operating-system scaling still work normally.</p>
-        <button type="button" onClick={onClose}>Done</button>
-      </div>
+      <div className="display-settings-footer"><button type="button" onClick={onClose}>Done</button></div>
     </Modal>
   );
 }

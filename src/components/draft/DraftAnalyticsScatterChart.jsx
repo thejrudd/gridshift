@@ -1,3 +1,4 @@
+import { GROUP_TOOLTIP_MS } from '../../utils/tooltipTiming';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getCompanionPositionColor,
@@ -137,6 +138,7 @@ export default function DraftAnalyticsScatterChart({
   const pinch = useRef(null);
   const moved = useRef(false);
   const hoverHideTimer = useRef(null);
+  const hoverShowTimer = useRef(null);
   const lastPointPointerType = useRef('');
   const [size, setSize] = useState({ w: 520, h: 320 });
   const [view, setView] = useState({ k: 1, tx: 0, ty: 0 });
@@ -158,12 +160,14 @@ export default function DraftAnalyticsScatterChart({
   }, []);
 
   useEffect(() => {
+    clearTimeout(hoverShowTimer.current);
     setView({ k: 1, tx: 0, ty: 0 });
     setHoverId(null);
     setInspectId(null);
   }, [scatter?.xAxis?.id, scatter?.yAxis?.id, scatter?.renderedCount]);
 
   useEffect(() => () => {
+    clearTimeout(hoverShowTimer.current);
     if (hoverHideTimer.current) window.clearTimeout(hoverHideTimer.current);
   }, []);
 
@@ -224,6 +228,7 @@ export default function DraftAnalyticsScatterChart({
   }, []);
 
   const scheduleHoverHide = useCallback(() => {
+    clearTimeout(hoverShowTimer.current);
     clearHoverHide();
     hoverHideTimer.current = window.setTimeout(() => {
       setHoverId(null);
@@ -326,6 +331,7 @@ export default function DraftAnalyticsScatterChart({
     event.preventDefault();
     event.stopPropagation();
     if (moved.current) return;
+    clearTimeout(hoverShowTimer.current);
     const keyboardClick = event.detail === 0;
     const desktopClick = keyboardClick || lastPointPointerType.current === 'mouse';
     if (desktopClick && onSelectPlayer && !point.focused) {
@@ -361,6 +367,7 @@ export default function DraftAnalyticsScatterChart({
         }}
         onClick={() => {
           if (moved.current) return;
+          clearTimeout(hoverShowTimer.current);
           clearHoverHide();
           setHoverId(null);
           setInspectId(null);
@@ -427,11 +434,29 @@ export default function DraftAnalyticsScatterChart({
                 moved.current = false;
                 lastPointPointerType.current = event.pointerType;
               }}
-              onPointerEnter={() => {
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'touch') return;
+                clearTimeout(hoverShowTimer.current);
+                clearHoverHide();
+                if (points.length === 1 || activePoint?.id === point.id) {
+                  setHoverId(point.id);
+                  return;
+                }
+                setHoverId(null);
+                hoverShowTimer.current = setTimeout(() => setHoverId(point.id), GROUP_TOOLTIP_MS);
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType !== 'touch') scheduleHoverHide();
+              }}
+              onFocus={(event) => {
+                if (!event.currentTarget.matches(':focus-visible')) return;
+                clearTimeout(hoverShowTimer.current);
                 clearHoverHide();
                 setHoverId(point.id);
               }}
-              onPointerLeave={scheduleHoverHide}
+              onBlur={(event) => {
+                if (!event.relatedTarget?.closest?.('.draft-analytics-scatter__tooltip')) scheduleHoverHide();
+              }}
               onClick={(event) => handlePointClick(event, point)}
               aria-current={point.focused ? 'true' : undefined}
               aria-label={`${point.name}${point.focused ? ', selected' : point.pinned ? ', pinned' : ', peer'}: ${scatter?.xAxis?.label} ${point.xLabel}, ${scatter?.yAxis?.label} ${point.yLabel}`}
@@ -486,6 +511,7 @@ export default function DraftAnalyticsScatterChart({
               top: clamp(getY(activePoint) + (getY(activePoint) < 92 ? 12 : -86), 8, Math.max(8, size.h - 98)),
             }}
             onPointerEnter={() => {
+              clearTimeout(hoverShowTimer.current);
               clearHoverHide();
               setHoverId(activePoint.id);
             }}

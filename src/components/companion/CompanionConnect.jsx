@@ -82,7 +82,7 @@ export default function CompanionConnect({ forceLeaguePicker = false, onLeagueSe
             style={{ fontSize: '16px', background: 'var(--color-fill-secondary)', color: 'var(--color-label)' }}
           />
           <ConnectError error={connectError} />
-          <button type="submit" disabled={connectLoading || !username.trim()} className="w-full rounded-xl py-3 text-sm font-semibold transition-opacity active:opacity-70 disabled:opacity-40" style={{ background: 'var(--color-accent)', color: '#fff' }}>
+          <button type="submit" disabled={connectLoading || !username.trim()} className="w-full rounded-xl py-3 text-sm font-semibold transition-opacity disabled:opacity-40" style={{ background: 'var(--color-accent)', color: '#fff' }}>
             {connectLoading ? 'Looking Up Leagues...' : 'Find My Leagues'}
           </button>
           <ContinueWithoutLeague onClick={onContinueWithoutLeague} />
@@ -254,7 +254,7 @@ function ContinueWithoutLeague({ onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-xl py-3 text-sm font-semibold transition-opacity active:opacity-70"
+      className="w-full rounded-xl py-3 text-sm font-semibold transition-opacity"
       style={{ background: 'transparent', color: 'var(--color-label-secondary)', border: '1px solid var(--color-separator)' }}
     >
       Continue Without a League

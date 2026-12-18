@@ -1,0 +1,164 @@
+/* Keep existing grid tracks on shared rows. Several consumers use those same
+   tracks for column headings, scores, and action buttons. */
+html[data-style="minimal"] :is(
+  .companion-player-row__avatar,
+  .companion-player-row > .companion-player-row__team-logo,
+  .trade-selection-row__avatar,
+  .trade-selection-row__team-logo,
+  .scout-row-avatar-wrap,
+  .team-dash-avatar,
+  .draft-analytics-hero__avatar,
+  .global-search-row__avatar--player,
+  .global-search-row__avatar--prospect
+) {
+  visibility: hidden;
+}
+
+html[data-style="minimal"] :is(
+  .statistics-player-hero__avatar-stack,
+  .statistics-player-hero__watermark,
+  .statistics-team-hero__watermark,
+  .statistics-team-hero__map,
+  .statistics-team-hero__logo,
+  .statistics-player-hero__gradient-overlay,
+  .trade-compare__slot-watermark,
+  .scout-live-banner-watermark,
+  .scout-team-picks-watermark,
+  .companion-matchup-masthead__identity-avatar,
+  .companion-matchup-option__avatar,
+  .companion-player-preview-avatar,
+  .companion-defense-contrib-avatar,
+  .league-activity-team-avatar,
+  .trade-history-manager-avatar,
+  .trade-scoreboard__avatar
+) {
+  display: none;
+}
+
+/* Some views render portraits directly. Leave the Scores and drive playback
+   presentations intact, including their shared PlayerAvatar instances. */
+html[data-style="minimal"] :is(
+  img[src*="/i/headshots/"],
+  img[src*="/content/nfl/players/"],
+  img[src*="/icons/player_default."],
+  .fl-av
+):not(:is([class*="scores"], [class*="scores"] *, [class*="drive-"], [class*="drive-"] *, .dpb *, .dpb)) {
+  visibility: hidden;
+}
+
+html[data-style="minimal"] :is(
+  .companion-player-row__gradient-overlay,
+  .trade-selection-row__gradient-overlay
+) {
+  display: none;
+}
+
+/* Preserve semantic tones on status and position labels. Change the color
+   pairs on surfaces that previously used a team tint behind their text. */
+html[data-style="minimal"] :is(.companion-player-row, .companion-asset-row):not(.is-selected) {
+  background: transparent !important;
+}
+
+html[data-style="minimal"] :is(.companion-player-row, .companion-asset-row).is-interactive:not(.is-disabled, .is-selected):is(:hover, :focus-within) {
+  background: var(--color-fill-secondary) !important;
+}
+
+html[data-style="minimal"] :is(.companion-player-row, .companion-asset-row):not(.is-selected, :hover, :focus-within) {
+  box-shadow: none !important;
+}
+
+html[data-style="minimal"] .companion-player-row:not(.is-selected) {
+  --companion-player-fg: var(--color-label) !important;
+  --companion-player-start-fg: var(--color-label) !important;
+  --companion-player-mid-fg: var(--color-label) !important;
+  --companion-player-end-fg: var(--color-label) !important;
+  --companion-player-full-fg: var(--color-label) !important;
+  --companion-player-value-fg: var(--color-label) !important;
+  --companion-player-muted: var(--color-label-secondary) !important;
+  --companion-player-value-muted: var(--color-label-secondary) !important;
+}
+
+html[data-style="minimal"] .companion-asset-row:not(.is-selected) {
+  --trade-selection-fg: var(--color-label) !important;
+  --trade-selection-muted: var(--color-label-secondary) !important;
+  --trade-selection-value-fg: var(--color-label) !important;
+  --trade-selection-value-muted: var(--color-label-secondary) !important;
+}
+
+html[data-style="minimal"] :is(.companion-player-row, .companion-asset-row):not(.is-selected) :is(
+  .companion-player-row__identity,
+  .trade-selection-row__identity,
+  .trade-selection-row__value-number
+) {
+  color: var(--color-label) !important;
+}
+
+html[data-style="minimal"] :is(.companion-player-row__position, .trade-selection-row__position) {
+  box-shadow: none !important;
+}
+
+/* Retain the score hierarchy, outcome and probability visualization. */
+html[data-style="minimal"] .companion-matchup-masthead {
+  background: transparent;
+}
+
+html[data-style="minimal"] .companion-matchup-masthead__side {
+  background: transparent !important;
+}
+
+html[data-style="minimal"] .companion-matchup-masthead__side:is(:hover, :focus-visible) {
+  background: var(--color-fill-secondary) !important;
+}
+
+html[data-style="minimal"] .companion-matchup-masthead__side::after {
+  content: none;
+}
+
+html[data-style="minimal"] :is(
+  .companion-matchup-masthead__identity,
+  .companion-matchup-masthead__score-label,
+  .companion-matchup-masthead__projected-final,
+  .companion-matchup-masthead__projection-delta,
+  .companion-matchup-masthead__team-summary,
+  .companion-matchup-masthead__team-points,
+  .companion-matchup-masthead__bench-points
+) {
+  color: var(--color-label-secondary);
+}
+
+html[data-style="minimal"] :is(.statistics-player-hero, .statistics-team-hero) {
+  border: 0;
+  border-block-start: 1px solid var(--color-separator);
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none;
+}
+
+
+html[data-style="minimal"] .statistics-player-hero {
+  --statistics-hero-fg: var(--color-label) !important;
+  --statistics-hero-muted: var(--color-label-secondary) !important;
+}
+
+html[data-style="minimal"] .statistics-player-hero__inner {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-style="minimal"] .statistics-team-hero {
+  --statistics-team-hero-on: var(--color-label) !important;
+  --statistics-team-hero-muted: var(--color-label-secondary) !important;
+}
+
+/* Matchup names can take the portrait space without shifting other columns. */
+html[data-style="minimal"] .companion-player-row.companion-matchup-player-row {
+  --matchup-avatar-track: 0px;
+}
+
+html[data-style="minimal"] .companion-matchup-player-row .companion-player-row__avatar {
+  width: 0;
+  height: 0;
+}
+
+html[data-style="minimal"] .companion-matchup-slot-badge.is-compact:not(:hover, :focus-visible, :active) {
+  border-color: transparent;
+}

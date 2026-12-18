@@ -8,6 +8,9 @@ Plan the season, follow your matchups, prepare for your draft, and explore the n
 
 ## What you can do
 
+- **Customize your display.** Choose Classic or Minimal with your preferred spacing, accent and color mode.
+- **Save data with [GridShift Lite](https://gridshiftapp.com/lite/).** Read NFL scores, matchups, rosters and standings in a text-only view with manual refresh.
+
 - **Follow your fantasy league.** Connect a Sleeper league to explore rosters, scoring, weekly matchups, schedules, standings with a live playoff bracket, league history, and trade tools.
 - **See the story behind a matchup.** Compare projections and game context. Fantasy Live (Alpha) adds scoring plays, a replay bar, and win chance for enabled leagues with the required data access.
 - **Prepare for draft day.** Use the Draft Assistant (Beta) for rankings, a draft board, and team blueprints; explore prospects and comparisons in Scout (Beta).
@@ -43,7 +46,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.6.7 — Player quarter splits line up and are complete.** Statistics Scores player drilldowns now align quarter values under their columns, fit phone screens, and show solo tackles, tackles for loss, and passes defended by quarter. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.7.0 — Display Options and GridShift Lite.** Customize the interface, check scores on a limited connection and follow scoring plays with smoother replay charts. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

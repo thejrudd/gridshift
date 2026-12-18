@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { teamLogo } from '../../../utils/nflPlays/fieldGeometry.js';
+import { GROUP_TOOLTIP_MS, isTooltipGroup } from '../../../utils/tooltipTiming.js';
 import Modal from '../../Modal.jsx';
 import { PlayerAvatar } from '../../shared/PlayerAvatar.jsx';
 import { LivePosChip } from '../../companion/live/LiveAtoms.jsx';
@@ -51,6 +52,24 @@ function MatchupRanks({ detail, ranks }) {
 
 function RecentForm({ detail, form, onOpenGame }) {
   const [preview, setPreview] = useState(null);
+  const timerRef = useRef(null);
+  const hidePreview = useCallback(() => {
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+    setPreview(null);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event) => { if (event.key === 'Escape') hidePreview(); };
+    window.addEventListener('scroll', hidePreview, { capture: true, passive: true });
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(timerRef.current);
+      window.removeEventListener('scroll', hidePreview, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [hidePreview]);
+
   const teams = [detail.away, detail.home].filter((team) => form[team.id]?.length);
   if (!teams.length) return null;
   return (
@@ -70,10 +89,24 @@ function RecentForm({ detail, form, onOpenGame }) {
                   className={`scores-form-chip is-${game.result}`}
                   aria-label={`${label}. Opens the game.`}
                   onClick={() => onOpenGame?.(game)}
-                  onPointerEnter={(event) => { if (event.pointerType !== 'touch') setPreview({ team: team.id, id: game.id }); }}
-                  onPointerLeave={() => setPreview(null)}
-                  onFocus={() => setPreview({ team: team.id, id: game.id })}
-                  onBlur={() => setPreview(null)}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType !== 'mouse') return;
+                    hidePreview();
+                    const el = event.currentTarget;
+                    const reveal = () => {
+                      timerRef.current = null;
+                      if (el.isConnected) setPreview({ team: team.id, id: game.id });
+                    };
+                    if (isTooltipGroup(el, '.scores-form-chip')) timerRef.current = setTimeout(reveal, GROUP_TOOLTIP_MS);
+                    else reveal();
+                  }}
+                  onPointerLeave={hidePreview}
+                  onFocus={(event) => {
+                    if (!event.currentTarget.matches(':focus-visible')) return;
+                    hidePreview();
+                    setPreview({ team: team.id, id: game.id });
+                  }}
+                  onBlur={hidePreview}
                 >
                   {game.result}
                   {showing && (

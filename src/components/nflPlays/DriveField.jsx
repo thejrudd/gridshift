@@ -134,7 +134,7 @@ export function DriveField({
             <FieldLines />
             <EndZone side="left" team={leftTeam} theme={leftTheme} />
             <EndZone side="right" team={rightTeam} theme={rightTheme} />
-            <div className="df-lanes" style={{ '--laneH': `${LANE_HEIGHT}px` }}>
+            <div className="df-lanes" data-tooltip-group={lanes.length > 1 ? true : undefined} style={{ '--laneH': `${LANE_HEIGHT}px` }}>
               {lanes.map(({ play, geometry }, index) => (
                 <DriveLane
                   key={play.id ?? index}
@@ -164,7 +164,7 @@ export function DriveField({
           <YardAxis leftTeam={leftTeam} rightTeam={rightTeam} />
         </div>
         {laneNote && (
-          <ol className="df-notes" aria-label="Plays in this drive">
+          <ol className="df-notes" data-tooltip-group={lanes.length > 1 ? true : undefined} aria-label="Plays in this drive">
             {lanes.map(({ play }, index) => {
               const note = laneNote(play);
               return (

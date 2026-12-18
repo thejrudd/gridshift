@@ -29,7 +29,7 @@ export default function DraftSyncModal({ onClose }) {
         <button
           type="button"
           onClick={onClose}
-          className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-semibold transition-opacity active:opacity-60"
+          className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-semibold transition-opacity"
           style={{
             background: 'var(--color-fill)',
             color: 'var(--color-label-secondary)',

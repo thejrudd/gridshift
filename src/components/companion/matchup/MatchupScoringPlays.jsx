@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { GROUP_TOOLTIP_MS } from '../../../utils/tooltipTiming.js';
 import { filterScoringPlays } from '../../../utils/matchupReplay.js';
 import { buildPlayPointsBreakdown } from '../../../utils/matchupPlayBreakdown.js';
 import MatchupPlayPointsCard from './MatchupPlayPointsCard.jsx';
@@ -6,9 +7,6 @@ import MatchupPlayPointsCard from './MatchupPlayPointsCard.jsx';
 // The Matchups scoring plays list: newest first, up to the replay moment.
 // Clicking a play rewinds the page to it. Rules: docs/Fantasy Live.md.
 
-// Hover card timing, matching the starter-row cards: 120ms to open, instant
-// between rows.
-const POINTS_CARD_OPEN_MS = 120;
 const POINTS_CARD_ID = 'matchup-play-points';
 
 const SIDE_OPTIONS = [
@@ -102,17 +100,19 @@ export default function MatchupScoringPlays({
   // and pen open it by tapping the play's points (togglePointsFromTap).
   const showPoints = (playId, row, point = null) => {
     globalThis.clearTimeout(pointsTimerRef.current);
-    if (pointsOpenRef.current === playId) return;
     const target = { id: playId, anchor: row.querySelector('.matchup-play__points') ?? row, point };
-    if (pointsOpenRef.current) {
+    const open = () => {
+      if (!row.isConnected) return;
       pointsOpenRef.current = playId;
       setPointsTarget(target);
-      return;
+    };
+    if (point && shown.length > 1) {
+      pointsOpenRef.current = null;
+      setPointsTarget(null);
+      pointsTimerRef.current = globalThis.setTimeout(open, GROUP_TOOLTIP_MS);
+    } else {
+      open();
     }
-    pointsTimerRef.current = globalThis.setTimeout(() => {
-      pointsOpenRef.current = playId;
-      setPointsTarget(target);
-    }, POINTS_CARD_OPEN_MS);
   };
   const hidePoints = () => {
     globalThis.clearTimeout(pointsTimerRef.current);
@@ -132,17 +132,22 @@ export default function MatchupScoringPlays({
   };
   useEffect(() => () => globalThis.clearTimeout(pointsTimerRef.current), []);
   useEffect(() => {
-    if (!pointsTarget) return undefined;
     const close = () => {
+      globalThis.clearTimeout(pointsTimerRef.current);
       pointsOpenRef.current = null;
       setPointsTarget(null);
     };
     const closeOnOutsidePress = (pointer) => {
       if (!pointsTarget.anchor?.contains(pointer.target)) close();
     };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', closeOnEscape);
     globalThis.addEventListener('scroll', close, { capture: true, passive: true });
-    if (pointsTarget.tapped) globalThis.addEventListener('pointerdown', closeOnOutsidePress, { capture: true });
+    if (pointsTarget?.tapped) globalThis.addEventListener('pointerdown', closeOnOutsidePress, { capture: true });
     return () => {
+      document.removeEventListener('keydown', closeOnEscape);
       globalThis.removeEventListener('scroll', close, { capture: true });
       globalThis.removeEventListener('pointerdown', closeOnOutsidePress, { capture: true });
     };
@@ -207,6 +212,7 @@ export default function MatchupScoringPlays({
                 }}
                 onPointerLeave={(pointer) => { if (pointer.pointerType === 'mouse') hidePoints(); }}
                 onFocus={(focus) => { if (focus.currentTarget.matches?.(':focus-visible')) showPoints(event.id, focus.currentTarget); }}
+                onPointerCancel={hidePoints}
                 onBlur={hidePoints}
               >
                 <span className="matchup-play__main">

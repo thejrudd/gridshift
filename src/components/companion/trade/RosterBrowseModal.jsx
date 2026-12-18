@@ -307,7 +307,7 @@ export default function RosterBrowseModal({
                         type="button"
                         aria-label={`Add ${pick.label}`}
                         onClick={() => onAddPick(pick)}
-                        className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-colors active:opacity-60"
+                        className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-colors"
                         style={{ background: 'var(--color-fill)', color: 'var(--color-label-secondary)', fontSize: '20px', lineHeight: 1 }}
                       >
                         +

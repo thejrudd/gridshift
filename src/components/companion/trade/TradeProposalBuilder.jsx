@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/static-components */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { GROUP_TOOLTIP_MS, isTooltipGroup } from '../../../utils/tooltipTiming.js';
 import { useTheme } from '../../../context/ThemeContext';
 import { fmtTradeValue, formatUnvaluedCount } from '../../../utils/tradeValueScale';
 import { getPicksForRoster, valueDraftPick } from '../../../utils/tradeEngine';
@@ -32,6 +33,7 @@ function getTradeAssetMetaSegments(item) {
 function TradeSideAssetRow({ item, darkMode, onOpenPlayer, onRemove }) {
   const rowWrapRef = useRef(null);
   const [hoverOpen, setHoverOpen] = useState(false);
+  const hoverTimerRef = useRef(null);
   const [touchOpen, setTouchOpen] = useState(false);
   const isInteractive = item.type === 'player' && !!onOpenPlayer;
   const metaSegments = getTradeAssetMetaSegments(item);
@@ -39,18 +41,49 @@ function TradeSideAssetRow({ item, darkMode, onOpenPlayer, onRemove }) {
   const valueIsEstimated = item.dynastyFallback || item.idpFallback || item.estimated;
   const hasNoValue = !Number.isFinite(Number(value)) || value == null;
   const valueKicker = item.type === 'player' && item.avgPPG != null ? `${item.avgPPG.toFixed(1)} avg` : 'Value';
-  const showCard = item.type === 'player' && !hasNoValue && (hoverOpen || touchOpen);
+  const hasValueHelp = item.type === 'player' && !hasNoValue;
+  const showCard = hasValueHelp && (hoverOpen || touchOpen);
+  const closeHover = () => {
+    window.clearTimeout(hoverTimerRef.current);
+    setHoverOpen(false);
+  };
+  useEffect(() => {
+    if (!hasValueHelp) return undefined;
+    const dismissOnEscape = (event) => {
+      if (event.key === 'Escape') closeHover();
+    };
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      window.clearTimeout(hoverTimerRef.current);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [hasValueHelp]);
 
   return (
     <div
       ref={rowWrapRef}
       className="relative"
-      onMouseEnter={() => { if (item.type === 'player' && !hasNoValue) setHoverOpen(true); }}
-      onMouseLeave={() => setHoverOpen(false)}
-      onFocus={() => { if (item.type === 'player' && !hasNoValue) setHoverOpen(true); }}
+      data-trade-value-help={hasValueHelp ? '' : undefined}
+      onPointerEnter={(event) => {
+        if (!hasValueHelp || event.pointerType !== 'mouse') return;
+        if (isTooltipGroup(event.currentTarget, '[data-trade-value-help]')) {
+          hoverTimerRef.current = window.setTimeout(() => setHoverOpen(true), GROUP_TOOLTIP_MS);
+        } else {
+          setHoverOpen(true);
+        }
+      }}
+      onPointerLeave={(event) => { if (event.pointerType === 'mouse') closeHover(); }}
+      onPointerCancel={closeHover}
+      onFocus={(event) => {
+        if (hasValueHelp && event.target.matches(':focus-visible')) {
+          window.clearTimeout(hoverTimerRef.current);
+          setHoverOpen(true);
+        }
+      }}
+      onClickCapture={closeHover}
       onBlur={(event) => {
         if (!rowWrapRef.current?.contains(event.relatedTarget)) {
-          setHoverOpen(false);
+          closeHover();
           setTouchOpen(false);
         }
       }}
@@ -98,7 +131,7 @@ function TradeSideAssetRow({ item, darkMode, onOpenPlayer, onRemove }) {
         interactive={touchOpen}
         onClose={() => {
           setTouchOpen(false);
-          setHoverOpen(false);
+          closeHover();
         }}
       />
     </div>

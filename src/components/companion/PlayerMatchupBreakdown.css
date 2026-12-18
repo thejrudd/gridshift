@@ -128,8 +128,6 @@
 
 .matchup-header-action:hover,
 .pmd-hd__close:hover { background: color-mix(in srgb, var(--matchup-header-fg) 22%, transparent); }
-.matchup-header-action:active,
-.pmd-hd__close:active { transform: scale(0.97); }
 .matchup-header-action:focus-visible,
 .pmd-hd__close:focus-visible { outline: 2px solid var(--matchup-header-fg); outline-offset: 2px; }
 

@@ -113,7 +113,7 @@ export default function ActionSheet({
                           onClose();
                         }}
                         disabled={leagueSeasonSwitching != null}
-                        className="rounded px-3 py-1.5 text-xs font-bold transition-opacity active:opacity-60"
+                        className="rounded px-3 py-1.5 text-xs font-bold transition-opacity"
                         style={{
                           background: active || pending ? 'var(--color-signature)' : 'var(--color-fill)',
                           color: active || pending ? 'var(--color-signature-fg)' : 'var(--color-label-secondary)',
@@ -209,7 +209,7 @@ export default function ActionSheet({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-4 rounded-xl font-semibold text-sm transition-opacity active:opacity-60"
+            className="w-full py-4 rounded-xl font-semibold text-sm transition-opacity"
             style={{
               background: 'var(--color-fill)',
               color: 'var(--color-accent)',
@@ -292,7 +292,7 @@ function ActionRow({ label, onClick, disabled, destructive, dataTour, title }) {
       disabled={disabled}
       data-tour={dataTour}
       title={title || undefined}
-      className="flex min-h-11 w-full items-center py-4 text-left transition-opacity active:opacity-50"
+      className="flex min-h-11 w-full items-center py-4 text-left transition-opacity"
       style={{
         color: disabled
           ? 'var(--color-label-tertiary)'

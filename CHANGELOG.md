@@ -1801,3 +1801,18 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Quarter values line up** - Statistics Scores player drilldowns now show each quarter's values under the matching column heading, like the full-game row.
 - **Phone quarter tables fit** - On phones, the quarter table fits the player card, so every column and the Total row show without a sideways scroll.
 - **Complete Defense quarters** - Defense quarter rows now show solo tackles, tackles for loss, and passes defended, and a shared sack counts as half a sack each.
+
+## v9.7.0 - Display Options and GridShift Lite
+*2026-12-18*
+
+### New Features
+
+- Choose Classic or Minimal in Display, then adjust spacing, color mode and accent independently.
+- Open [GridShift Lite](https://gridshiftapp.com/lite/) for text-only NFL scores, Sleeper matchups, rosters and standings. Check the last update and refresh when you need new data.
+
+### Improvements
+
+- Win Chance curves and rounded Lead steps follow the recorded plays. Larger scoring markers and a gold selection ring make it easier to follow a replay.
+- Charts draw on arrival and rewind when you step back. Dragging stays immediate, and reduced motion skips the animations.
+- Buttons, tabs and rows respond when pressed. Grouped tooltips wait half a second to reduce interruptions as you move between controls.
+- Quarter splits fit on phones, line up under each heading and include more defensive stats.

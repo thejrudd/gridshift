@@ -191,7 +191,7 @@ function TargetHero({ selectedPlayer, darkMode, onChooseTarget, onOpenPlayer }) 
         type="button"
         onClick={onChooseTarget}
         data-testid="trade-upgrade-choose-target"
-        className="flex min-h-[12rem] w-full flex-col items-center justify-center border border-dashed px-6 py-8 text-center transition-opacity active:opacity-70"
+        className="flex min-h-[12rem] w-full flex-col items-center justify-center border border-dashed px-6 py-8 text-center transition-opacity"
         style={{
           background: 'transparent',
           borderColor: 'var(--color-separator)',
@@ -377,7 +377,7 @@ function SegmentedChoice({ title, value, options, onChange }) {
               key={option.value}
               type="button"
               onClick={() => onChange?.(option.value)}
-              className="min-h-10 rounded-lg px-3 text-sm font-extrabold transition-opacity active:opacity-70"
+              className="min-h-10 rounded-lg px-3 text-sm font-extrabold transition-opacity"
               style={{
                 background: selected ? 'var(--color-label)' : 'transparent',
                 color: selected ? 'var(--color-bg)' : 'var(--color-label-secondary)',
@@ -663,7 +663,7 @@ const UpgradeBargainingTable = memo(function UpgradeBargainingTable({
                 type="button"
                 onClick={onChangeTarget}
                 data-testid="trade-upgrade-change-target"
-                className="shrink-0 text-[length:var(--type-label)] font-black uppercase tracking-[0.18em] transition-opacity active:opacity-70"
+                className="shrink-0 text-[length:var(--type-label)] font-black uppercase tracking-[0.18em] transition-opacity"
                 style={{ color: 'var(--color-accent)', fontFamily: "'Figtree', sans-serif" }}
               >
                 Change
@@ -702,7 +702,7 @@ const UpgradeBargainingTable = memo(function UpgradeBargainingTable({
                 type="button"
                 onClick={onAddPlayers}
                 data-testid="trade-upgrade-add-movers"
-                className="rounded-lg px-3 py-2 text-xs font-bold transition-opacity active:opacity-70"
+                className="rounded-lg px-3 py-2 text-xs font-bold transition-opacity"
                 style={{ background: 'var(--color-signature)', color: 'var(--color-signature-fg)' }}
               >
                 Add
@@ -711,7 +711,7 @@ const UpgradeBargainingTable = memo(function UpgradeBargainingTable({
                 type="button"
                 onClick={onClearPlayers}
                 disabled={!selectedCount}
-                className="rounded-lg border px-3 py-2 text-xs font-bold transition-opacity active:opacity-70 disabled:opacity-45"
+                className="rounded-lg border px-3 py-2 text-xs font-bold transition-opacity disabled:opacity-45"
                 style={{
                   background: 'var(--color-bg-secondary)',
                   borderColor: 'var(--color-separator)',
@@ -777,7 +777,7 @@ const UpgradeBargainingTable = memo(function UpgradeBargainingTable({
                 type="button"
                 onClick={onAddPlayers}
                 data-testid="trade-upgrade-empty-add-movers"
-                className="min-h-[8rem] rounded-xl border px-4 py-6 text-center transition-opacity active:opacity-70"
+                className="min-h-[8rem] rounded-xl border px-4 py-6 text-center transition-opacity"
                 style={{
                   background: 'var(--color-bg-secondary)',
                   borderColor: 'var(--color-separator)',
@@ -826,7 +826,7 @@ const UpgradeBargainingTable = memo(function UpgradeBargainingTable({
           type="button"
           onClick={onRunSearch}
           disabled={!canSearch || searchPending}
-          className="mt-8 flex min-h-[5.5rem] w-full items-center justify-between gap-4 rounded-2xl px-7 py-5 text-left uppercase transition-opacity active:opacity-70 disabled:opacity-45"
+          className="mt-8 flex min-h-[5.5rem] w-full items-center justify-between gap-4 rounded-2xl px-7 py-5 text-left uppercase transition-opacity disabled:opacity-45"
           style={{
             background: 'var(--color-label)',
             color: 'var(--color-bg)',

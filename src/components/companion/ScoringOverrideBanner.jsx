@@ -62,7 +62,7 @@ export default function ScoringOverrideBanner({ preserveContentScrollDuringUpdat
       <button
         type="button"
         onClick={clearScoringOverride}
-        className="flex items-center justify-center w-7 h-7 rounded-lg transition-opacity active:opacity-70"
+        className="flex items-center justify-center w-7 h-7 rounded-lg transition-opacity"
         aria-label="Clear scoring override"
         style={{
           background: 'rgba(0,0,0,0.15)',

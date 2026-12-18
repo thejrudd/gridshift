@@ -470,10 +470,6 @@ body {
     0 8px 18px rgba(0, 0, 0, 0.16);
 }
 
-.horizontal-scroll-cue.is-interactive:active::after {
-  transform: scale(0.97);
-}
-
 .horizontal-scroll-cue--left {
   left: 0;
   justify-content: flex-start;
@@ -667,10 +663,6 @@ body {
   transition: color 150ms, background 150ms, border-color 150ms;
 }
 
-.sidebar-nav-item:active {
-  opacity: 0.65;
-}
-
 .sidebar-nav-item.active {
   color: var(--color-label);
   /* Single amber signal: anchored by the border, reinforced by a faint amber
@@ -682,10 +674,6 @@ body {
 .sidebar-nav-item.is-disabled {
   color: var(--color-label-quaternary);
   cursor: not-allowed;
-  opacity: 0.48;
-}
-
-.sidebar-nav-item.is-disabled:active {
   opacity: 0.48;
 }
 
@@ -820,10 +808,6 @@ body {
   outline-offset: 2px;
 }
 
-.action-sheet-footer-icon:active {
-  transform: scale(0.97);
-}
-
 .sidebar-actions {
   flex: 1 0 auto;
 }
@@ -899,9 +883,27 @@ body {
   outline-offset: 2px;
 }
 
-.sidebar-footer-icon:active,
-.sidebar-version:active {
-  transform: scale(0.97);
+#gridshift-title-tooltip {
+  position: fixed;
+  z-index: 2147483647;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  padding: 9px 13px;
+  border-radius: 6px;
+  background: #17202c;
+  color: white;
+  font-size: var(--type-label);
+  font-weight: 500;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.dark #gridshift-title-tooltip {
+  background: #f3f5f7;
+  color: #111722;
 }
 
 .sidebar-footer-tooltip {
@@ -921,13 +923,10 @@ body {
   opacity: 0;
   pointer-events: none;
   transform: translate(-2px, -50%);
-  transition: opacity 120ms, transform 120ms;
   white-space: nowrap;
 }
 
-.sidebar-footer-icon:hover .sidebar-footer-tooltip,
-.sidebar-footer-icon:focus-visible .sidebar-footer-tooltip,
-.sidebar-footer-icon.is-tooltip-visible .sidebar-footer-tooltip {
+.sidebar-footer-icon[data-title-visible] .sidebar-footer-tooltip {
   opacity: 1;
   transform: translate(0, -50%);
 }
@@ -1174,10 +1173,6 @@ body {
   flex-shrink: 0;
 }
 
-.nav-bar-btn:active {
-  opacity: 0.5;
-}
-
 @media (max-width: 420px) {
   .nav-bar {
     padding: 0 4px;
@@ -1326,10 +1321,6 @@ body {
 
 .draft-activity-mini-banner__action:hover {
   background: var(--color-fill-secondary);
-}
-
-.draft-activity-mini-banner__action:active {
-  transform: translateY(1px);
 }
 
 @media (min-width: 1024px) {
@@ -1867,10 +1858,6 @@ body {
 .companion-defense-filter-toggle:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
-}
-
-.companion-defense-filter-toggle:active {
-  opacity: 0.72;
 }
 
 .companion-defense-filter-stack .companion-selector-rail-row {
@@ -2646,10 +2633,6 @@ body {
   opacity: 0.48;
 }
 
-.companion-selector-button:active:not(:disabled) {
-  opacity: 0.72;
-}
-
 @media (hover: hover) {
   .companion-selector-button:hover:not(.is-active):not(:disabled):not(.is-disabled) {
     border-color: var(--color-label-quaternary);
@@ -2749,10 +2732,6 @@ body {
   font-size: 24px;
   line-height: 1;
   transition: background 150ms cubic-bezier(0.32, 0.72, 0, 1), border-color 150ms cubic-bezier(0.32, 0.72, 0, 1), color 150ms cubic-bezier(0.32, 0.72, 0, 1), transform 120ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.league-switcher-modal__close:active {
-  transform: scale(0.97);
 }
 
 .league-switcher-modal__close:focus-visible,
@@ -2997,10 +2976,6 @@ body {
   content: '';
 }
 
-.companion-league-switch-row:active {
-  transform: scale(0.995);
-}
-
 .companion-league-switch-row__select {
   display: grid;
   min-width: 0;
@@ -3020,10 +2995,6 @@ body {
 .companion-league-switch-row__select:disabled {
   cursor: not-allowed;
   opacity: 0.48;
-}
-
-.companion-league-switch-row__select:active:not(:disabled) {
-  opacity: 0.72;
 }
 
 .companion-league-switch-row__avatar,
@@ -3148,10 +3119,6 @@ body {
   font-weight: 750;
   white-space: nowrap;
   transition: background 150ms cubic-bezier(0.32, 0.72, 0, 1), border-color 150ms cubic-bezier(0.32, 0.72, 0, 1), color 150ms cubic-bezier(0.32, 0.72, 0, 1), opacity 150ms;
-}
-
-.companion-league-switch-row__copy:active:not(:disabled) {
-  opacity: 0.72;
 }
 
 .companion-league-switch-row__copy:disabled {
@@ -4288,10 +4255,6 @@ body {
   transition: opacity 150ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.companion-scoring-reset:active {
-  opacity: 0.72;
-}
-
 .companion-scoring-reset:disabled {
   cursor: not-allowed;
   opacity: 0.42;
@@ -5144,7 +5107,6 @@ body {
   box-shadow: 0 3px 6px color-mix(in srgb, var(--color-label) 10%, transparent), 0 16px 34px color-mix(in srgb, var(--color-label) 14%, transparent);
 }
 
-.draft-blueprint-team:active { transform: scale(0.985); }
 .draft-blueprint-team.is-user-team::before {
   content: '';
   position: absolute;
@@ -6032,10 +5994,6 @@ body {
   border-color: var(--draft-analytics-hero-accent, var(--color-accent));
   background: var(--draft-analytics-hero-accent, var(--color-accent));
   color: var(--draft-analytics-hero-action-fg, var(--draft-analytics-hero-fg, var(--color-label)));
-}
-
-.draft-analytics-action:active {
-  transform: scale(0.97);
 }
 
 .draft-analytics-hero__avatar {
@@ -10258,16 +10216,8 @@ body {
   transition: opacity 100ms;
 }
 
-.tab-item:active {
-  opacity: 0.55;
-}
-
 .tab-item.is-disabled {
   cursor: not-allowed;
-  opacity: 0.42;
-}
-
-.tab-item.is-disabled:active {
   opacity: 0.42;
 }
 
@@ -10829,12 +10779,6 @@ body {
   outline-offset: 2px;
 }
 
-.game-week-export__close:active,
-.game-week-export__secondary-button:active,
-.game-week-export__primary-button:active {
-  transform: scale(0.98);
-}
-
 .game-week-export__body {
   min-height: 0;
   flex: 1 1 auto;
@@ -11198,11 +11142,6 @@ body {
   font-size: 24px;
   line-height: 1;
   transition: opacity 120ms;
-}
-
-.page-share-sheet__close:active,
-.page-share-sheet__button:active {
-  opacity: 0.62;
 }
 
 .page-share-sheet__preview {
@@ -11599,18 +11538,10 @@ body {
   transition: transform 150ms cubic-bezier(0.32, 0.72, 0, 1), border-color 150ms cubic-bezier(0.32, 0.72, 0, 1), background 150ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.statistics-player-hero__action:active {
-  transform: scale(0.97);
-}
-
 .statistics-player-hero__action:disabled {
   cursor: not-allowed;
   opacity: 0.48;
   box-shadow: none;
-}
-
-.statistics-player-hero__action:disabled:active {
-  transform: none;
 }
 
 .statistics-player-hero__action--ghost {
@@ -13355,11 +13286,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   background: color-mix(in srgb, var(--statistics-team-hero-on) 12%, var(--statistics-team-hero-pod));
 }
 
-.statistics-team-hero__next.is-link:active {
-  transform: scale(0.99);
-  background: color-mix(in srgb, var(--statistics-team-hero-on) 16%, var(--statistics-team-hero-pod));
-}
-
 .statistics-team-hero__next.is-link:focus-visible {
   outline: 2px solid var(--statistics-team-hero-on);
   outline-offset: 3px;
@@ -13432,11 +13358,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   line-height: 1;
   text-transform: uppercase;
   transition: opacity 150ms cubic-bezier(0.32, 0.72, 0, 1), transform 150ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.statistics-team-hero__schedule-button:active {
-  opacity: 0.72;
-  transform: scale(0.98);
 }
 
 @media (pointer: coarse) {
@@ -13618,8 +13539,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   outline: 2px solid var(--color-label);
   outline-offset: 1px;
 }
-
-.statistics-season-phase-toggle > button:active:not(:disabled) { transform: scale(0.97); }
 
 .statistics-season-phase-toggle > button.is-active {
   background: var(--color-signature);
@@ -15890,10 +15809,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   outline-offset: -1px;
 }
 
-.scout-spotlight-card:active {
-  opacity: 0.7;
-}
-
 .scout-spotlight-card-header {
   display: flex;
   align-items: center;
@@ -16309,7 +16224,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   transition: background 0.1s;
 }
 
-.scout-roster-row:active,
 .scout-roster-row.is-selected {
   background: var(--color-fill-secondary);
 }
@@ -17110,10 +17024,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 
 .scout-pick-row:hover {
   filter: brightness(1.08);
-}
-
-.scout-pick-row:active {
-  transform: scale(0.99);
 }
 
 .scout-pick-logo-wrap {
@@ -21577,10 +21487,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   outline-offset: 2px;
 }
 
-.companion-matchup-compare:active {
-  opacity: 0.72;
-}
-
 /* Integrated matchup masthead: one broadcast field for identity, score, and win chance. */
 .companion-matchup-masthead {
   overflow: hidden;
@@ -22445,10 +22351,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   outline-offset: 1px;
 }
 
-.companion-player-row__action.companion-matchup-injury-link:active .player-status-badge {
-  transform: scale(0.96);
-}
-
 /* Status badge sits beside the player name so it never displaces the logo and
    score columns. The body rises above the row's primary action but passes
    clicks through, so only the badge link intercepts them. */
@@ -23040,8 +22942,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 /* Live layer arrival, on the shared loading tokens (docs/Loading Motion.md).
    Only while .is-revealing is on the page frame: page load, a week or matchup
    change. Returning to the same matchup stays static. The replay bar and tabs fade (both are
-   sticky, so no transform); the chart wipes in left to right, the masthead's
-   gesture, a beat behind the masthead. */
+   sticky, so no transform). MatchupLiveChart animates the trace independently. */
 .companion-matchup.is-revealing .matchup-replay,
 .companion-matchup.is-revealing .matchup-live-tabs {
   animation: gridshift-reveal-fade var(--gs-load-duration) var(--gs-load-ease) backwards;
@@ -23049,20 +22950,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 
 .companion-matchup.is-revealing .matchup-live-chart-section > .matchup-live-label {
   animation: gridshift-reveal-fade var(--gs-load-duration) var(--gs-load-ease) backwards;
-}
-
-/* The chart wipes in left to right (the masthead's gesture) when it mounts:
-   with the page, or a moment later once its plays are all in. It mounts once
-   per matchup, so later redraws (new plays, scrubbing, Win chance / Lead) never
-   replay it. */
-.matchup-live-chart svg {
-  animation: gridshift-reveal-wipe-left var(--gs-load-duration) var(--gs-load-ease) backwards;
-  animation-delay: calc(2 * var(--gs-load-stagger));
-}
-
-/* display:none on the retained route restarts CSS animations when restored. */
-.companion-matchup[data-matchup-entrance="static"] .matchup-live-chart svg {
-  animation: none;
 }
 
 .matchup-live-chart__placeholder {
@@ -23076,8 +22963,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 @media (prefers-reduced-motion: reduce) {
   .companion-matchup.is-revealing .matchup-replay,
   .companion-matchup.is-revealing .matchup-live-tabs,
-  .companion-matchup.is-revealing .matchup-live-chart-section > .matchup-live-label,
-  .matchup-live-chart svg {
+  .companion-matchup.is-revealing .matchup-live-chart-section > .matchup-live-label {
     animation: none;
   }
 }
@@ -23336,10 +23222,10 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 .matchup-live-chart__grid { stroke: var(--color-separator); }
 .matchup-live-chart__mid { stroke: var(--color-label-tertiary); }
 .matchup-live-chart__future { fill: var(--color-bg); opacity: 0.55; }
-.matchup-live-chart__area { opacity: 0.18; }
-.matchup-live-chart__line { fill: none; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.matchup-live-chart__area { opacity: 0.12; }
+.matchup-live-chart__line { fill: none; stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; }
 .matchup-live-chart__projection { stroke: var(--color-label-secondary); stroke-width: 1.5; stroke-dasharray: 4 4; }
-.matchup-live-chart__dot { stroke: var(--color-bg); stroke-width: 1.5; }
+.matchup-live-chart__dot { stroke: var(--color-bg); stroke-width: 1.9; }
 .matchup-live-chart__dot.is-negative { fill: var(--color-bg); stroke: var(--color-accent-red); }
 .matchup-live-chart__live { stroke: var(--color-accent-red); stroke-width: 1.5; }
 .matchup-live-chart__replay { stroke: var(--color-label); }
@@ -23349,7 +23235,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 .matchup-live-chart__overlay.is-snapped { cursor: pointer; }
 .matchup-live-chart__snap { fill: none; stroke: var(--color-label); stroke-width: 2; }
 .matchup-live-chart__selected line { stroke: var(--color-signature); stroke-width: 1.5; }
-.matchup-live-chart__selected circle { fill: none; stroke: var(--color-signature); stroke-width: 2; }
+.matchup-live-chart__selected circle { fill: none; stroke: #f5b700; stroke-width: 2.3; }
 .matchup-live-chart__selected rect { fill: var(--color-bg-tertiary); stroke: var(--color-signature); }
 .matchup-live-chart__selected text { fill: var(--color-label); font-size: 12px; }
 
@@ -25365,10 +25251,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   color: var(--color-label);
 }
 
-.trade-scoreboard__clear:active {
-  background: var(--color-state-active);
-}
-
 .trade-scoreboard__send {
   font-family: var(--font-display, 'Barlow Condensed', sans-serif);
   font-size: var(--type-label);
@@ -25390,10 +25272,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 
 .trade-scoreboard__send:hover {
   filter: brightness(1.06);
-}
-
-.trade-scoreboard__send:active {
-  filter: brightness(0.95);
 }
 
 @media (prefers-contrast: more) {
@@ -25716,12 +25594,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   font-weight: 800;
   line-height: 1.2;
   transition: transform 120ms cubic-bezier(0.32, 0.72, 0, 1), opacity 120ms;
-}
-
-.predictions-share-entry > button:active,
-.predictions-playoff-handoff button:active,
-.predictions-empty-state__action:active {
-  transform: scale(0.97);
 }
 
 .predictions-share-entry > button:disabled {
@@ -27010,10 +26882,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 .predictions-record-balance-toast__action--undo:focus-visible {
   border-color: var(--color-signature);
   background: color-mix(in srgb, var(--color-signature) 20%, var(--color-bg-secondary));
-}
-
-.predictions-record-balance-toast__action:active {
-  transform: scale(0.97);
 }
 
 @media (min-width: 1024px) {
@@ -28781,7 +28649,6 @@ button.trade-history-asset-card:focus-visible {
   font-weight: 700;
   transition: transform 140ms cubic-bezier(0.32, 0.72, 0, 1), opacity 140ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.league-history-state-action:active { transform: scale(0.97); }
 .league-history-state-action:focus-visible { outline: 2px solid var(--color-label); outline-offset: 3px; }
 
 
@@ -29321,7 +29188,6 @@ button.trade-history-asset-card:focus-visible {
 .league-activity-player { position: relative; isolation: isolate; overflow: hidden; container-type: inline-size; width: 100%; min-width: 0; min-height: 62px; display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; border-radius: 8px; color: var(--activity-player-fg); text-align: left; background: var(--activity-player-bg); }
 .league-activity-player.is-drillable { cursor: pointer; transition: transform 140ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .league-activity-player.is-drillable:hover { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--activity-player-fg) 32%, transparent); }
-.league-activity-player.is-drillable:active { transform: scale(0.99); }
 .league-activity-player.is-drillable:focus-visible { outline: 2px solid var(--color-signature); outline-offset: 2px; }
 .league-activity-player__overlay { position: absolute; z-index: -1; inset: 0; background: var(--activity-player-overlay); }
 .league-activity-player__portrait { align-self: stretch; display: grid; place-items: center; overflow: hidden; color: var(--activity-player-fg); font-family: 'Barlow Condensed', sans-serif; font-size: var(--type-heading-sm); font-weight: 800; background: color-mix(in srgb, var(--activity-player-fg) 10%, transparent); }
@@ -29483,7 +29349,6 @@ button.trade-history-asset-card:focus-visible {
 }
 
 .display-settings-close:hover { background: var(--color-fill); color: var(--color-label); }
-.display-settings-close:active { transform: scale(0.97); }
 .display-settings-close:focus-visible,
 .display-settings-option:focus-visible,
 .display-settings-footer button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
@@ -29511,7 +29376,6 @@ button.trade-history-asset-card:focus-visible {
 }
 
 .display-settings-option:hover { background: var(--color-fill-tertiary); }
-.display-settings-option:active { transform: scale(0.99); }
 .display-settings-option.is-selected {
   border-color: color-mix(in srgb, var(--color-signature) 72%, var(--color-separator));
   background: color-mix(in srgb, var(--color-signature) 7%, var(--color-bg));
@@ -29594,8 +29458,6 @@ button.trade-history-asset-card:focus-visible {
   font-weight: 750;
   transition: transform 120ms, opacity 120ms;
 }
-.display-settings-footer button:active { transform: scale(0.97); }
-
 @media (max-width: 520px) {
   .display-settings-header { padding: 20px; }
   .display-settings-options { padding: 14px; }
@@ -29711,7 +29573,6 @@ button.companion-matchup-masthead__axis {
 button.companion-matchup-masthead__axis:hover {
   background: var(--color-fill-secondary);
 }
-button.companion-matchup-masthead__axis:active { opacity: 0.8; }
 button.companion-matchup-masthead__axis:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: -3px;
@@ -31089,7 +30950,6 @@ button.matchup-preview__meeting {
 }
 button.matchup-preview__meeting:hover:not(:disabled) { background: var(--color-fill); }
 button.matchup-preview__meeting:disabled { cursor: default; opacity: 0.7; }
-button.matchup-preview__meeting:active { opacity: 0.85; }
 button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 .matchup-preview__notice {
   margin: 10px 0 0;
@@ -31230,10 +31090,6 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
 .companion-schedule-edge-hint__button:focus-visible {
   outline: 2px solid var(--color-signature);
   outline-offset: 2px;
-}
-
-.companion-schedule-edge-hint__button:active {
-  transform: scale(0.96);
 }
 
 @media (hover: hover) {
@@ -31779,10 +31635,6 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.global-search__clear:active {
-  opacity: 0.6;
-}
-
 .global-search__correction {
   padding: 8px 16px;
   font-size: 0.8125rem;
@@ -32051,10 +31903,6 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.global-search-guide__chip:active {
-  opacity: 0.6;
-}
-
 /* ── Recent searches (empty state) ────────────────────────────────────────── */
 
 .global-search__recent-queries {
@@ -32085,10 +31933,6 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
 
 .global-search__recent-clear:hover {
   color: var(--color-label);
-}
-
-.global-search__recent-clear:active {
-  opacity: 0.6;
 }
 
 @media (pointer: coarse) {
@@ -32967,13 +32811,10 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
 .gs-table tbody tr { transition: background var(--state-transition); }
 .gs-table tbody tr.is-interactive { cursor: pointer; }
 .gs-table tbody tr.is-interactive:hover { background: var(--color-state-hover); }
-.gs-table tbody tr.is-interactive:active { background: var(--color-state-active); }
-
 /* Tabs: selected tab carries the gold underline. Extends .season-tab. */
 .gs-tab { color: var(--color-text-secondary); transition: color var(--state-transition); }
 .gs-tab:hover:not(:disabled):not(.active) { color: var(--color-text-primary); }
 .gs-tab:disabled { color: var(--color-text-disabled); }
-.gs-tab:active:not(:disabled) { color: var(--color-text-primary); }
 .gs-tab.active { color: var(--color-text-primary); }
 .gs-tabs.gs-tabs--secondary { gap: 4px; margin: 0; padding: 0; border-bottom: 1px solid var(--color-divider); }
 .gs-tabs--secondary .season-tab {
@@ -33157,12 +32998,9 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   white-space: nowrap;
 }
 .companion-roster-player-row { transition: transform var(--state-transition); }
-.companion-roster-player-row:active { transform: scale(0.995); }
 .companion-roster-player-row:focus-visible { outline-offset: var(--focus-ring-offset); }
-.companion-roster-trade-action:active:not(:disabled) { background: var(--color-state-active); }
 @media (prefers-reduced-motion: reduce) {
   .companion-roster-player-row { transition: none; }
-  .companion-roster-player-row:active { transform: none; }
 }
 
 /* Identity has priority over portrait size and spacing on narrow rows. Scores,

@@ -111,7 +111,7 @@ export function Segmented({ label, options, value, onChange, size = 'md' }) {
           type="button"
           aria-pressed={value === option.id}
           disabled={option.disabled}
-          title={option.title}
+          title={option.tip ? undefined : option.title}
           onClick={() => onChange(option.id)}
           {...(option.tip ? tipAttrs(option.label, option.tip) : {})}
         >

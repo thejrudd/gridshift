@@ -112,6 +112,15 @@ test('full upgrade history replays every tour step', async ({ page, isMobile }) 
       }).toBe(true);
     }
     await expect(page.locator(`${selector}:visible`).first()).toBeVisible();
+    if (step.link?.href === '/lite/') {
+      const opened = page.context().waitForEvent('page');
+      await tour.getByRole('link', { name: step.link.label }).click();
+      const lite = await opened;
+      await expect(lite).toHaveURL(/\/lite\/$/);
+      await expect(lite).toHaveTitle('GridShift Lite');
+      await lite.close();
+      await expect(tour).toBeVisible();
+    }
     if (step.heatmapExample === 'upcoming') {
       const gameLog = tour.getByRole('table', { name: 'Jayden Reed game log' });
       await expect(gameLog).toBeVisible();

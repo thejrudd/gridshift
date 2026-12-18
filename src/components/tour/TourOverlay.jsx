@@ -321,6 +321,17 @@ export default function TourOverlay({ entries, navigate, currentRoute, context =
                 <div className="mt-1 text-sm leading-snug" style={{ color: 'var(--color-label-secondary)' }}>
                   {step.body}
                 </div>
+                {step.link && (
+                  <a
+                    href={step.link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline"
+                    style={{ color: 'var(--color-label)' }}
+                  >
+                    {step.link.label}
+                  </a>
+                )}
               </div>
               {showExample && (
                 <div className="mt-4" style={{ background: 'var(--color-bg)' }}>

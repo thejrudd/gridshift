@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import { resolve as resolvePath } from 'node:path'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
 import react from '@vitejs/plugin-react-swc'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -105,6 +105,41 @@ function versionedIconReferencesPlugin() {
   }
 }
 
+// Vite checks public files before applying its SPA fallback.
+function liteRoutePlugin() {
+  function install(server, staticRoot) {
+    server.middlewares.use((request, response, next) => {
+      const url = new URL(request.url ?? '/', 'http://localhost')
+      if (url.pathname === '/lite') {
+        response.writeHead(308, { Location: `/lite/${url.search}` })
+        response.end()
+        return
+      }
+      if (!url.pathname.startsWith('/lite/')) return next()
+
+      const pathname = url.pathname === '/lite/' ? '/lite/index.html' : url.pathname
+      const file = resolvePath(staticRoot, `.${pathname}`)
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) {
+        response.statusCode = 404
+        response.end()
+        return
+      }
+      request.url = pathname + url.search
+      next()
+    })
+  }
+
+  return {
+    name: 'gridshift-lite-route',
+    configureServer(server) {
+      install(server, server.config.publicDir)
+    },
+    configurePreviewServer(server) {
+      install(server, resolvePath(server.config.root, server.config.build.outDir))
+    },
+  }
+}
+
 function devServiceWorkerReset() {
   return {
     name: 'gridshift-dev-service-worker-reset',
@@ -143,6 +178,11 @@ export default defineConfig(({ command }) => ({
         target: 'https://keeptradecut.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/ktc-proxy/, ''),
+      },
+      '/api/lite': {
+        target: apiProxyTarget,
+        changeOrigin: true,
+        secure: false,
       },
       '/api/live': {
         target: apiProxyTarget,
@@ -219,6 +259,7 @@ export default defineConfig(({ command }) => ({
     __APP_VERSION__: JSON.stringify(appVersion),
   },
   plugins: [
+    liteRoutePlugin(),
     devServiceWorkerReset(),
     pageShareMetadataPlugin(),
     versionedIconReferencesPlugin(),
@@ -259,8 +300,8 @@ export default defineConfig(({ command }) => ({
         ignoreURLParametersMatching: [/^utm_/, /^v$/],
         // API URLs must reach nginx/the server sidecar instead of being
         // mistaken for client-side navigations by the installed PWA.
-        navigateFallbackDenylist: [/^\/api(?:\/|$)/],
-          globIgnores: ['**/*.map', 'icons/icon.png'],
+        navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/lite(?:[/?]|$)/],
+        globIgnores: ['**/*.map', 'icons/icon.png', 'lite/**'],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           // Google Fonts stylesheet

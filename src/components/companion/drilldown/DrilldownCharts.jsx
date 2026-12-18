@@ -1,8 +1,9 @@
+import { GROUP_TOOLTIP_MS } from '../../../utils/tooltipTiming';
 /* SVG charts for the player drilldown. Every chart is drawn at its
    container's real pixel width (labels keep their size instead of scaling)
    and falls back to a fixed width for the server render and first paint. */
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fmt, r1, sgn, useChartWidth } from './drilldownChartUtils.js';
 
 /* Text labels drop out by priority instead of overlapping. */
@@ -52,11 +53,31 @@ function Tip({ tip, width }) {
   );
 }
 
+// The pointer highlights the mark immediately. The tip has its own dwell time.
+function useChartTip(grouped) {
+  const [active, setActive] = useState(null);
+  const [visible, setVisible] = useState(null);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const show = (id, fromHover = false) => {
+    clearTimeout(timer.current);
+    setActive(id);
+    if (fromHover && grouped) {
+      setVisible(null);
+      timer.current = setTimeout(() => setVisible(id), GROUP_TOOLTIP_MS);
+    } else {
+      setVisible(id);
+    }
+  };
+  return [active, visible, show];
+}
+
 /* Likely outcome: past games, likely range, season average and projection on
    one scale. With `onSelect`, a past game is also a week filter. */
 export function OutlookChart({ games = [], projected, average, low, high, selectedWeek = null, onSelect, ariaLabel }) {
   const [ref, width, compact] = useChartWidth();
-  const [active, setActive] = useState(null);
+  const [active, visible, show] = useChartTip(games.length > 1);
   const H = compact ? 76 : 100;
   const L = 10;
   const R = 10;
@@ -66,7 +87,7 @@ export function OutlookChart({ games = [], projected, average, low, high, select
   const x = value => L + Math.max(0, Math.min(max, value)) / max * iw;
   const ty = compact ? 38 : 58;
   const band = Number.isFinite(low) && Number.isFinite(high) && high > low;
-  const activeGame = games.find(game => game.week === active) ?? null;
+  const activeGame = games.find(game => game.week === visible) ?? null;
   const selectedGame = games.find(game => game.week === selectedWeek) ?? null;
   return (
     <div className="pdd-chart" ref={ref} role="figure" aria-label={ariaLabel}>
@@ -81,14 +102,14 @@ export function OutlookChart({ games = [], projected, average, low, high, select
             role="button"
             aria-label={game.ariaLabel}
             aria-pressed={onSelect ? game.week === selectedWeek : undefined}
-            aria-expanded={onSelect ? undefined : active === game.week}
-            onPointerEnter={event => { if (event.pointerType === 'mouse') setActive(game.week); }}
-            onPointerLeave={event => { if (event.pointerType === 'mouse') setActive(null); }}
-            onFocus={(event) => { if (event.currentTarget.matches?.(':focus-visible')) setActive(game.week); }}
-            onBlur={() => setActive(null)}
-            onClick={() => { setActive(game.week); onSelect?.(game.week); }}
+            aria-expanded={onSelect ? undefined : visible === game.week}
+            onPointerEnter={event => { if (event.pointerType === 'mouse') show(game.week, true); }}
+            onPointerLeave={event => { if (event.pointerType === 'mouse') show(null); }}
+            onFocus={(event) => { if (event.currentTarget.matches?.(':focus-visible')) show(game.week); }}
+            onBlur={() => show(null)}
+            onClick={() => { show(game.week); onSelect?.(game.week); }}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') setActive(null);
+              if (event.key === 'Escape') show(null);
               else if (onSelect && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(game.week); }
             }}
           >
@@ -251,7 +272,7 @@ export function CategoryShiftChart({ categories = [], average = null, projected 
    behind its average on hover, focus or tap. */
 export function TierChart({ buckets = [], highlight = null, highlightTeam = null, ariaLabel }) {
   const [ref, width, compact] = useChartWidth();
-  const [active, setActive] = useState(null);
+  const [active, visible, show] = useChartTip(buckets.filter(bucket => bucket.ppg != null).length > 1);
   const H = compact ? 128 : 168;
   const T = compact ? 22 : 26;
   const B = compact ? 36 : 40;
@@ -261,7 +282,7 @@ export function TierChart({ buckets = [], highlight = null, highlightTeam = null
   const max = Math.max(10, ...buckets.map(bucket => bucket.ppg ?? 0)) * 1.1;
   const barHeight = bucket => (bucket.ppg == null ? 0 : bucket.ppg / max * ih);
   const labels = [];
-  const activeIndex = buckets.findIndex(bucket => bucket.id === active);
+  const activeIndex = buckets.findIndex(bucket => bucket.id === visible);
   const activeBucket = buckets[activeIndex] ?? null;
   return (
     <div className="pdd-chart" ref={ref} role="figure" aria-label={ariaLabel}>
@@ -282,13 +303,13 @@ export function TierChart({ buckets = [], highlight = null, highlightTeam = null
               tabIndex={0}
               role="button"
               aria-label={bucket.ariaLabel}
-              aria-expanded={active === bucket.id}
-              onPointerEnter={event => { if (event.pointerType === 'mouse') setActive(bucket.id); }}
-              onPointerLeave={event => { if (event.pointerType === 'mouse') setActive(null); }}
-              onFocus={(event) => { if (event.currentTarget.matches?.(':focus-visible')) setActive(bucket.id); }}
-              onBlur={() => setActive(null)}
-              onClick={() => setActive(bucket.id)}
-              onKeyDown={(event) => { if (event.key === 'Escape') setActive(null); }}
+              aria-expanded={visible === bucket.id}
+              onPointerEnter={event => { if (event.pointerType === 'mouse') show(bucket.id, true); }}
+              onPointerLeave={event => { if (event.pointerType === 'mouse') show(null); }}
+              onFocus={(event) => { if (event.currentTarget.matches?.(':focus-visible')) show(bucket.id); }}
+              onBlur={() => show(null)}
+              onClick={() => show(bucket.id)}
+              onKeyDown={(event) => { if (event.key === 'Escape') show(null); }}
             >
               <rect x={cx - colW / 2} y={0} width={colW} height={H} fill="transparent" />
               <rect className="v" x={cx - bw / 2} y={T + ih - h} width={bw} height={h} rx={3} fill={on ? 'var(--color-accent)' : 'var(--color-label-tertiary)'} opacity={on ? 1 : 0.55} />

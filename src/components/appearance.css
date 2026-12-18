@@ -1,0 +1,32 @@
+.display-settings-options.appearance-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  font-size: var(--type-body);
+  font-weight: 700;
+  color: var(--color-label);
+}
+.appearance-options :is(select,input) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 10px;
+  color: var(--color-label);
+  font: inherit;
+  font-weight: 500;
+  border: 1px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-bg-secondary);
+  cursor: pointer;
+}
+.appearance-options :focus-visible { outline: 2px solid var(--signature-text); outline-offset: 2px; }
+.appearance-picker { display: flex; gap: 6px; }
+.appearance-picker input { flex: 0 0 44px; padding: 3px; }
+.appearance-wide { grid-column: 1 / -1; }
+.appearance-options p { font-weight: 500; font-size: var(--type-label); color: var(--color-label-secondary); }
+.display-settings-modal .display-settings-footer { justify-content: flex-end; }
+.display-settings-modal .display-settings-close { font-size: 24px; }
+@media (max-width: 540px) {
+  .display-settings-options.appearance-options { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}

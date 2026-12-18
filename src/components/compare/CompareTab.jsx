@@ -534,7 +534,7 @@ function PlayerSlot({ slotId, label, player, onPick, onClear, onViewPlayer, ktcV
       <button
         type="button"
         onClick={onPick}
-        className={`${slotClassName} flex min-h-[104px] flex-1 flex-col items-center justify-center gap-2 rounded-xl py-5 transition-opacity active:opacity-60`}
+        className={`${slotClassName} flex min-h-[104px] flex-1 flex-col items-center justify-center gap-2 rounded-xl py-5 transition-opacity`}
         data-testid={testId}
         style={{ background: 'var(--color-fill)', border: '1.5px dashed var(--color-separator)' }}
       >

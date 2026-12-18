@@ -34,7 +34,7 @@ export default function SeasonHintBanner({ capability, isEmpty = false, feature,
         type="button"
         disabled={pending}
         onClick={() => hint.changeSeason(hint.targetSeason)}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-opacity active:opacity-70"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-opacity"
         style={{
           background: 'var(--color-signature)',
           color: 'var(--color-signature-fg)',

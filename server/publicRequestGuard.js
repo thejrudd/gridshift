@@ -6,6 +6,7 @@ export function createPublicRequestGuard({
   maxEntries = 1_000,
   maxConcurrent = 100,
   now = () => Date.now(),
+  label = 'Statistics Scores',
 } = {}) {
   const buckets = new Map();
   let concurrent = 0;
@@ -35,14 +36,14 @@ export function createPublicRequestGuard({
         .status(429)
         .set('Cache-Control', 'no-store')
         .set('Retry-After', String(Math.ceil(retryAfterMs / 1_000)))
-        .json({ ok: false, error: 'Statistics Scores is receiving too many requests. Try again shortly.' });
+        .json({ ok: false, error: `${label} is receiving too many requests. Try again shortly.` });
     }
     if (concurrent >= maxConcurrent) {
       return res
         .status(503)
         .set('Cache-Control', 'no-store')
         .set('Retry-After', '1')
-        .json({ ok: false, error: 'Statistics Scores is busy. Try again shortly.' });
+        .json({ ok: false, error: `${label} is busy. Try again shortly.` });
     }
     bucket.timestamps.push(nowMs);
     buckets.set(key, bucket);

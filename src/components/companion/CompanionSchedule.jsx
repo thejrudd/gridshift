@@ -61,7 +61,10 @@ function YouPill() {
 }
 
 function EdgeInfoHint() {
-  const [open, setOpen] = useState(false);
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = hoverOpen || pinned;
+  const close = () => { setHoverOpen(false); setPinned(false); };
   const buttonRef = useRef(null);
   const tooltipId = useId();
 
@@ -69,12 +72,11 @@ function EdgeInfoHint() {
     if (!open) return undefined;
 
     const handlePointerDown = (event) => {
-      if (!buttonRef.current?.contains(event.target)) setOpen(false);
+      if (!buttonRef.current?.contains(event.target)) close();
     };
     const handleKeyDown = (event) => {
       if (event.key !== 'Escape') return;
-      setOpen(false);
-      buttonRef.current?.focus();
+      close();
     };
 
     document.addEventListener('pointerdown', handlePointerDown);
@@ -95,8 +97,12 @@ function EdgeInfoHint() {
         aria-expanded={open}
         aria-controls={open ? tooltipId : undefined}
         aria-describedby={open ? tooltipId : undefined}
-        onClick={() => setOpen((current) => !current)}
-        onBlur={() => setOpen(false)}
+        onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHoverOpen(true); }}
+        onPointerLeave={(event) => { if (event.pointerType === 'mouse') setHoverOpen(false); }}
+        onPointerCancel={() => setHoverOpen(false)}
+        onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setHoverOpen(true); }}
+        onClick={() => { setHoverOpen(false); setPinned((value) => !value); }}
+        onBlur={close}
       >
         i
       </button>

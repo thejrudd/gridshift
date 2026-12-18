@@ -12,6 +12,8 @@ import { createLiveGameSnapshotStore } from './liveGameSnapshots.js';
 import { createLivePlaysArchive, getLivePlaysArchiveConfig } from './livePlaysArchive.js';
 import { createLiveRouter, getLiveConfigStatus } from './liveHandlers.js';
 import { createSeasonScheduleService } from './seasonScheduleService.js';
+import { createLiteScoresRouter } from './liteScoresHandlers.js';
+import { createLiteLeagueRouter } from './liteLeagueHandlers.js';
 import { createStatisticsScoresRouter } from './statisticsScoresHandlers.js';
 import { createFinishedGameDetailStore } from './finishedGameDetails.js';
 import { createPlayerSeasonRouter, createPlayerSeasonService } from './playerSeasonHandlers.js';
@@ -108,6 +110,9 @@ app.use('/api/v1', createV1ServiceRouter({
   balldontlieGateway,
   playerDataService,
 }));
+
+app.use('/api/lite/scores', createLiteScoresRouter());
+app.use('/api/lite/leagues', createLiteLeagueRouter());
 
 app.get('/api/statistics/scores/season-schedule', seasonSchedule.send);
 

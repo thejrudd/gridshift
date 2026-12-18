@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSleeperLeague } from '../context/SleeperContext';
 import { BugIcon } from '@phosphor-icons/react/Bug';
 import { ChatCircleTextIcon } from '@phosphor-icons/react/ChatCircleText';
@@ -74,7 +73,7 @@ export default function Sidebar({
             type="button"
             onClick={onFavoriteTeamClick ?? onMyTeam}
             title={`Open ${favoriteTeam.toUpperCase()} team dashboard`}
-            className="mt-1.5 flex items-center gap-1.5 px-2 py-0.5 rounded-full transition-opacity active:opacity-60"
+            className="mt-1.5 flex items-center gap-1.5 px-2 py-0.5 rounded-full transition-opacity"
             style={{ background: 'var(--color-signature)', color: 'var(--color-signature-fg)' }}
           >
             <span style={{ fontSize: 'var(--type-label)', fontWeight: 700, letterSpacing: '0.05em' }}>
@@ -612,52 +611,9 @@ function SidebarFooterButton({ label, ariaLabel, onClick, children }) {
 }
 
 function SidebarFooterIcon({ as: elementType, label, children, ...props }) {
-  const controlRef = useRef(null);
-  const [tooltipPosition, setTooltipPosition] = useState(null);
-  const [tooltipVisible, setTooltipVisible] = useState(false);
   const FooterElement = elementType;
-
-  const updateTooltipPosition = useCallback(() => {
-    const rect = controlRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setTooltipPosition({
-      left: `${rect.right + 8}px`,
-      top: `${rect.top + rect.height / 2}px`,
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!tooltipVisible) return undefined;
-
-    const sidebar = controlRef.current?.closest('.app-sidebar');
-    window.addEventListener('resize', updateTooltipPosition);
-    sidebar?.addEventListener('scroll', updateTooltipPosition, { passive: true });
-
-    return () => {
-      window.removeEventListener('resize', updateTooltipPosition);
-      sidebar?.removeEventListener('scroll', updateTooltipPosition);
-    };
-  }, [tooltipVisible, updateTooltipPosition]);
-
-  const showTooltip = () => {
-    updateTooltipPosition();
-    setTooltipVisible(true);
-  };
-
   return (
-    <FooterElement
-      {...props}
-      ref={controlRef}
-      className={`sidebar-footer-icon${tooltipVisible ? ' is-tooltip-visible' : ''}`}
-      onMouseEnter={showTooltip}
-      onFocus={showTooltip}
-      onMouseLeave={() => setTooltipVisible(false)}
-      onBlur={() => setTooltipVisible(false)}
-      style={tooltipPosition ? {
-        '--sidebar-footer-tooltip-left': tooltipPosition.left,
-        '--sidebar-footer-tooltip-top': tooltipPosition.top,
-      } : undefined}
-    >
+    <FooterElement {...props} className="sidebar-footer-icon" data-tooltip-group>
       {children}
       <span className="sidebar-footer-tooltip" aria-hidden="true">{label}</span>
     </FooterElement>

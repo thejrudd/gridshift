@@ -779,14 +779,15 @@ export async function fetchStatisticsScoresEspnWeek({
   season,
   phase,
   week,
+  current = false,
   fetcher = fetch,
 } = {}) {
   const parsedSeason = parseSeason(season);
   const parsedWeek = parseWeek(week);
-  if (!parsedSeason || !parsedWeek) throw new Error('A valid NFL season and week are required.');
+  if (!current && (!parsedSeason || !parsedWeek)) throw new Error('A valid NFL season and week are required.');
   const resolvedPhase = normalizePhase(phase);
   const seasonType = resolvedPhase === STATISTICS_SCORES_PHASES.PRESEASON ? 1 : 2;
-  const cacheKey = `${parsedSeason}:${resolvedPhase}:${parsedWeek}`;
+  const cacheKey = current ? 'current' : `${parsedSeason}:${resolvedPhase}:${parsedWeek}`;
   const cached = ESPN_SCORE_CACHE.get(cacheKey);
   if (cached && Date.now() - cached.storedAt < ESPN_SCORE_CACHE_TTL_MS) {
     return {
@@ -802,12 +803,15 @@ export async function fetchStatisticsScoresEspnWeek({
 
   const request = (async () => {
     const url = new URL(ESPN_NFL_SCOREBOARD_URL);
-    url.searchParams.set('seasontype', String(seasonType));
-    url.searchParams.set('week', String(parsedWeek));
-    url.searchParams.set('dates', String(parsedSeason));
+    if (!current) {
+      url.searchParams.set('seasontype', String(seasonType));
+      url.searchParams.set('week', String(parsedWeek));
+      url.searchParams.set('dates', String(parsedSeason));
+    }
     const response = await fetcher(url, {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
+      ...(current && { signal: AbortSignal.timeout(5_000) }),
     });
     let scoreboard = null;
     try {
@@ -820,6 +824,7 @@ export async function fetchStatisticsScoresEspnWeek({
       error.statusCode = response.status;
       throw error;
     }
+    if (current && !Array.isArray(scoreboard?.events)) throw new Error('Invalid NFL scoreboard.');
     const fetchedAt = new Date().toISOString();
     ESPN_SCORE_CACHE.set(cacheKey, { scoreboard, storedAt: Date.now(), fetchedAt });
     return {

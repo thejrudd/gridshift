@@ -537,7 +537,10 @@ describe('canonical trade values', () => {
     });
 
     assert.equal(firstPick.value, secondPick.value);
-    // Picks are not in the player percentile list, so they rank by the players below them.
-    assert.equal(firstPick.value, 85);
+    // The fixture's median first-round pick is 4,300. The top player is
+    // 5,600. Apply the market curve before the one-year discount.
+    assert.equal(firstPick.ktcEntry.oneQBValues.value, 4300);
+    const normalized = Math.round(100 * (4300 / 5600) ** 1.1);
+    assert.equal(firstPick.value, Math.round(normalized * 0.9));
   });
 });

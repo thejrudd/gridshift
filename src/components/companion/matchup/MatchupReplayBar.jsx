@@ -78,7 +78,7 @@ export default function MatchupReplayBar({
   const dragSeek = (value) => {
     const next = value == null || value >= livePosition - 1e-6 ? null : clamp(value, 0, livePosition);
     setDraft(next);
-    startTransition(() => onSeek(next));
+    startTransition(() => onSeek(next, true));
   };
 
   useEffect(() => () => window.clearTimeout(settleTimerRef.current), []);

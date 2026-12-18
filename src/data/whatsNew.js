@@ -17,6 +17,7 @@
 //       anchorMobile: null,            // optional mobile-only override selector
 //       title: 'Tooltip title',
 //       body: 'Tooltip body copy.',
+//       link: null,               // optional { href, label } link opening in a new tab
 //       placement: 'auto',             // 'auto' | 'top' | 'bottom' | 'left' | 'right'
 //       contextKey/copyByContext: null, // optional context-sensitive copy
 //       demoMode/demoWhen: null,        // optional tour-only presentation state
@@ -803,6 +804,39 @@ export const WHATS_NEW = [
           anchorMobile: null,
           title: 'Seeds and clinch marks',
           body: 'Once a team clinches or is eliminated, each division shows playoff seeds and marks such as z for a division title. The key below the table explains each mark.',
+          placement: 'auto',
+        }],
+      },
+    ],
+  },
+  {
+    version: '9.7.0',
+    title: 'Appearance & GridShift Lite',
+    features: [
+      {
+        id: 'display-customization',
+        name: 'Display customization',
+        description: 'Choose GridShift Classic or Minimal, adjust spacing, and set an accent color.',
+        supersedes: ['responsive-display-settings'],
+        steps: [{
+          route: null,
+          anchor: '[data-tour="display-settings"]',
+          anchorMobile: '[data-tour="app-menu"]',
+          title: 'Customize your display',
+          body: 'Open Display from the sidebar or the app menu on a phone. Choose GridShift Classic or Minimal, pick Compact, Comfortable, or Large spacing, and select a preset, team, or custom accent.',
+          placement: 'auto',
+        }],
+      },
+      {
+        id: 'gridshift-lite',
+        name: 'GridShift Lite',
+        description: 'Use a text-only scoreboard and read-only league views for rosters, matchups, and standings.',
+        steps: [{
+          route: { activeTab: 'statistics', statisticsView: 'scores' },
+          anchor: '[data-tour="tab-statistics"]',
+          title: 'Open GridShift Lite',
+          body: 'Lite shows NFL scores and Sleeper league rosters, matchups, and standings in a text-only layout. Use Refresh to fetch fresh data when you need it.',
+          link: { href: '/lite/', label: 'Open Lite in a new tab' },
           placement: 'auto',
         }],
       },

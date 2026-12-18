@@ -80,8 +80,6 @@
 }
 
 .prediction-share-export__header > button:hover { background: var(--color-fill); color: var(--color-label); }
-.prediction-share-export__header > button:active { transform: scale(.97); }
-
 .prediction-share-export__content {
   min-height: 0;
   flex: 1;
@@ -231,10 +229,6 @@
   color: var(--color-label);
 }
 
-.prediction-share-export__card-option:active {
-  transform: scale(.98);
-}
-
 .prediction-share-export__card-option strong {
   min-width: 0;
   color: inherit;
@@ -319,8 +313,6 @@
 
 .prediction-share-export__segments button:hover { border-color: var(--color-separator-opaque); color: var(--color-label); }
 .prediction-share-export__segments button[aria-pressed='true'] { border-color: var(--color-signature); background: var(--color-signature); color: var(--color-signature-fg); }
-.prediction-share-export__segments button:active { transform: scale(.97); }
-
 .prediction-share-export__message,
 .prediction-share-export__privacy {
   margin: 0;
@@ -366,7 +358,6 @@
 
 .prediction-share-export__actions button:first-child { border-color: var(--color-signature); background: var(--color-signature); color: var(--color-signature-fg); }
 .prediction-share-export__actions button:hover:not(:disabled) { color: var(--color-label); }
-.prediction-share-export__actions button:active:not(:disabled) { transform: scale(.97); }
 .prediction-share-export__actions button:disabled { background: var(--color-fill-secondary); color: var(--color-label-secondary); cursor: not-allowed; }
 
 .prediction-share-export__error {
@@ -420,7 +411,6 @@
   transition: transform 120ms cubic-bezier(.32, .72, 0, 1);
 }
 
-.prediction-share-export__requirement button:active { transform: scale(.97); }
 .prediction-share-export__actions button:only-child { grid-column: 1 / -1; }
 
 .prediction-share-screenshot {
@@ -493,8 +483,6 @@
 }
 
 .prediction-share-screenshot__controls button:hover { color: var(--color-label); }
-.prediction-share-screenshot__controls button:active { transform: scale(.97); }
-
 .prediction-share-screenshot[data-controls-visible='false'] .prediction-share-screenshot__controls {
   opacity: 0;
   pointer-events: none;

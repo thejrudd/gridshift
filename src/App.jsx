@@ -319,7 +319,7 @@ function LeagueContextHeader({
       <button
         type="button"
         onClick={onSwitchLeague}
-        className="inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 px-2.5 py-1 rounded-lg active:opacity-70"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 px-2.5 py-1 rounded-lg"
         style={{
           background: 'var(--color-fill)',
           color: 'var(--color-label-secondary)',
@@ -595,7 +595,7 @@ function AppInner() {
     predictionSyncConflict,
     resolvePredictionSyncConflict,
   } = usePredictions();
-  const { darkMode, toggleDarkMode, favoriteTeam, displaySize, setDisplaySize } = useTheme();
+  const { darkMode, toggleDarkMode, favoriteTeam } = useTheme();
   const { enabled: draftSyncEnabled } = useDraftSync();
   const fileInputRef = useRef(null);
   const contentAreaRef = useRef(null);
@@ -3173,8 +3173,6 @@ function AppInner() {
       {displaySettingsOpen && (
         <Suspense fallback={<ModalLoading label="Loading display settings" />}>
           <DisplaySettingsModal
-            displaySize={displaySize}
-            onChange={setDisplaySize}
             onClose={() => setDisplaySettingsOpen(false)}
           />
         </Suspense>

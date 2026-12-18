@@ -1588,7 +1588,7 @@ function RankingsExportMenu({ compact = false, align = 'right', className = '', 
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(current => !current)}
-          className="companion-rankings-search-toggle grid shrink-0 place-items-center transition-colors active:opacity-70"
+          className="companion-rankings-search-toggle grid shrink-0 place-items-center transition-colors"
           style={{
             background: open ? 'var(--color-signature)' : 'var(--color-fill)',
             border: '1px solid var(--color-separator)',

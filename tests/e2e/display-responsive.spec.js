@@ -40,13 +40,15 @@ test('display size defaults, applies live, and persists from the desktop sidebar
   await page.getByRole('button', { name: 'Display', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Display settings' });
   await expect(dialog).toBeVisible();
-  const comfortable = dialog.getByRole('radio', { name: /Comfortable/ });
-  await expect(comfortable).toHaveAttribute('aria-checked', 'true');
-  await comfortable.focus();
-  await page.keyboard.press('ArrowRight');
-  const large = dialog.getByRole('radio', { name: /Large/ });
-  await expect(large).toBeFocused();
-  await expect(large).toHaveAttribute('aria-checked', 'true');
+  const size = dialog.getByRole('combobox', { name: 'Spacing' });
+  await expect(size).toHaveValue('comfortable');
+  await size.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(size).toHaveValue('large');
+  await dialog.getByLabel('Style', { exact: true }).selectOption('minimal');
+  await expect(page.locator('html')).toHaveAttribute('data-style', 'minimal');
+  await dialog.getByLabel('Appearance', { exact: true }).selectOption('dark');
+  await expect(page.locator('html')).toHaveClass(/dark/);
   await expect(page.locator('html')).toHaveAttribute('data-display-size', 'large');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('gridshift-display-size'))).toBe('large');
 
@@ -81,10 +83,10 @@ test('display settings are available from the collapsed rail and mobile menu', a
   await page.getByRole('button', { name: 'Display', exact: true }).click();
   const mobileDialog = page.getByRole('dialog', { name: 'Display settings' });
   await expect(mobileDialog).toBeVisible();
-  await mobileDialog.getByRole('radio', { name: /Large/ }).click();
+  await mobileDialog.getByRole('combobox', { name: 'Spacing' }).selectOption('large');
   await expect(mobileDialog.getByRole('button', { name: 'Done' })).toBeVisible();
   await expect.poll(() => mobileDialog.locator('.display-settings-options').evaluate((element) => (
-    element.scrollHeight > element.clientHeight
+    element.scrollWidth <= element.clientWidth
   ))).toBe(true);
 });
 

@@ -1,3 +1,4 @@
+import { GROUP_TOOLTIP_MS } from '../utils/tooltipTiming';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getWeeklyStats } from '../api/sleeperApi';
@@ -476,6 +477,16 @@ const PlayerStatsVisual = ({
   const historicalScheduleRequestsRef = useRef(new Set());
   const mountedRef = useRef(false);
   const [hoveredWeek, setHoveredWeek] = useState(null);
+  const weekHoverTimer = useRef(null);
+  const pendingWeek = useRef(null);
+  useEffect(() => () => clearTimeout(weekHoverTimer.current), []);
+
+  const clearWeekHover = () => {
+    clearTimeout(weekHoverTimer.current);
+    weekHoverTimer.current = null;
+    pendingWeek.current = null;
+    setHoveredWeek(null);
+  };
   const [tappedWeek, setTappedWeek] = useState(null);
   const [scaleMode, setScaleMode] = useState(SCALE_MODES.LINEAR);
 
@@ -847,7 +858,6 @@ const PlayerStatsVisual = ({
             width={chartWidth}
             height={chartHeight}
             viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-            onMouseLeave={() => setHoveredWeek(null)}
           >
             <defs>
               {rows.map((row, index) => row.opponentGradientStops ? (
@@ -988,13 +998,11 @@ const PlayerStatsVisual = ({
 		                const x = chartMargins.left + dataXInset + (rows.length > 1 ? index * step : dataPlotWidth / 2);
 	                const hitWidth = Math.max(24 * visualScale, step * 0.74);
                 const interactionState = { row, x, y: chartMargins.top + 12 };
-                const setMouseInteractionState = (event) => {
-                  setHoveredWeek({
-                    ...interactionState,
-                    clientX: event.clientX,
-                    clientY: event.clientY,
-                  });
-                };
+                const getPointerState = (event) => ({
+                  ...interactionState,
+                  clientX: event.clientX,
+                  clientY: event.clientY,
+                });
                 return (
                   <rect
                     key={`hit-${row.week}`}
@@ -1006,12 +1014,42 @@ const PlayerStatsVisual = ({
                     role="button"
                     tabIndex="0"
                     aria-label={`Show Week ${row.week} details${row.opponent ? ` ${row.locationPrefix ?? 'vs'} ${row.opponent}` : ''}`}
-                    onMouseEnter={setMouseInteractionState}
-                    onMouseMove={setMouseInteractionState}
-                    onClick={() => setTappedWeek(interactionState)}
+                    onPointerEnter={(event) => {
+                      if (event.pointerType !== 'mouse') return;
+                      clearWeekHover();
+                      pendingWeek.current = getPointerState(event);
+                      if (rows.length === 1) {
+                        setHoveredWeek(pendingWeek.current);
+                        return;
+                      }
+                      weekHoverTimer.current = setTimeout(() => {
+                        weekHoverTimer.current = null;
+                        setHoveredWeek(pendingWeek.current);
+                      }, GROUP_TOOLTIP_MS);
+                    }}
+                    onPointerMove={(event) => {
+                      if (event.pointerType !== 'mouse' || !pendingWeek.current) return;
+                      pendingWeek.current = getPointerState(event);
+                      if (weekHoverTimer.current == null) setHoveredWeek(pendingWeek.current);
+                    }}
+                    onPointerLeave={(event) => {
+                      if (event.pointerType === 'mouse') clearWeekHover();
+                    }}
+                    onFocus={(event) => {
+                      if (!event.currentTarget.matches(':focus-visible')) return;
+                      clearWeekHover();
+                      const bounds = event.currentTarget.getBoundingClientRect();
+                      setHoveredWeek({ ...interactionState, clientX: bounds.left + bounds.width / 2, clientY: bounds.top });
+                    }}
+                    onBlur={clearWeekHover}
+                    onClick={() => {
+                      clearWeekHover();
+                      setTappedWeek(interactionState);
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
+                        clearWeekHover();
                         setTappedWeek(interactionState);
                       }
                     }}

@@ -8,6 +8,9 @@ Routing table: match the task to a section, open the listed files, and read the 
 
 | Task involves | Section |
 | --- | --- |
+| Lite text-only pages | `public/lite/` and `vite.config.js`. See [Lite](Lite.md). |
+| Press feedback, cancellation and reduced motion | `src/utils/pressFeedback.js`, installed once in `src/main.jsx`. See `tests/e2e/press-feedback.spec.js`. |
+| Tooltip timing | `src/utils/tooltipTiming.js` sets the group delay. `src/utils/titleTooltips.js` handles HTML titles. Use `data-tooltip-group` for a cluster and `data-tooltip-standalone` for a single hint. Custom cards own their triggers. See `tests/e2e/tooltip-timing.spec.js`. |
 | Shell, tabs, sidebar, sub-navs, routing chrome | [Navigation And Layout](#navigation-and-layout) |
 | Global search palette, query parsing, search index | [Global Search](#global-search) |
 | Display density, type tokens, page frames | [Display Size, Typography, And Wide Layouts](#display-size-typography-and-wide-layouts) |
@@ -87,7 +90,9 @@ Read first: [[Global Search]] (measurements, the load-bearing matching rules, an
 
 | File | Owns |
 | --- | --- |
-| `src/utils/displayPreferences.js` | Preset values, normalization, storage key, root attribute application |
+| `src/utils/displayPreferences.js` | Appearance defaults, legacy storage, spacing and contrast |
+| `src/context/ThemeProvider.jsx`, `src/hooks/useAppearance.js` | Apply style and color mode. Load and save preferences. |
+| `src/minimal.css`, `src/components/companion/useMinimalStats.js` | Minimal artwork and section controls |
 | `src/context/ThemeContext.jsx` | Display preference state and setter |
 | `src/components/DisplaySettingsModal.jsx` | Centered Compact/Comfortable/Large chooser |
 | `src/components/Sidebar.jsx`, `src/components/ActionSheet.jsx` | Desktop, collapsed-rail, and mobile entry points |

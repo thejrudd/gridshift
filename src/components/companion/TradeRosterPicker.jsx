@@ -183,7 +183,7 @@ function SearchGuide({ onExample }) {
           <div className="flex flex-wrap gap-1.5">
             {chips.map(chip => (
               <button key={chip} onClick={() => onExample(chip)}
-                className="px-2.5 py-1 rounded-full text-xs font-medium transition-opacity active:opacity-60"
+                className="px-2.5 py-1 rounded-full text-xs font-medium transition-opacity"
                 style={{ background: 'var(--color-fill)', color: 'var(--color-label-secondary)' }}>
                 {chip}
               </button>

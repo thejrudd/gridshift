@@ -1,7 +1,8 @@
 // ── CompareTradePanel ─────────────────────────────────────────────────────────
 // Compare two players with the shared GridShift Trade value scale and market context.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { GROUP_TOOLTIP_MS } from '../../utils/tooltipTiming.js';
 import { fetchKtcPlayers, findKtcPlayer, getKtcValue, fmtKtcValue, applyKtcMultipliers, computeKtcMultipliers } from '../../utils/ktcApi';
 import { useSleeperBase } from '../../context/SleeperContext';
 import { calcPointsFromTotals } from '../../utils/scoringEngine';
@@ -1155,13 +1156,55 @@ function fmtTrend(v) {
 // ── InfoTooltip ───────────────────────────────────────────────────────────────
 
 function InfoTooltip({ text, position = 'above' }) {
-  const [open, setOpen] = useState(false);
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const timerRef = useRef(null);
+  const buttonRef = useRef(null);
+  const tooltipId = useId();
+  const open = hoverOpen || pinned;
+  const closeHover = () => {
+    window.clearTimeout(timerRef.current);
+    setHoverOpen(false);
+  };
+  useEffect(() => {
+    const dismiss = (event) => {
+      if (event.type === 'keydown' ? event.key !== 'Escape' : buttonRef.current?.contains(event.target)) return;
+      closeHover();
+      setPinned(false);
+    };
+    document.addEventListener('keydown', dismiss);
+    document.addEventListener('pointerdown', dismiss);
+    return () => {
+      window.clearTimeout(timerRef.current);
+      document.removeEventListener('keydown', dismiss);
+      document.removeEventListener('pointerdown', dismiss);
+    };
+  }, []);
   return (
     <div className="relative" style={{ display: 'inline-flex', alignItems: 'center' }}>
       <button
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        onClick={() => setOpen(v => !v)}
+        ref={buttonRef}
+        type="button"
+        data-compare-value-help
+        aria-describedby={open ? tooltipId : undefined}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== 'mouse') return;
+          if (event.currentTarget.closest('.trade-compare-context__grid')?.querySelectorAll('[data-compare-value-help]').length > 1) {
+            timerRef.current = window.setTimeout(() => setHoverOpen(true), GROUP_TOOLTIP_MS);
+          } else {
+            setHoverOpen(true);
+          }
+        }}
+        onPointerLeave={(event) => { if (event.pointerType === 'mouse') closeHover(); }}
+        onPointerCancel={closeHover}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(':focus-visible')) {
+            window.clearTimeout(timerRef.current);
+            setHoverOpen(true);
+          }
+        }}
+        onBlur={() => { closeHover(); setPinned(false); }}
+        onClick={() => { closeHover(); setPinned((value) => !value); }}
         aria-label="More info"
         style={{
           width: 14, height: 14, borderRadius: '50%',
@@ -1175,6 +1218,8 @@ function InfoTooltip({ text, position = 'above' }) {
       </button>
       {open && (
         <div
+          id={tooltipId}
+          role="tooltip"
           className="absolute z-[9999] rounded-lg px-3 py-2 text-xs leading-relaxed"
           style={{
             [position === 'above' ? 'bottom' : 'top']: '100%',

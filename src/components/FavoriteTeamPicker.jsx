@@ -190,7 +190,7 @@ export default function FavoriteTeamPicker({ onClose }) {
             <button
               type="button"
               onClick={handleClear}
-              className="w-full py-3.5 rounded-2xl text-sm font-semibold transition-opacity active:opacity-60 mb-4"
+              className="w-full py-3.5 rounded-2xl text-sm font-semibold transition-opacity mb-4"
               style={{
                 background: 'var(--color-fill)',
                 color: 'var(--color-accent-red)',

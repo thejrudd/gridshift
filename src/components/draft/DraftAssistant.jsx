@@ -1,3 +1,4 @@
+import { GROUP_TOOLTIP_MS } from '../../utils/tooltipTiming.js';
 import { buildUpcomingDraftWindow } from '../../utils/draftAssistant/pickProgress.js';
 import { Fragment, memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -1734,8 +1735,27 @@ function clampDraftModelWeightInput(value) {
 
 function DraftModelWeightInfo({ label, description }) {
   const buttonRef = useRef(null);
-  const tooltipRef = useRef(null);
   const [open, setOpen] = useState(false);
+  const timer = useRef(null);
+  const close = useCallback(() => {
+    clearTimeout(timer.current);
+    setOpen(false);
+  }, []);
+  const show = () => {
+    clearTimeout(timer.current);
+    setOpen(true);
+  };
+  useEffect(() => {
+    const onKey = event => { if (event.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      clearTimeout(timer.current);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [close]);
+  const tooltipRef = useRef(null);
   const [position, setPosition] = useState(null);
   const tooltipId = `draft-model-weight-info-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
@@ -1763,10 +1783,8 @@ function DraftModelWeightInfo({ label, description }) {
 
     updatePosition();
     window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
     return () => {
       window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
     };
   }, [open]);
 
@@ -1777,14 +1795,14 @@ function DraftModelWeightInfo({ label, description }) {
         type="button"
         aria-label={`${label} details`}
         aria-describedby={open ? tooltipId : undefined}
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onClick={() => setOpen(true)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') setOpen(false);
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') timer.current = setTimeout(show, GROUP_TOOLTIP_MS);
         }}
+        onPointerLeave={(event) => { if (event.pointerType === 'mouse') close(); }}
+        onPointerCancel={close}
+        onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) show(); }}
+        onBlur={close}
+        onClick={show}
       >
         i
       </button>

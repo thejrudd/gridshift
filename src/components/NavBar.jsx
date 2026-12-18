@@ -80,7 +80,7 @@ export default function NavBar({ darkMode, onToggleDarkMode, onMenuOpen, onSearc
             onClick={onConnectLeague}
             data-tour="connect-league"
             aria-label="Connect league"
-            className="inline-flex h-11 shrink-0 items-center active:opacity-70"
+            className="inline-flex h-11 shrink-0 items-center"
           >
             <span
               className="nav-bar-connect-pill inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold"

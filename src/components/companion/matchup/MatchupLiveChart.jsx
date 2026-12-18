@@ -1,5 +1,6 @@
 import { startTransition, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatWinProbability } from '../../../utils/liveWinProbability.js';
+import { matchupChartPath } from '../../../utils/matchupChartPath.js';
 import { getSeriesPointAt, isNotablePlay } from '../../../utils/matchupReplay.js';
 
 // Win chance (default) or Lead over the week, on the kickoff-window axis.
@@ -25,6 +26,8 @@ function signed(value, digits = 1) {
 
 export default function MatchupLiveChart({
   view = 'wp',
+  animateEntrance = true,
+  scrubbing = false,
   axis,
   series,
   events,
@@ -59,6 +62,21 @@ export default function MatchupLiveChart({
   }, []);
 
   const position = at ?? livePosition;
+  const traceRef = useRef(null);
+  // Retain the outgoing trace until the wipe reaches the new replay time.
+  // Only the SVG clip animates. Scores and replay state update immediately.
+  const [trace, setTrace] = useState(() => ({
+    position, view, scrubbing, motion: animateEntrance ? { kind: 'draw', from: 0 } : null,
+  }));
+  if (position !== trace.position || view !== trace.view || scrubbing !== trace.scrubbing) {
+    const rewind = !scrubbing && view === trace.view && at != null && position < trace.position;
+    const opening = !scrubbing && view === trace.view && at == null && trace.motion?.kind === 'draw';
+    setTrace({ position, view, scrubbing, motion: rewind
+      ? { kind: 'rewind', from: trace.position }
+      : opening ? trace.motion : null });
+  }
+  const { motion } = trace;
+  const through = motion?.kind === 'rewind' ? motion.from : position;
   const oppKey = mineKey === 'a' ? 'b' : 'a';
   const isLead = view === 'lead';
   const valueOf = (point) => {
@@ -73,8 +91,9 @@ export default function MatchupLiveChart({
     const W = width;
     const H = W < 480 ? 210 : Math.round(Math.min(300, Math.max(220, W * 0.46)));
     const current = getSeriesPointAt(series, at);
-    const visible = series.filter((point) => Number(point.x) <= position + 1e-6);
-    const path = [...visible, { ...current, x: position }];
+    const visible = series.filter((point) => Number(point.x) <= through + 1e-6);
+    const last = through === position ? current : getSeriesPointAt(series, through);
+    const path = [...visible, { ...last, x: through }];
     let domain;
     let ticks;
     let label;
@@ -96,25 +115,20 @@ export default function MatchupLiveChart({
       label = (value) => `${value}%`;
     }
     const longest = Math.max(...ticks.map((value) => label(value).length));
-    const m = { t: 12, r: 8, b: 26, l: longest * 7 + 12 };
+    const m = { t: 12, r: 12, b: 26, l: longest * 7 + 12 };
     const plotW = W - m.l - m.r;
     const x = (p) => m.l + Math.min(1, Math.max(0, p)) * plotW;
     const y = (value) => m.t + (1 - (value - domain[0]) / (domain[1] - domain[0])) * (H - m.t - m.b);
     const mid = isLead ? 0 : 50;
     const points = path.map((point) => [x(Number(point.x) || 0), y(valueOf(point))]);
-    let line = '';
-    points.forEach(([px, py], index) => {
-      if (!index) { line += `M${px},${py}`; return; }
-      if (isLead) line += `H${px}V${py}`; // scores move in steps
-      else line += `L${px},${py}`;
-    });
+    const line = matchupChartPath(points, isLead);
     const area = points.length
       ? `${line}V${y(mid)}H${points[0][0]}Z`
       : '';
     const pointByEvent = new Map(series.filter((point) => point.eventId).map((point) => [point.eventId, point]));
     const dots = events
       // Every play moves the line; only notable ones get a dot.
-      .filter((event) => Number(event.progress) <= position + 1e-6 && isNotablePlay(event))
+      .filter((event) => Number(event.progress) <= through + 1e-6 && isNotablePlay(event))
       .map((event) => {
         const point = pointByEvent.get(event.id);
         if (!point) return null;
@@ -141,7 +155,33 @@ export default function MatchupLiveChart({
     return { W, H, m, x, y, mid, ticks, label, line, area, dots, projection, current, selected, plotW };
     // valueOf depends only on view and mineKey, both listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at, events, isLead, mineKey, position, selectedPlayId, series, width]);
+  }, [at, events, isLead, mineKey, position, selectedPlayId, series, through, width]);
+
+  const startX = motion && model ? model.x(motion.from) : 0;
+  const endX = motion && model ? model.x(position) : 0;
+  useLayoutEffect(() => {
+    const node = traceRef.current;
+    if (!motion || !node) return undefined;
+    const finish = () => setTrace((prev) => prev.motion === motion ? { ...prev, motion: null } : prev);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (reduced.matches || !node.animate || startX === endX) {
+      finish();
+      return undefined;
+    }
+    const frame = (x) => ({ clipPath: `inset(0px ${width - x}px 0px 0px)` });
+    const animation = node.animate([frame(startX), frame(endX)], {
+      duration: motion.kind === 'draw' ? 950 : 360,
+      easing: 'cubic-bezier(0.33, 0.66, 0.67, 1)',
+      fill: 'both',
+    });
+    animation.onfinish = finish;
+    reduced.addEventListener('change', finish);
+    return () => {
+      reduced.removeEventListener('change', finish);
+      animation.onfinish = null;
+      animation.cancel();
+    };
+  }, [motion, width, startX, endX]);
 
   const positionFromEvent = (event) => {
     const svg = event.currentTarget.ownerSVGElement ?? event.currentTarget;
@@ -153,6 +193,7 @@ export default function MatchupLiveChart({
     let best = null;
     let bestDistance = SNAP_RADIUS;
     model.dots.forEach((dot) => {
+      if (dot.p > position + 1e-6) return;
       const distance = Math.hypot(dot.cx - px, dot.cy - py);
       if (distance < bestDistance) { bestDistance = distance; best = dot; }
     });
@@ -161,12 +202,12 @@ export default function MatchupLiveChart({
 
   // Scrubbing re-renders the whole matchup page; as a transition it never
   // holds back the hover line, which follows the pointer directly.
-  const dragSeek = (p) => startTransition(() => onSeek(p >= livePosition - 1e-6 ? null : p));
+  const dragSeek = (p) => startTransition(() => onSeek(p >= livePosition - 1e-6 ? null : p, true));
   const onPointerDown = (event) => {
     if (!model || event.button !== 0) return;
     const { px, py, p } = positionFromEvent(event);
     const dot = hitDot(px, py);
-    if (dot) { onSelectPlay(dot.id); return; }
+    if (dot) { setHover(null); onSelectPlay(dot.id); return; }
     event.preventDefault();
     draggingRef.current = true;
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -200,7 +241,7 @@ export default function MatchupLiveChart({
   };
 
   return (
-    <div className="matchup-live-chart" ref={boxRef}>
+    <div className="matchup-live-chart" ref={boxRef} data-chart-motion={motion?.kind ?? 'idle'}>
       {model && (
         <svg
           width="100%"
@@ -231,13 +272,9 @@ export default function MatchupLiveChart({
             </g>
           ))}
           <rect x={model.x(position)} y={model.m.t} width={Math.max(0, model.x(1) - model.x(position))} height={model.H - model.m.t - model.m.b} className="matchup-live-chart__future" />
-          {[['above', mineColor], ['below', oppColor]].map(([part, color]) => (
-            <g key={part} clipPath={`url(#${clipId}-${part})`}>
-              <path d={model.area} fill={color} className="matchup-live-chart__area" />
-              <path d={model.line} stroke={color} className="matchup-live-chart__line" />
-            </g>
-          ))}
-          {model.projection && (
+          {!final && <line x1={model.x(livePosition)} x2={model.x(livePosition)} y1={model.m.t} y2={model.H - model.m.b} className="matchup-live-chart__live" />}
+          {at != null && <line x1={model.x(position)} x2={model.x(position)} y1={model.m.t} y2={model.H - model.m.b} className="matchup-live-chart__replay" />}
+          {!motion && model.projection && (
             <g>
               <line {...model.projection} className="matchup-live-chart__projection" />
               {model.x(1) - model.x(position) > 90 && (
@@ -247,20 +284,26 @@ export default function MatchupLiveChart({
               )}
             </g>
           )}
-          {model.dots.map((dot) => (
-            <circle
-              key={dot.id}
-              cx={dot.cx}
-              cy={dot.cy}
-              r={3.5}
-              className={`matchup-live-chart__dot${dot.negative && !dot.shared ? ' is-negative' : ''}`}
-              fill={dot.shared ? 'var(--color-signature)' : dot.negative ? undefined : (dot.side === 'mine' ? mineColor : oppColor)}
-            />
-          ))}
-          {!final && <line x1={model.x(livePosition)} x2={model.x(livePosition)} y1={model.m.t} y2={model.H - model.m.b} className="matchup-live-chart__live" />}
-          {at != null && <line x1={model.x(position)} x2={model.x(position)} y1={model.m.t} y2={model.H - model.m.b} className="matchup-live-chart__replay" />}
-          <circle cx={model.x(position)} cy={model.y(valueOf(model.current))} r={4.5} className="matchup-live-chart__now" />
-          {model.selected && (() => {
+          <g ref={traceRef}>
+            {[['above', mineColor], ['below', oppColor]].map(([part, color]) => (
+              <g key={part} clipPath={`url(#${clipId}-${part})`}>
+                <path d={model.area} fill={color} className="matchup-live-chart__area" />
+                <path d={model.line} stroke={color} className="matchup-live-chart__line" />
+              </g>
+            ))}
+            {model.dots.map((dot) => {
+              const team = dot.side === 'mine' ? mineColor : oppColor;
+              const color = dot.shared ? 'var(--color-signature)' : dot.negative ? 'var(--color-accent-red)' : team;
+              return (
+                <g key={dot.id} transform={`translate(${dot.cx} ${dot.cy})`}>
+                  <circle r={7.7} stroke={color} strokeWidth={1.1} fill={color} fillOpacity={0.2} />
+                  <circle r={5.3} fill={color} className={`matchup-live-chart__dot${dot.negative && !dot.shared ? ' is-negative' : ''}`} />
+                </g>
+              );
+            })}
+          </g>
+          {!motion && !model.dots.some((dot) => Math.abs(dot.p - position) < 1e-6) && <circle cx={model.x(position)} cy={model.y(valueOf(model.current))} r={4.5} className="matchup-live-chart__now" />}
+          {!motion && model.selected && (() => {
             const { cx, cy, event, point } = model.selected;
             const value = isLead
               ? `${valueOf(point) >= 0 ? 'UP' : 'DOWN'} ${Math.abs(valueOf(point)).toFixed(1)}`
@@ -273,17 +316,18 @@ export default function MatchupLiveChart({
                 ? `${value} · ${signed(event.swingMine, 0)}% WIN`
                 : value,
             ];
-            const boxW = Math.max(...lines.map((text) => text.length)) * 6.4 + 16;
+            const boxW = Math.min(model.W - 8, Math.max(...lines.map((text) => text.length)) * 7.5 + 16);
             const right = cx + 14 + boxW <= model.W - model.m.r;
-            const bx = right ? cx + 14 : cx - 14 - boxW;
-            const by = Math.max(model.m.t, Math.min(model.H - model.m.b - 38, cy - 19));
+            const bx = right ? cx + 14 : Math.max(4, cx - 14 - boxW);
+            const offset = bx + boxW > cx - 12 && !right ? (cy > model.H / 2 ? -35 : 35) : 0;
+            const by = Math.max(model.m.t, Math.min(model.H - model.m.b - 38, cy - 19 + offset));
             return (
               <g className="matchup-live-chart__selected" pointerEvents="none">
                 <line x1={cx} x2={cx} y1={model.m.t} y2={model.H - model.m.b} />
-                <circle cx={cx} cy={cy} r={8} />
+                <circle cx={cx} cy={cy} r={10} />
                 <rect x={bx} y={by} width={boxW} height={38} rx={8} />
                 {lines.map((text, index) => (
-                  <text key={text} x={bx + 8} y={by + 15 + index * 14}>{text}</text>
+                  <text key={text} textLength={Math.min(text.length * 7.5, boxW - 16)} lengthAdjust="spacingAndGlyphs" x={bx + 8} y={by + 15 + index * 14}>{text}</text>
                 ))}
               </g>
             );
@@ -291,8 +335,8 @@ export default function MatchupLiveChart({
           {hover && (
             <line x1={hover.px} x2={hover.px} y1={model.m.t} y2={model.H - model.m.b} className="matchup-live-chart__hover" />
           )}
-          {hover?.snap && (
-            <circle cx={hover.snap.cx} cy={hover.snap.cy} r={7} className="matchup-live-chart__snap" pointerEvents="none" />
+          {hover?.snap && hover.snap.id !== selectedPlayId && (
+            <circle cx={hover.snap.cx} cy={hover.snap.cy} r={10} className="matchup-live-chart__snap" pointerEvents="none" />
           )}
           <rect
             x={model.m.l}

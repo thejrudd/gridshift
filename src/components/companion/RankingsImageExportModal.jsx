@@ -74,7 +74,7 @@ export default function RankingsImageExportModal({
             type="button"
             aria-label="Close image export"
             onClick={onClose}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors active:scale-[0.97]"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors"
             style={{ background: 'var(--color-fill)', color: 'var(--color-label-secondary)' }}
           >
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -116,7 +116,7 @@ export default function RankingsImageExportModal({
                   type="button"
                   aria-pressed={normalizedCount === value}
                   onClick={() => setCount(String(value))}
-                  className="min-h-11 min-w-11 rounded-xl px-3 text-sm font-bold tabular-nums transition-colors active:scale-[0.97]"
+                  className="min-h-11 min-w-11 rounded-xl px-3 text-sm font-bold tabular-nums transition-colors"
                   style={{
                     background: normalizedCount === value ? 'var(--color-signature)' : 'var(--color-fill)',
                     color: normalizedCount === value ? 'var(--color-signature-fg)' : 'var(--color-label-secondary)',
@@ -178,7 +178,7 @@ export default function RankingsImageExportModal({
             type="button"
             onClick={onClose}
             disabled={isExporting}
-            className="min-h-11 rounded-xl px-5 text-sm font-bold transition-colors active:scale-[0.97] disabled:opacity-50"
+            className="min-h-11 rounded-xl px-5 text-sm font-bold transition-colors disabled:opacity-50"
             style={{ background: 'var(--color-fill)', color: 'var(--color-label-secondary)' }}
           >
             Cancel
@@ -186,7 +186,7 @@ export default function RankingsImageExportModal({
           <button
             type="submit"
             disabled={!normalizedCount || isExporting}
-            className="min-h-11 rounded-xl px-5 text-sm font-extrabold transition-opacity active:scale-[0.97] disabled:opacity-50"
+            className="min-h-11 rounded-xl px-5 text-sm font-extrabold transition-opacity disabled:opacity-50"
             style={{ background: 'var(--color-signature)', color: 'var(--color-signature-fg)' }}
           >
             {isExporting ? 'Creating image…' : `Download top ${normalizedCount || 1}`}

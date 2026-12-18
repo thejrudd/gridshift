@@ -90,6 +90,8 @@ Pass `title=""` to suppress the row's default native tooltip when a custom hover
 
 Use explicit `gridTemplate` and `columnGridTemplate` values when a screen has fixed metric columns. Avoid relying on implicit CSS grid placement for logos, statuses, or metrics.
 
+Minimal appearance adds independent stats controls to matchup and roster sections. Matchup Starters also controls masthead projections and season summaries. Bench controls the masthead bench totals. The sections keep primary scores, kickoff and game status, and player actions visible. Roster sections hide positional rank and per-game averages while keeping season points visible.
+
 ## Contrast And Badges
 
 Team gradients are not uniform. Text can be readable on the left side of a row and unreadable on the right side, or vice versa.

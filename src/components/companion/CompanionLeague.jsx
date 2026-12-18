@@ -19,6 +19,8 @@ import {
 import { POSITION_COLORS } from '../../utils/companionAssetVisuals.js';
 import { pickReadableForeground } from '../../utils/teamVisualTheme.js';
 import { getDraftSlotForRoster } from '../../utils/draftPickDisplay.js';
+import { MinimalStatsToggle } from './MinimalStats.jsx';
+import { useMinimalStats } from './useMinimalStats.js';
 import CompanionPlayerRow, {
   CompanionPlayerAction,
   CompanionPlayerMetric,
@@ -374,6 +376,7 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
     activeScoringSettings,
   } = useSleeperBase();
   const { darkMode } = useTheme();
+  const stats = useMinimalStats();
   const isCompactPhone = useMediaQuery(COMPACT_PHONE_QUERY);
   const useMobilePreviewSheet = useMediaQuery(MOBILE_SHEET_QUERY);
   const useMobileTeamMenu = useMobilePreviewSheet;
@@ -595,7 +598,7 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
             >
               <div />
               {!isCompactPhone && <div />}
-              <span className={metricHeaderClass} style={metricHeaderStyle}>Rank</span>
+              <span className={metricHeaderClass} style={metricHeaderStyle}>{stats.anyShown ? 'Rank' : null}</span>
               <span className={metricHeaderClass} style={metricHeaderStyle}>Season</span>
             </div>
             <div />
@@ -628,6 +631,7 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
               }}
             >
               <h2 className="gs-text-meta">{pos}</h2>
+              {grouped[pos]?.length > 0 && <MinimalStatsToggle stats={stats} section={pos} />}
             </div>,
             ...(grouped[pos] ?? []).map(player => (
               <LeagueResponsivePlayerRow
@@ -636,6 +640,7 @@ function LeagueRosterView({ onTradePlayer, onViewPlayer = null, tradeDisabled = 
                 layout={layout}
                 isCompactPhone={isCompactPhone}
                 statsPending={statsLoading}
+                showStats={stats.shows(pos)}
                 onSelect={() => {
                   if (useMobilePreviewSheet) setSelectedPlayerId(player.id);
                   else onViewPlayer?.(player.id);
@@ -681,7 +686,7 @@ function LeagueStatsLoadingBanner() {
   return <StatsProgressBanner progress={statsProgress} className="mx-4 mb-4" />;
 }
 
-function LeagueResponsivePlayerRow({ player, onSelect, onTrade, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available right now.', layout, isCompactPhone, statsPending = false }) {
+function LeagueResponsivePlayerRow({ player, onSelect, onTrade, tradeDisabled = false, tradeDisabledTitle = 'Trade is not available right now.', layout, isCompactPhone, showStats = true, statsPending = false }) {
   const { darkMode } = useTheme();
   const metaSegments = getLeagueMetaSegments(player);
   const rankLabel = formatLeagueRankLabel(player.rank);
@@ -701,7 +706,7 @@ function LeagueResponsivePlayerRow({ player, onSelect, onTrade, tradeDisabled = 
           compact={isCompactPhone}
           metaSegments={metaSegments}
           gridTemplate={rowTemplate}
-          columnGridTemplate={layout.metricTemplate}
+          columnGridTemplate={showStats ? layout.metricTemplate : isCompactPhone ? '20px 58px' : 'auto 1fr 80px'}
           status={null}
           columns={[
             isCompactPhone && (
@@ -719,7 +724,7 @@ function LeagueResponsivePlayerRow({ player, onSelect, onTrade, tradeDisabled = 
               />
             ),
             !isCompactPhone && <div key="spacer" />,
-            <CompanionPlayerMetric
+            showStats && <CompanionPlayerMetric
               key="rank"
               value={rankLabel ?? '—'}
               title={formatLeagueRankTitle(player.rank)}
@@ -730,7 +735,7 @@ function LeagueResponsivePlayerRow({ player, onSelect, onTrade, tradeDisabled = 
             <CompanionPlayerMetric
               key="season"
               value={player.pts !== null ? player.pts.toFixed(1) : '-'}
-              label={formatLeaguePpgLabel(player.avgPPG)}
+              label={showStats ? formatLeaguePpgLabel(player.avgPPG) : undefined}
               pending={statsPending && player.pts === null}
               align="center"
               compact={isCompactPhone}

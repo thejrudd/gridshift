@@ -269,7 +269,6 @@
 }
 
 .scores-scorebug:hover:not([aria-disabled='true']) { border-color: var(--color-label-tertiary); }
-.scores-scorebug:active:not([aria-disabled='true']) { transform: scale(0.99); }
 .scores-scorebug[aria-disabled='true'] { cursor: default; }
 
 .scores-scorebug-go {

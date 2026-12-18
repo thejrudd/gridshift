@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { GROUP_TOOLTIP_MS, isTooltipGroup } from '../../../utils/tooltipTiming.js';
 import { DashboardTipContext } from './dashboardUi.js';
 
 // One tooltip for the whole player dashboard. Elements opt in with
@@ -10,10 +11,13 @@ import { DashboardTipContext } from './dashboardUi.js';
 // it; tapping it again, tapping elsewhere, scrolling, or Escape closes it.
 // Elements that also act (buttons, links, switches) keep acting on tap.
 
+const TIP_SELECTOR = '[data-tip],[data-tip-title]';
 const ACTION_SELECTOR = 'button, a, select, input, label, [role="button"], [role="switch"]';
 
 export function DashboardTipProvider({ rootRef, children }) {
   const tipRef = useRef(null);
+  const hoverRef = useRef(null);
+  const timerRef = useRef(null);
   const pinnedRef = useRef(null);
   const pointerRef = useRef('mouse');
 
@@ -62,6 +66,9 @@ export function DashboardTipProvider({ rootRef, children }) {
   }, [place, render]);
 
   const hide = useCallback(() => {
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+    hoverRef.current = null;
     tipRef.current?.classList.remove('is-visible');
     const pinned = pinnedRef.current;
     if (pinned) {
@@ -87,27 +94,44 @@ export function DashboardTipProvider({ rootRef, children }) {
     const read = (el) => [el.getAttribute('data-tip-title'), el.getAttribute('data-tip')];
 
     const onPointerDown = (event) => { pointerRef.current = event.pointerType || 'mouse'; };
+    const trigger = (target) => target?.closest?.(TIP_SELECTOR);
     const onPointerOver = (event) => {
       if (event.pointerType !== 'mouse') return;
-      const el = event.target.closest?.('[data-tip], [data-tip-title]');
-      if (!el || !root.contains(el)) return;
-      const [title, body] = read(el);
-      const move = (moveEvent) => show(title, body, moveEvent.clientX, moveEvent.clientY);
-      move(event);
-      el.addEventListener('pointermove', move);
-      el.addEventListener('pointerleave', () => { hide(); el.removeEventListener('pointermove', move); }, { once: true });
+      const el = trigger(event.target);
+      if (!el || !root.contains(el) || trigger(event.relatedTarget) === el) return;
+      hide();
+      const hover = { el, x: event.clientX, y: event.clientY };
+      hoverRef.current = hover;
+      const reveal = () => {
+        timerRef.current = null;
+        if (hoverRef.current === hover && root.contains(el)) {
+          show(...read(el), hover.x, hover.y);
+        }
+      };
+      if (isTooltipGroup(el, TIP_SELECTOR)) timerRef.current = setTimeout(reveal, GROUP_TOOLTIP_MS);
+      else reveal();
+    };
+    const onPointerMove = (event) => {
+      const hover = hoverRef.current;
+      if (event.pointerType !== 'mouse' || !hover || trigger(event.target) !== hover.el) return;
+      hover.x = event.clientX;
+      hover.y = event.clientY;
+      if (timerRef.current == null) place(hover.x, hover.y, false);
+    };
+    const onPointerOut = (event) => {
+      const hover = hoverRef.current;
+      if (event.pointerType === 'mouse' && hover && trigger(event.relatedTarget) !== hover.el) hide();
     };
     const onFocusIn = (event) => {
-      const el = event.target.closest?.('[data-tip], [data-tip-title]');
-      if (!el || !el.matches(':focus-visible')) return;
+      const el = trigger(event.target);
+      if (!el || !event.target.matches(':focus-visible')) return;
+      hide();
       const rect = el.getBoundingClientRect();
-      const [title, body] = read(el);
-      show(title, body, rect.left + rect.width / 2, rect.bottom);
-      el.addEventListener('focusout', hide, { once: true });
+      show(...read(el), rect.left + rect.width / 2, rect.bottom);
     };
     const onClick = (event) => {
       if (pointerRef.current === 'mouse' || !event.detail) return;
-      const el = event.target.closest?.('[data-tip], [data-tip-title]');
+      const el = trigger(event.target);
       if (el && root.contains(el) && !el.closest(ACTION_SELECTOR)) {
         if (pinnedRef.current?.el === el) hide();
         else {
@@ -118,27 +142,32 @@ export function DashboardTipProvider({ rootRef, children }) {
       }
       if (pinnedRef.current && !pinnedRef.current.el.contains(event.target)) hide();
     };
-    const onScroll = () => { if (pinnedRef.current) hide(); };
     const onKey = (event) => { if (event.key === 'Escape') hide(); };
 
     window.addEventListener('pointerdown', onPointerDown, true);
     root.addEventListener('pointerover', onPointerOver);
+    root.addEventListener('pointermove', onPointerMove);
+    root.addEventListener('pointerout', onPointerOut);
     root.addEventListener('focusin', onFocusIn);
+    root.addEventListener('focusout', hide);
     document.addEventListener('click', onClick);
-    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('scroll', hide, { capture: true, passive: true });
     window.addEventListener('resize', hide);
     document.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
       root.removeEventListener('pointerover', onPointerOver);
+      root.removeEventListener('pointermove', onPointerMove);
+      root.removeEventListener('pointerout', onPointerOut);
       root.removeEventListener('focusin', onFocusIn);
+      root.removeEventListener('focusout', hide);
       document.removeEventListener('click', onClick);
-      window.removeEventListener('scroll', onScroll, { capture: true });
+      window.removeEventListener('scroll', hide, { capture: true });
       window.removeEventListener('resize', hide);
       document.removeEventListener('keydown', onKey);
       hide();
     };
-  }, [hide, pin, rootRef, show]);
+  }, [hide, pin, place, rootRef, show]);
 
   const value = useMemo(() => ({ show, hide, pin, isTouch, pinnedElement }), [hide, isTouch, pin, pinnedElement, show]);
 
