@@ -1,0 +1,89 @@
+name: Deploy release
+
+# Deploys a published GitHub release on the GridShift VPS over SSH.
+# The SSH key is locked to scripts/deploy-ssh-command.sh on the VPS, which runs
+# `deploy-gridshift --ref <tag>`. Setup: docs/Self-Hosting.md, "Automatic deploys".
+# Run it by hand (Actions > Deploy release > Run workflow) to redeploy or roll back to a tag.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to deploy, for example v9.7.0
+        required: true
+      force:
+        description: Redeploy even if this tag is already checked out
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to the VPS
+    # Pre-releases deploy only when someone runs the workflow by hand.
+    # Nothing deploys until the repository variable DEPLOY_ENABLED is 'true'.
+    if: vars.DEPLOY_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The SSH key lives on the "production" environment; a required reviewer there makes every deploy wait for approval.
+    environment: production
+    # One deploy at a time; a newer release waits for the running deploy instead of cancelling it.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Choose the tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${EVENT_TAG:-$INPUT_TAG}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::Bad tag: $tag"; exit 1; }
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" --jq .draft)" != "false" ]; then
+            echo "::error::${tag} has no published release. Publish it first."; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          [ -n "$SSH_KEY" ] && [ -n "$KNOWN_HOSTS" ] || { echo "::error::Set VPS_SSH_KEY and VPS_KNOWN_HOSTS on the production environment."; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+
+      # The forced command on the VPS accepts only `deploy <tag>` or `deploy <tag> force`.
+      - name: Deploy
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          FORCE: ${{ inputs.force && ' force' || '' }}
+        run: |
+          timeout 1500 ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=15 "$VPS_USER@$VPS_HOST" "deploy ${TAG}${FORCE}"
+
+      # Informational: Cloudflare's bot protection may answer GitHub's runners with 403, so this warns instead of failing.
+      - name: Check the public site
+        if: vars.PUBLIC_URL != ''
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          code=$(curl -sS --connect-timeout 10 --max-time 20 -o health.json -w '%{http_code}' "$PUBLIC_URL/api/health" || true)
+          if [ "$code" = 200 ] && grep -q '"ok":true' health.json; then
+            echo "$PUBLIC_URL/api/health is ok."
+          else
+            echo "::warning title=Public check::$PUBLIC_URL/api/health answered HTTP $code from GitHub's runner. A 403 is usually Cloudflare bot protection."
+          fi
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

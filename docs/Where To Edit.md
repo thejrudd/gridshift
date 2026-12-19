@@ -550,3 +550,5 @@ Do not reuse the prediction fragment codec for server Trade rooms. Proposal revi
 | `src/hooks/usePWAInstall.js` | Install prompt |
 | `docker-compose.yml`, `Dockerfile`, `Dockerfile.prebuilt`, `Dockerfile.server` | Container topology |
 | `cloudflare/down-page-worker/` | Cloudflare Worker that shows the "GridShift is down" page when the tunnel or app is unreachable; deployed separately with Wrangler. See `docs/Self-Hosting.md` > Down page |
+| `.github/workflows/release-deploy.yml`, `scripts/deploy-ssh-command.sh` | Deploy on release publish: GitHub Actions SSHes to the VPS, and the forced command runs `deploy-gridshift --ref <tag>`. See `docs/Self-Hosting.md` > Automatic deploys |
+| `.github/workflows/release-discord.yml`, `.github/scripts/post-release-to-discord.mjs` | Posts published release notes to the Discord Patch Notes channel |

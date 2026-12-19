@@ -31,7 +31,11 @@ document, finish all of these in the same pass:
    `.github/workflows/release-discord.yml`, which posts the notes to the
    Discord "Patch Notes" channel. Pre-releases do not post. To post an earlier
    release, run that workflow by hand with its tag.
-3. Deploy the tag on the GridShift VPS (SSH host `gridshift`):
+3. Deploy the tag on the GridShift VPS. Publishing the release runs
+   `.github/workflows/release-deploy.yml`, which deploys the tag over SSH
+   (setup: docs/Self-Hosting.md, "Automatic deploys"). Watch that run and
+   report its result. If the workflow is not set up or cannot reach the VPS,
+   deploy by hand (SSH host `gridshift`):
    `ssh -t gridshift deploy-gridshift --ref vX.Y[.Z]`. The script lives at
    `/usr/local/bin/deploy-gridshift`, deploys `/opt/gridshift/app` with
    `/opt/gridshift/.env`, keeps the old containers up until the build succeeds,

@@ -48,6 +48,35 @@ The page is one self-contained HTML string because the app's stylesheet and font
 
 To remove it, delete the route or the Worker in the Cloudflare dashboard, and requests go straight to the tunnel again.
 
+## Automatic deploys
+
+Publishing a GitHub release deploys its tag on the VPS. Files: `.github/workflows/release-deploy.yml` (runs on GitHub) and `scripts/deploy-ssh-command.sh` (runs on the VPS).
+
+**Flow.** A published release starts the Deploy release workflow. The job connects to the VPS over SSH and sends `deploy <tag>`. On the VPS, the deploy key is locked to `deploy-ssh-command.sh`, which runs `deploy-gridshift --ref <tag>`. `deploy-gridshift` keeps the old containers up until the build succeeds. The job then checks `PUBLIC_URL/api/health`; this only warns, because Cloudflare can answer GitHub's runners with 403.
+
+- Pre-releases do not deploy. Draft releases never deploy.
+- Nothing deploys until the repository variable `DEPLOY_ENABLED` is `true`.
+- One deploy runs at a time; a newer release waits.
+- To redeploy or roll back, run the workflow by hand (Actions > Deploy release > Run workflow) with a tag. Turn on `force` to redeploy a tag that is already checked out.
+- The job stops after 30 minutes, and the SSH call after 25.
+
+**Setup, once.**
+
+1. Copy `scripts/deploy-ssh-command.sh` to the VPS as `/usr/local/bin/deploy-ssh-command` (mode 755, owned by root). The deploy user must be able to run `deploy-gridshift` without a password prompt or a terminal.
+2. Make a key pair for GitHub only: `ssh-keygen -t ed25519 -N '' -C github-deploy -f gridshift-deploy`.
+3. Add the public key to the deploy user's `~/.ssh/authorized_keys`, locked to the command:
+   `command="/usr/local/bin/deploy-ssh-command",restrict ssh-ed25519 AAAA... github-deploy`
+4. In GitHub, open Settings > Environments and create `production`. Add a required reviewer if each deploy must wait for your approval.
+5. Add these secrets to the `production` environment:
+   - `VPS_SSH_KEY`: the private key file `gridshift-deploy`.
+   - `VPS_KNOWN_HOSTS`: the output of `ssh-keyscan -p <port> <host>`.
+6. Add these repository variables: `VPS_HOST`, `VPS_USER`, `VPS_PORT` (optional, default 22), `PUBLIC_URL` (optional, for example `https://gridshiftapp.com`), and `DEPLOY_ENABLED` set to `true`.
+7. Delete the local private key file.
+
+Test the forced command from your computer: `ssh -i gridshift-deploy <user>@<host> "deploy v0"` must answer `refused: bad tag`.
+
+When `scripts/deploy-ssh-command.sh` changes, copy it to the VPS again by hand.
+
 ## Self-hosting without BALLDONTLIE
 
 BALLDONTLIE is optional and its key stays on the server. The matrix describes the current implementation when no key is configured; a configured key also needs the appropriate account capabilities, and provider outages can limit the same features. Other data sources, an internet connection, or the GridShift API sidecar may still be required.
