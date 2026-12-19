@@ -1,0 +1,64 @@
+name: Post release notes to Discord
+
+# Posts the notes of a published GitHub release to the GridShift "Patch Notes" Discord channel.
+# Run it by hand (Actions > Post release notes to Discord > Run workflow) to post an earlier release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to post, for example v9.7.0
+        required: true
+      thread_id:
+        description: Optional Discord thread ID. Leave empty to post in the webhook's channel.
+        required: false
+        default: ''
+      dry_run:
+        description: Print the messages and post nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-discord-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  post:
+    name: Post to Discord
+    # Pre-releases post only when someone runs the workflow by hand.
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${EVENT_TAG:-$INPUT_TAG}"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > "$RUNNER_TEMP/release.json"
+          if [ "$(jq -r .draft "$RUNNER_TEMP/release.json")" = "true" ]; then
+            echo "::error::Release ${tag} is a draft. Publish it first."; exit 1
+          fi
+      - name: Post the notes
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_THREAD_ID: ${{ inputs.thread_id || vars.DISCORD_RELEASE_THREAD_ID }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          export RELEASE_NAME="$(jq -r '.name // ""' "$RUNNER_TEMP/release.json")"
+          export RELEASE_TAG="$(jq -r .tag_name "$RUNNER_TEMP/release.json")"
+          export RELEASE_BODY="$(jq -r '.body // ""' "$RUNNER_TEMP/release.json")"
+          node .github/scripts/post-release-to-discord.mjs

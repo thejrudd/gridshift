@@ -27,7 +27,10 @@ document, finish all of these in the same pass:
 2. Create the GitHub release from that tag, titled `vX.Y[.Z] - Short Release
    Theme`, with release notes written to the GitHub release notes format below:
    `gh release create vX.Y[.Z] --title "vX.Y[.Z] - Short Release Theme"
-   --notes-file <notes.md> --latest`.
+   --notes-file <notes.md> --latest`. Publishing the release runs
+   `.github/workflows/release-discord.yml`, which posts the notes to the
+   Discord "Patch Notes" channel. Pre-releases do not post. To post an earlier
+   release, run that workflow by hand with its tag.
 3. Deploy the tag on the GridShift VPS (SSH host `gridshift`):
    `ssh -t gridshift deploy-gridshift --ref vX.Y[.Z]`. The script lives at
    `/usr/local/bin/deploy-gridshift`, deploys `/opt/gridshift/app` with
