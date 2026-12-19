@@ -10,6 +10,8 @@ import { getSeriesPointAt, isNotablePlay } from '../../../utils/matchupReplay.js
 // Hovering or dragging within this distance of a notable play's dot snaps the
 // crosshair (and the replay) onto that play; a click there selects it.
 const SNAP_RADIUS = 20;
+const TAP_RADIUS = 22;
+const DRAG_THRESHOLD = 6;
 
 function niceStep(extent) {
   if (extent <= 12) return 5;
@@ -49,6 +51,9 @@ export default function MatchupLiveChart({
   const [hover, setHover] = useState(null);
   const clipId = useId().replace(/:/g, '');
   const draggingRef = useRef(false);
+  const touchStart = useRef(null);
+  const [picker, setPicker] = useState(null);
+  const compact = width < 480;
 
   useLayoutEffect(() => {
     const node = boxRef.current;
@@ -89,7 +94,7 @@ export default function MatchupLiveChart({
   const model = useMemo(() => {
     if (!width || !series.length) return null;
     const W = width;
-    const H = W < 480 ? 210 : Math.round(Math.min(300, Math.max(220, W * 0.46)));
+    const H = compact ? 210 : Math.round(Math.min(300, Math.max(220, W * 0.46)));
     const current = getSeriesPointAt(series, at);
     const visible = series.filter((point) => Number(point.x) <= through + 1e-6);
     const last = through === position ? current : getSeriesPointAt(series, through);
@@ -155,7 +160,7 @@ export default function MatchupLiveChart({
     return { W, H, m, x, y, mid, ticks, label, line, area, dots, projection, current, selected, plotW };
     // valueOf depends only on view and mineKey, both listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at, events, isLead, mineKey, position, selectedPlayId, series, through, width]);
+  }, [at, compact, events, isLead, mineKey, position, selectedPlayId, series, through, width]);
 
   const startX = motion && model ? model.x(motion.from) : 0;
   const endX = motion && model ? model.x(position) : 0;
@@ -200,11 +205,34 @@ export default function MatchupLiveChart({
     return best;
   };
 
+  // Resolve taps before rewinding, since replay hides all later dots.
+  const tapChart = ({ px, py, p }) => {
+    const nearby = model.dots
+      .filter((dot) => dot.p <= position + 1e-6)
+      .map((dot) => ({ id: dot.id, distance: Math.hypot(dot.cx - px, dot.cy - py) }))
+      .filter(({ distance }) => distance <= TAP_RADIUS)
+      .sort((a, b) => a.distance - b.distance);
+    if (nearby.length > 1) setPicker({ ids: nearby.map(({ id }) => id), view, at });
+    else if (nearby.length) onSelectPlay(nearby[0].id);
+    else if (px >= model.m.l && px <= model.W - model.m.r) dragSeek(p);
+  };
+  if (picker && (picker.view !== view || picker.at !== at)) setPicker(null);
+  const choices = picker && model
+    ? picker.ids.map((id) => model.dots.find((dot) => dot.id === id)).filter(Boolean)
+    : [];
+
   // Scrubbing re-renders the whole matchup page; as a transition it never
   // holds back the hover line, which follows the pointer directly.
   const dragSeek = (p) => startTransition(() => onSeek(p >= livePosition - 1e-6 ? null : p, true));
   const onPointerDown = (event) => {
-    if (!model || event.button !== 0) return;
+    if (!model || event.button !== 0 || !event.isPrimary) return;
+    setPicker(null);
+    if (event.pointerType === 'touch') {
+      // Wait for release or a horizontal drag so page scrolling cannot seek.
+      touchStart.current = positionFromEvent(event);
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      return;
+    }
     const { px, py, p } = positionFromEvent(event);
     const dot = hitDot(px, py);
     if (dot) { setHover(null); onSelectPlay(dot.id); return; }
@@ -214,8 +242,16 @@ export default function MatchupLiveChart({
     dragSeek(p);
   };
   const onPointerMove = (event) => {
-    if (!model) return;
+    if (!model || !event.isPrimary) return;
     const { px, py, p } = positionFromEvent(event);
+    if (touchStart.current) {
+      const dx = Math.abs(px - touchStart.current.px);
+      const dy = Math.abs(py - touchStart.current.py);
+      if (Math.max(dx, dy) < DRAG_THRESHOLD) return;
+      touchStart.current = null;
+      draggingRef.current = dx > dy;
+    }
+    if (event.pointerType === 'touch' && !draggingRef.current) return;
     const snap = hitDot(px, py);
     const clamped = snap ? snap.p : Math.min(p, livePosition);
     const point = getSeriesPointAt(series, clamped);
@@ -227,7 +263,13 @@ export default function MatchupLiveChart({
     if (event.pointerType === 'mouse' && event.buttons === 0) { draggingRef.current = false; return; }
     dragSeek(clamped);
   };
-  const endDrag = () => { draggingRef.current = false; };
+  const endDrag = (event) => {
+    if (!event.isPrimary) return;
+    if (event.type === 'pointerup' && touchStart.current) tapChart(touchStart.current);
+    touchStart.current = null;
+    draggingRef.current = false;
+    if (event.pointerType === 'touch') setHover(null);
+  };
 
   const winMineLabel = (point) => {
     const p = Number(point?.p);
@@ -241,7 +283,7 @@ export default function MatchupLiveChart({
   };
 
   return (
-    <div className="matchup-live-chart" ref={boxRef} data-chart-motion={motion?.kind ?? 'idle'}>
+    <div className="matchup-live-chart" ref={boxRef} data-compact={compact} data-chart-motion={motion?.kind ?? 'idle'}>
       {model && (
         <svg
           width="100%"
@@ -296,13 +338,13 @@ export default function MatchupLiveChart({
               const color = dot.shared ? 'var(--color-signature)' : dot.negative ? 'var(--color-accent-red)' : team;
               return (
                 <g key={dot.id} transform={`translate(${dot.cx} ${dot.cy})`}>
-                  <circle r={7.7} stroke={color} strokeWidth={1.1} fill={color} fillOpacity={0.2} />
-                  <circle r={5.3} fill={color} className={`matchup-live-chart__dot${dot.negative && !dot.shared ? ' is-negative' : ''}`} />
+                  {!compact && <circle r={7.7} stroke={color} strokeWidth={1.1} fill={color} fillOpacity={0.2} />}
+                  <circle r={compact ? 2.5 : 5.3} fill={color} className={`matchup-live-chart__dot${dot.negative && !dot.shared ? ' is-negative' : ''}`} />
                 </g>
               );
             })}
           </g>
-          {!motion && !model.dots.some((dot) => Math.abs(dot.p - position) < 1e-6) && <circle cx={model.x(position)} cy={model.y(valueOf(model.current))} r={4.5} className="matchup-live-chart__now" />}
+          {!motion && !model.dots.some((dot) => Math.abs(dot.p - position) < 1e-6) && <circle cx={model.x(position)} cy={model.y(valueOf(model.current))} r={compact ? 3.25 : 4.5} className="matchup-live-chart__now" />}
           {!motion && model.selected && (() => {
             const { cx, cy, event, point } = model.selected;
             const value = isLead
@@ -324,7 +366,7 @@ export default function MatchupLiveChart({
             return (
               <g className="matchup-live-chart__selected" pointerEvents="none">
                 <line x1={cx} x2={cx} y1={model.m.t} y2={model.H - model.m.b} />
-                <circle cx={cx} cy={cy} r={10} />
+                <circle cx={cx} cy={cy} r={compact ? 6 : 10} />
                 <rect x={bx} y={by} width={boxW} height={38} rx={8} />
                 {lines.map((text, index) => (
                   <text key={text} textLength={Math.min(text.length * 7.5, boxW - 16)} lengthAdjust="spacingAndGlyphs" x={bx + 8} y={by + 15 + index * 14}>{text}</text>
@@ -336,12 +378,12 @@ export default function MatchupLiveChart({
             <line x1={hover.px} x2={hover.px} y1={model.m.t} y2={model.H - model.m.b} className="matchup-live-chart__hover" />
           )}
           {hover?.snap && hover.snap.id !== selectedPlayId && (
-            <circle cx={hover.snap.cx} cy={hover.snap.cy} r={10} className="matchup-live-chart__snap" pointerEvents="none" />
+            <circle cx={hover.snap.cx} cy={hover.snap.cy} r={compact ? 5 : 10} className="matchup-live-chart__snap" pointerEvents="none" />
           )}
           <rect
-            x={model.m.l}
+            x={compact ? 0 : model.m.l}
             y={0}
-            width={model.plotW}
+            width={compact ? model.W : model.plotW}
             height={model.H}
             fill="transparent"
             className={`matchup-live-chart__overlay${hover?.snap ? ' is-snapped' : ''}`}
@@ -353,6 +395,22 @@ export default function MatchupLiveChart({
             onPointerLeave={() => { if (!draggingRef.current) setHover(null); }}
           />
         </svg>
+      )}
+      {choices.length > 1 && (
+        <div className="matchup-live-chart__choices" role="group" aria-label="Nearby plays">
+          <div>
+            <strong>Nearby plays</strong>
+            <button type="button" onClick={() => setPicker(null)}>Close</button>
+          </div>
+          {choices.map(({ id, event, shared }) => (
+            <button key={id} type="button" onClick={() => { setPicker(null); onSelectPlay(id); }}>
+              <strong>{shared
+                ? event.sideGroups.map((part) => `${part.playerName} ${signed(part.pts, 2)}`).join(' · ')
+                : `${event.playerName} ${signed(event.pts, 2)}`}</strong>
+              <span>{[event.glance?.clock, event.description].filter(Boolean).join(' · ')}</span>
+            </button>
+          ))}
+        </div>
       )}
       {model && hover?.point && (
         <div

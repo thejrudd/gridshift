@@ -23238,6 +23238,43 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 .matchup-live-chart__selected circle { fill: none; stroke: #f5b700; stroke-width: 2.3; }
 .matchup-live-chart__selected rect { fill: var(--color-bg-tertiary); stroke: var(--color-signature); }
 .matchup-live-chart__selected text { fill: var(--color-label); font-size: 12px; }
+.matchup-live-chart[data-compact="true"] .matchup-live-chart__line { stroke-width: 1.5; }
+.matchup-live-chart[data-compact="true"] .matchup-live-chart__dot { stroke-width: 1; }
+
+.matchup-live-chart__choices {
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--color-bg-tertiary);
+  border-radius: 10px;
+  font-size: var(--type-label);
+}
+
+.matchup-live-chart__choices > div {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 12px;
+  background: var(--color-bg-tertiary);
+}
+
+.matchup-live-chart__choices button {
+  min-height: 44px;
+  padding: 6px 12px;
+  text-align: left;
+}
+
+.matchup-live-chart__choices > button {
+  display: block;
+  width: 100%;
+  border-top: 1px solid var(--color-separator);
+}
+
+.matchup-live-chart__choices span {
+  display: block;
+  color: var(--color-label-secondary);
+}
 
 .matchup-live-chart__tip {
   position: absolute;

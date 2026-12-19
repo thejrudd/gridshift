@@ -46,7 +46,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.7.0 — Display Options and GridShift Lite.** Customize the interface, check scores on a limited connection and follow scoring plays with smoother replay charts. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.7.1 — Mobile Matchup Charts.** Tap overlapping dots in Win Chance or Lead to choose a play. Swipe vertically to scroll or drag horizontally to scrub. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

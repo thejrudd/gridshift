@@ -1816,3 +1816,17 @@ All notable changes, oldest first. Add new entries at the bottom.
 - Charts draw on arrival and rewind when you step back. Dragging stays immediate, and reduced motion skips the animations.
 - Buttons, tabs and rows respond when pressed. Grouped tooltips wait half a second to reduce interruptions as you move between controls.
 - Quarter splits fit on phones, line up under each heading and include more defensive stats.
+
+---
+
+## v9.7.1 - Mobile Matchup Charts
+*2026-12-19*
+
+### Improvements
+
+- Win Chance and Lead charts use thinner lines and smaller scoring dots on narrow screens. Desktop charts keep their current styling.
+
+### Bug Fixes
+
+- When scoring dots overlap, tap the group and choose a play from Nearby plays. The closest play appears first. Replay waits until you make a selection.
+- Swipe vertically over the chart to scroll the page without moving replay. Drag horizontally to scrub through the matchup.
