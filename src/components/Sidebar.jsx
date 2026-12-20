@@ -302,7 +302,7 @@ export default function Sidebar({
       <div className="sidebar-actions">
         <div className="sidebar-section-label">Actions</div>
         <SidebarAction label="Guide" onClick={onGuide} dataTour="app-guide" />
-        {onNotifications && <SidebarAction label="Notifications" onClick={onNotifications} />}
+        {onNotifications && <SidebarAction label="Notifications" onClick={onNotifications} dataTour="notifications" />}
         {activeTab === 'fantasy' && canExportStats && onStatsExport && (
           <SidebarAction label="Stats Export" onClick={onStatsExport} />
         )}

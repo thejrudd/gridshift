@@ -1841,3 +1841,21 @@ All notable changes, oldest first. Add new entries at the bottom.
 
 - **Game flow in step** - In live and final games, the Matchups player drilldown waits briefly for play-by-play, then the game flow chart draws with the rest of the opening animation. Its line, plays, and pace guides sweep in together and finish with the bars and rings.
 - **Self-caught passes** - When a quarterback catches their own deflected pass, the play feed and fantasy points count the catch, its yards, and its first down as well as the pass. The play reads "threw and caught". A two-point try caught by its own passer counts both sides.
+
+## v9.8 - Push Notifications
+*2026-12-20*
+
+### New Features
+
+- **Push notifications** - Get alerts on your phone or computer for the NFL teams you follow: scores, turnovers, big plays, quarter results, and final scores. Kickoff alerts are optional.
+- **Fantasy alerts** - For each Sleeper league, get alerts when your starters score, turn the ball over, or make a big play, when a starter is ruled out, at the end of each game window, and when your matchup ends. Opponent plays are optional.
+- **Follow a game** - Tap the bell in a box score to follow one game until it ends.
+- **Quiet hours and limits** - Set quiet hours. Alerts arrive in groups, and a daily limit keeps them from piling up. On iPhone and iPad, add GridShift to the Home Screen first.
+
+### Improvements
+
+- Trade proposal rooms leave GridShift. Proposals, Send, Share, counters, and share links are gone. Trade values, Agent, Intelligence, Upgrades, History, and suggested trades stay. Old proposal links open Trade Agent.
+
+### Bug Fixes
+
+- The expanded desktop sidebar fits on 768 px laptop screens at every display size, so its lower options and the version stay visible.

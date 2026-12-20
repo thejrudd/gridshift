@@ -645,11 +645,13 @@ function AppInner() {
   const filterWhatsNewByCapability = useCallback((list) => list
     .map((entry) => ({
       ...entry,
-      features: entry.features.filter((feature) => (
-        feature.requiresCapability !== 'draftSync' || draftSyncEnabled
-      )),
+      features: entry.features.filter((feature) => {
+        if (feature.requiresCapability === 'draftSync') return draftSyncEnabled;
+        if (feature.requiresCapability === 'push') return pushOffered;
+        return true;
+      }),
     }))
-    .filter((entry) => entry.features.length > 0), [draftSyncEnabled]);
+    .filter((entry) => entry.features.length > 0), [draftSyncEnabled, pushOffered]);
   const whatsNewEntries = useMemo(
     () => filterWhatsNewByCapability(whatsNewPending),
     [filterWhatsNewByCapability, whatsNewPending],

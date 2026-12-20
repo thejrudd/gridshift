@@ -805,4 +805,24 @@ export const WHATS_NEW = [
       },
     ],
   },
+  {
+    version: '9.8.0',
+    title: 'Push Notifications',
+    features: [
+      {
+        id: 'push-notifications',
+        name: 'Push notifications',
+        description: 'Get alerts for scores, turnovers, big plays, and results in the NFL games you follow and in your Sleeper matchups.',
+        requiresCapability: 'push',
+        steps: [{
+          route: null,
+          anchor: '[data-tour="notifications"]',
+          anchorMobile: '[data-tour="app-menu"]',
+          title: 'Turn on notifications',
+          body: 'Open Notifications to choose your teams, Sleeper leagues, alert types, and quiet hours. To follow one game, tap the bell in its box score.',
+          placement: 'auto',
+        }],
+      },
+    ],
+  },
 ];

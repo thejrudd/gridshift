@@ -8,7 +8,6 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Status |
 |-----|--------|
-| The expanded desktop sidebar can clip lower utility options and the version on shorter laptop screens because its fixed spacing exceeds the viewport height while overflow is hidden. At the Large display size, a 1024x768 window scrolled by 8 px. | Open |
 
 ---
 
@@ -16,6 +15,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| The expanded desktop sidebar could clip lower utility options and the version on shorter laptop screens. At the Large display size, a 1024x768 window scrolled by 8 px. | v9.8 |
 | When a quarterback caught their own deflected pass, GridShift scored only the passing stats. The catch, its yards, and its first down were missing from the play feed and the fantasy points. | v9.7.3 |
 | In live and final games, the Fantasy Matchups player drilldown drew its game flow chart late and out of step with the rest of its opening animation, because the chart waited for play-by-play data. | v9.7.3 |
 | The Fantasy Matchups player drilldown opened with only its header animated. Its sections appeared as one block, and its bars, rings, and chart marks did not grow or fade in. | v9.7.2 |
