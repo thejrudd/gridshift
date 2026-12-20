@@ -6,7 +6,9 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 ## Open
 
-*None currently tracked.*
+| Bug | Status |
+|-----|--------|
+| The expanded desktop sidebar can clip lower utility options and the version on shorter laptop screens because its fixed spacing exceeds the viewport height while overflow is hidden. At the Large display size, a 1024x768 window scrolled by 8 px. | Open |
 
 ---
 
@@ -148,7 +150,6 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 | Fantasy Scoring's league summary can omit tight-end premium rules, report team defense as active when only D/ST special-teams rules score, and incorrectly group kicker scoring under Special Teams. | v8.4 |
 | Fantasy Scoring's “See it scored” can reuse the same curated player on every page load; each load should vary its eligible, nonzero-value player samples without requiring a manual refresh control. | v8.4 |
 | Fantasy Scoring's “See it scored” special-teams sample can show an individual returner even when the selected league awards those points to the team D/ST. | v8.4 |
-| The expanded desktop sidebar can clip lower utility options and the version on shorter laptop screens because its fixed spacing exceeds the viewport height while overflow is hidden. | v8.4 |
 | Fantasy Scoring can label Special Teams as generally active without clarifying that return touchdowns and blocked kicks apply only to rostered individual players when the league has no D/ST roster slot. | v8.4 |
 | Fantasy Scoring's “See it scored” can show team special-teams examples and a Defense tab even when the league has no D/ST roster slot. | v8.4 |
 | Fantasy Scoring's Detailed Scoring “Active” filter can show Team D/ST rules even when the league has no D/ST roster slot. | v8.4 |

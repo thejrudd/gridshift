@@ -1000,7 +1000,9 @@ body {
   }
 }
 
-@media (min-width: 1024px) and (max-height: 760px) {
+/* 820px keeps 768px laptop windows (Large display size included) in the tight
+   band, with room for one more action row. */
+@media (min-width: 1024px) and (max-height: 820px) {
   .sidebar-brand {
     padding-block: 8px 6px;
   }
@@ -1033,6 +1035,10 @@ body {
 
   .sidebar-nav-item {
     padding-block: 5px;
+  }
+
+  .sidebar-nav .global-search-trigger--sidebar {
+    margin-block: 4px 8px;
   }
 
   .sidebar-divider {
