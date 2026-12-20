@@ -1842,7 +1842,7 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Game flow in step** - In live and final games, the Matchups player drilldown waits briefly for play-by-play, then the game flow chart draws with the rest of the opening animation. Its line, plays, and pace guides sweep in together and finish with the bars and rings.
 - **Self-caught passes** - When a quarterback catches their own deflected pass, the play feed and fantasy points count the catch, its yards, and its first down as well as the pass. The play reads "threw and caught". A two-point try caught by its own passer counts both sides.
 
-## v9.8 - Push Notifications
+## v9.8.0 - Push Notifications
 *2026-12-20*
 
 ### New Features

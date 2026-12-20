@@ -47,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8 — Push Notifications.** Get alerts for the NFL teams and games you follow and for your Sleeper matchups, with quiet hours and a daily limit. Trade proposal rooms leave GridShift. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.0 — Push Notifications.** Get alerts for the NFL teams and games you follow and for your Sleeper matchups, with quiet hours and a daily limit. Trade proposal rooms leave GridShift. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 
