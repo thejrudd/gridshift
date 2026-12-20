@@ -37,7 +37,6 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Rookie scouting data and Scout tab | [Scout](#scout) |
 | Draft Assistant, War Room, draft results | [Draft Assistant](#draft-assistant) |
 | Share cards, export/import, shareable images | [Export / Import / Shareable Image](#export--import--shareable-image) |
-| GridShift Trade rooms, proposals, expiring links, counters, acceptance, decline, Sleeper handoff, completion, reconciliation | [Trade Proposal Rooms](#trade-proposal-rooms) |
 | Build, PWA, Docker, deployment | [Build, PWA, And Deployment](#build-pwa-and-deployment) |
 
 ## Global Search
@@ -518,28 +517,6 @@ Read first: [[Prediction Share Cards]] — product, privacy, state, recipient, a
 | `src/utils/gameWeekExport.js` | Stats export bundle, including optional future pairings and bye weeks |
 
 The Stats Export upcoming fantasy schedule option is unchecked by default. When selected, it includes every league matchup and bye from the current fantasy week through the regular-season end in either JSON export mode; coverage distinguishes scheduled, pending, partial, and unavailable weeks.
-
-## Trade Proposal Rooms
-
-Read first: [[Trade Engine]] and [[Trade Proposal Cards]]. Proposal-room access is server-authoritative and must remain scoped to the exact Sleeper league and season. The visible surface is Proposals; `/trade/inbox` and `/api/trade-proposals/inbox` remain compatibility identifiers.
-
-| File | Owns |
-| --- | --- |
-| `src/components/companion/CompanionTrade.jsx` | Creates snapshots from the local Agent/Intelligence/Upgrade proposal and opens send/counter sharing |
-| `src/components/companion/TradeInbox.jsx` | Active incoming/outgoing proposal list, unread notifications, contextual response actions, accepted-state handoff guide for the accepting manager, completion action, decline states, and Sleeper reconciliation prompt |
-| `src/components/companion/TradeShareLanding.jsx` | Rich link handoff and participant-only claim gate |
-| `src/components/companion/trade/TradeShareSheet.jsx`, `TradeShareCard.jsx`, `tradeShare.css`, `tradeInbox.css` | Expiry selection, opaque-link QR generation, readable export/screenshot card, and responsive room styling |
-| `src/hooks/useTradeProposals.js` | League/user-scoped participant session, in-app polling, proposal mutations, and local session-token storage |
-| `src/api/tradeProposalApi.js` | Browser wrapper for proposal sessions, sharing, proposal-list actions, counters, acceptance, completion, and reconciliation |
-| `src/utils/tradeProposal.js` | Portable snapshot normalization, expiry labels, asset fingerprints, and counter perspective helpers |
-| `server/tradeProposalHandlers.js` | API/share routes, acceptance/completion authorization, and server-side Sleeper validation; never trust client league/roster/asset claims without rechecking |
-| `server/tradeProposalStore.js` | Proposal/revision/event SQLite persistence, acceptance actor, expiry cleanup, and retention tombstones |
-| `server/sleeperTradeApi.js` | Read-only Sleeper calls for league boundary and completed-transaction inspection |
-| `server/tradeProposalConfig.js`, `server/tradeProposalCrypto.js` | Secret, data directory, retention, bounded payload, HMAC, and opaque-token contracts |
-| `src/utils/appRoutes.js`, `src/App.jsx`, `src/components/TradeSubNav.jsx` | Proposals/share routes, unread badge, and route-level claim/counter/handoff navigation; legacy Inbox route remains supported |
-| `nginx.conf`, `vite.config.js`, `docker-compose.yml`, `server/index.js` | Production/local proxying, persistent sidecar configuration, and route mounting |
-
-Do not reuse the prediction fragment codec for server Trade rooms. Proposal revisions, revocation, expiry, participant authorization, and Sleeper reconciliation require a server-held payload and opaque capability URL.
 
 ## Build, PWA, And Deployment
 

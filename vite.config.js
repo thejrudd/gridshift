@@ -38,7 +38,6 @@ const STATIC_SHARE_ROUTES = [
   '/trade/intelligence',
   '/trade/upgrade',
   '/trade/history',
-  '/trade/inbox',
   '/scout',
   '/scout/picks',
   '/scout/results',
@@ -229,17 +228,7 @@ export default defineConfig(({ command }) => ({
         changeOrigin: true,
         secure: false,
       },
-      '/api/trade-proposals': {
-        target: apiProxyTarget,
-        changeOrigin: true,
-        secure: false,
-      },
       '/api/v1': {
-        target: apiProxyTarget,
-        changeOrigin: true,
-        secure: false,
-      },
-      '/trade/share': {
         target: apiProxyTarget,
         changeOrigin: true,
         secure: false,

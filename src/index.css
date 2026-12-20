@@ -682,10 +682,6 @@ body {
   flex-shrink: 0;
 }
 
-.sidebar-nav-icon.is-notifying {
-  position: relative;
-}
-
 .sidebar-nav-label {
   display: flex;
   align-items: center;
@@ -700,28 +696,6 @@ body {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-}
-
-.sidebar-nav-notification {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--color-signature);
-  color: var(--color-signature-fg);
-  font-size: var(--type-micro);
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.sidebar-nav-icon > .sidebar-nav-notification {
-  position: absolute;
-  top: -9px;
-  right: -11px;
 }
 
 .sidebar-divider {
@@ -10295,26 +10269,6 @@ body {
 
 .tab-item.active .tab-icon {
   color: var(--color-signature);
-}
-
-.tab-item-notification {
-  position: absolute;
-  top: -5px;
-  right: -11px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--color-signature);
-  color: var(--color-signature-fg);
-  font-size: var(--type-micro);
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -25288,29 +25242,6 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   color: var(--color-label);
 }
 
-.trade-scoreboard__send {
-  font-family: var(--font-display, 'Barlow Condensed', sans-serif);
-  font-size: var(--type-label);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-signature-fg);
-  background: var(--color-signature);
-  border: 1px solid var(--color-signature);
-  border-radius: 6px;
-  min-height: 36px;
-  padding: 0 14px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: filter 160ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.trade-scoreboard__send:hover {
-  filter: brightness(1.06);
-}
-
 @media (prefers-contrast: more) {
   .trade-scoreboard__horizon-label,
   .trade-scoreboard__verdict-detail {
@@ -25320,8 +25251,7 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
 }
 
 @media (pointer: coarse) {
-  .trade-scoreboard__clear,
-  .trade-scoreboard__send {
+  .trade-scoreboard__clear {
     min-height: 44px;
   }
 }

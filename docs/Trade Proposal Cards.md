@@ -10,8 +10,6 @@ Primary implementation:
 ## Core Contract
 
 - Proposal cards use a fixed `5:7` classic trading-card ratio via `aspect-[5/7]`.
-- Each manager panel shows both `SENDS` and `RECEIVES` groups. The receives group mirrors the counterparty's assets and names that counterparty so each manager can read the full exchange from their own panel.
-- When viewer identity is available, the viewer's manager is always the left panel and the other participant is always the right panel. Public or otherwise unidentified views fall back to the current revision sender first.
 - Cards are sized from available proposal-section width and viewport height, not from the number of assets in the package.
 - Cards must not stretch to fill full mobile width.
 - Cards should not wrap line-by-line while horizontal space is available.
@@ -61,7 +59,7 @@ Required content, in order:
 
 Trade value color must be uniform across players and picks. Do not color trade values by team palette because that can imply a semantic value difference. Keep team colors in decorative areas such as backgrounds, borders, glows, left highlights, and logo treatment.
 
-An asset with no value shows `No value` in the value slot (mobile rows and cards alike), never `0`. A side total that leaves one out reads `62+` with `N without a value`; the share card and Intelligence/Upgrade side totals follow the same wording.
+An asset with no value shows `No value` in the value slot (mobile rows and cards alike), never `0`. A side total that leaves one out reads `62+` with `N without a value`; Intelligence/Upgrade side totals follow the same wording.
 
 Current value color:
 

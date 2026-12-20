@@ -310,7 +310,6 @@ for (const preset of ['compact', 'large']) {
 test('wide routes honor readable, data, and workbench frames', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   const checks = [
-    ['/trade/inbox', '.page-frame-readable', 1200],
     ['/fantasy/scoring', '.page-frame-workbench', 1920],
     ['/fantasy/rosters', '.page-frame-data', 1600],
     ['/fantasy/matchups', '.page-frame-workbench', 1920],

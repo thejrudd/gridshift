@@ -26,9 +26,6 @@ import { getDraftSyncConfig } from './draftSyncConfig.js';
 import { createDraftSyncStore } from './draftSyncStore.js';
 import { createDraftSyncRouter } from './draftSyncHandlers.js';
 import { createPredictionsSyncRouter } from './predictionsSyncHandlers.js';
-import { getTradeProposalConfig } from './tradeProposalConfig.js';
-import { createTradeProposalStore } from './tradeProposalStore.js';
-import { createTradeProposalRouter, createTradeShareApiRouter, createTradeShareRouter } from './tradeProposalHandlers.js';
 import { createV1ServiceRouter } from './v1Router.js';
 import { fetchPlayerDesignations } from './playerDesignationHandlers.js';
 import { getPushAvailability, getPushConfig } from './pushConfig.js';
@@ -92,16 +89,6 @@ if (draftSyncConfig.enabled && draftSyncConfig.ready) {
     console.error('Draft Sync storage disabled:', error?.message ?? error);
   }
 }
-// One shared SQLite handle for Trade Proposals and Trade Share routes.
-const tradeProposalConfig = getTradeProposalConfig();
-let tradeProposalStore = null;
-if (tradeProposalConfig.enabled && tradeProposalConfig.ready) {
-  try {
-    tradeProposalStore = createTradeProposalStore({ config: tradeProposalConfig });
-  } catch (error) {
-    console.error('Trade proposal storage disabled:', error?.message ?? error);
-  }
-}
 
 // Push notifications. A store that cannot open must not take the API down;
 // the feature then reports itself unavailable and the client hides it.
@@ -137,9 +124,6 @@ app.set('trust proxy', trustProxyHops);
 // consistent 413 response. It is mounted before the app-wide parser below.
 app.use('/api/draft-sync', createDraftSyncRouter({ config: draftSyncConfig, store: draftSyncStore }));
 app.use('/api/predictions-sync', createPredictionsSyncRouter({ config: draftSyncConfig, store: draftSyncStore }));
-app.use('/api/trade-proposals', createTradeProposalRouter({ injectedConfig: tradeProposalConfig, store: tradeProposalStore }));
-app.use('/api/trade-proposals/share', createTradeShareApiRouter({ injectedConfig: tradeProposalConfig, store: tradeProposalStore }));
-app.use('/trade/share', createTradeShareRouter({ injectedConfig: tradeProposalConfig, store: tradeProposalStore }));
 app.use(express.json({ limit: '64kb' }));
 app.use('/api/v1', createV1ServiceRouter({
   seasonSchedule,

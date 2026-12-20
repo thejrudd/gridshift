@@ -8,12 +8,11 @@ const VIEWS = [
   { id: 'intelligence', label: 'Intelligence' },
   { id: 'upgrade', label: 'Upgrades' },
   { id: 'history', label: 'History' },
-  { id: 'inbox', label: 'Proposals', alpha: true },
 ];
 
-export default function TradeSubNav({ activeView, onViewChange, onViewIntent, unreadCount = 0 }) {
+export default function TradeSubNav({ activeView, onViewChange, onViewIntent }) {
   const tabsRef = useRef(null);
-  const scrollCue = useHorizontalScrollCue(tabsRef, [activeView, unreadCount]);
+  const scrollCue = useHorizontalScrollCue(tabsRef, [activeView]);
 
   const handleTabKeyDown = (event, currentIndex) => {
     let nextIndex = null;
@@ -59,11 +58,10 @@ export default function TradeSubNav({ activeView, onViewChange, onViewIntent, un
             onFocus={() => (id === 'intelligence' || id === 'upgrade') && onViewIntent?.(id)}
             onTouchStart={() => (id === 'intelligence' || id === 'upgrade') && onViewIntent?.(id)}
             className={`season-tab${activeView === id ? ' active' : ''}`}
-            data-tour={id === 'history' ? 'trade-view-history' : id === 'inbox' ? 'trade-view-proposals' : undefined}
+            data-tour={id === 'history' ? 'trade-view-history' : undefined}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               {label}
-              {id === 'inbox' && unreadCount > 0 && <span aria-label={`${unreadCount} unread proposal updates`} title={`${unreadCount} unread proposal updates`} style={{ minWidth: 18, height: 18, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px', borderRadius: 999, background: 'var(--color-signature)', color: 'var(--color-signature-fg)', fontSize: 'var(--type-micro)', lineHeight: 1 }}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
               {beta && <StatusBadge kind="beta" size="sm" />}
               {alpha && <StatusBadge kind="alpha" size="sm" />}
             </span>
