@@ -22,6 +22,7 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Current-season fantasy playoff race, clinch marks, and live bracket (League Standings) | [[League Playoffs]] |
 | NFL scoreboard, box scores, play-by-play visuals | [Statistics Scores And NFL Plays](#statistics-scores-and-nfl-plays) |
 | NFL matchup drill-in from a team's schedule (unit vs unit, live tracker, Defenses hand-off) | [Statistics Schedule Matchup Drill-In](#statistics-schedule-matchup-drill-in) |
+| Push notifications: alert types, watcher, delivery, settings modal, follow bell | [[Push Notifications]] |
 | Provider gateway, quotas, caches, sidecar server | [Live Data Server, Budgets, And Scaling](#live-data-server-budgets-and-scaling) |
 | Sleeper connection and league loading | [Fantasy Connection And League Data](#fantasy-connection-and-league-data) |
 | League history, season standings, transactions | [League History, Standings, And Activity](#league-history-standings-and-activity) |
@@ -281,6 +282,7 @@ Read first: [[Live Data Server Architecture]] before changing provider cadence, 
 | `server/playerDesignationHandlers.js` | Fixed weekly player-designations request, sanitization, unified all-32-teams cache and 24-hour stale fallback |
 | `server/finishedGameDetails.js` | Shared finished-game detail store (`320` entries, `24h` RAM TTL on verified rows, detail concurrency semaphore `4`) |
 | `server/liveGameSnapshots.js` | Canonical provider play snapshot (`8s` live play refresh + tiered `15m -> 2h -> 6h -> permanent` post-game rechecks) shared by Statistics and Fantasy Live |
+| `server/pushWatcher.js`, `server/pushDispatcher.js`, `server/pushEvents.js` | Push watcher on the shared live data reader (`createLiveDataReader` in `server/liveHandlers.js`). See [[Push Notifications]] |
 | `server/livePlaysArchive.js` | SQLite archive of finished games' play-by-play and box scores (see [[Live Data Server Architecture]]) |
 | `src/api/liveApi.js`, `src/api/statisticsScoresApi.js`, `src/api/playerDesignationsApi.js`, `src/api/historyApi.js` | Browser-to-sidecar client contracts |
 | `src/hooks/useMatchupLiveFeed.js`, `src/components/statistics/scores/StatisticsScores.jsx` | Browser refresh triggers, visibility/offline behavior — neither owns provider play truth |
@@ -548,6 +550,7 @@ Do not reuse the prediction fragment codec for server Trade rooms. Proposal revi
 | `nginx.conf` | Production serving |
 | `src/main.jsx` | App entry |
 | `src/hooks/usePWAInstall.js` | Install prompt |
+| `public/push-sw.js` | Push handlers added to the generated service worker through `workbox.importScripts`. See [[Push Notifications]] |
 | `docker-compose.yml`, `Dockerfile`, `Dockerfile.prebuilt`, `Dockerfile.server` | Container topology |
 | `cloudflare/down-page-worker/` | Cloudflare Worker that shows the "GridShift is down" page when the tunnel or app is unreachable; deployed separately with Wrangler. See `docs/Self-Hosting.md` > Down page |
 | `.github/workflows/release-deploy.yml`, `scripts/deploy-ssh-command.sh` | Deploy on release publish: GitHub Actions SSHes to the VPS, and the forced command runs `deploy-gridshift --ref <tag>`. See `docs/Self-Hosting.md` > Automatic deploys |

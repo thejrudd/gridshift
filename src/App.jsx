@@ -49,6 +49,8 @@ import ScoutSubNav from './components/ScoutSubNav';
 import DraftSubNav from './components/DraftSubNav';
 import ActionSheet from './components/ActionSheet';
 import Sidebar from './components/Sidebar';
+import PushContextSync from './components/PushContextSync';
+import usePushNotifications, { PUSH_PHASE } from './hooks/usePushNotifications';
 import { FantasyProvider, useFantasyLeague, useFantasyStats } from './context/SleeperContext';
 import { DraftSyncProvider } from './context/DraftSyncContext.jsx';
 import { getDraft, getLeagueDrafts } from './api/sleeperApi';
@@ -109,6 +111,7 @@ const StatisticsPlayoffPicture = lazy(() => import('./components/StatisticsPlayo
 const FavoriteTeamPicker = lazy(() => import('./components/FavoriteTeamPicker'));
 const DisplaySettingsModal = lazy(() => import('./components/DisplaySettingsModal'));
 const LegalModal = lazy(() => import('./components/LegalModal'));
+const NotificationsModal = lazy(() => import('./components/NotificationsModal'));
 const CompanionConnect = lazy(() => import('./components/companion/CompanionConnect'));
 import { LIVE_SANDBOX_ENABLED } from './dev/liveSandbox';
 const CompanionRankings = lazy(() => import('./components/companion/CompanionRankings'));
@@ -634,6 +637,10 @@ function AppInner() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const { phase: pushPhase } = usePushNotifications();
+  // Push is offered only where the server supports it (docs/Push Notifications.md).
+  const pushOffered = pushPhase !== PUSH_PHASE.HIDDEN && pushPhase !== PUSH_PHASE.CHECKING;
   const [tourActive, setTourActive] = useState(false);
   const [tourDemoMode, setTourDemoMode] = useState(null);
   const { needRefresh, applyUpdate } = useServiceWorkerUpdate();
@@ -2175,6 +2182,7 @@ function AppInner() {
 
   return (
     <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+      <PushContextSync />
       <a href="#main-content" className="skip-to-content">
         Skip to main content
       </a>
@@ -2195,6 +2203,7 @@ function AppInner() {
         onToggleDarkMode={toggleDarkMode}
         onDisplay={() => setDisplaySettingsOpen(true)}
         onLegal={() => setLegalOpen(true)}
+        onNotifications={pushOffered ? () => setNotificationsOpen(true) : null}
         onGuide={() => setGuideOpen(true)}
         onSearchOpen={openSearch}
         onStatsExport={() => setGameWeekExportOpen(true)}
@@ -3058,6 +3067,10 @@ function AppInner() {
             setActionSheetOpen(false);
             setLegalOpen(true);
           }}
+          onNotifications={pushOffered ? () => {
+            setActionSheetOpen(false);
+            setNotificationsOpen(true);
+          } : null}
           onExportJSON={handleExportJSON}
           onImportJSON={handleImportClick}
           onAppTour={handleStartAppTour}
@@ -3175,6 +3188,11 @@ function AppInner() {
           <DisplaySettingsModal
             onClose={() => setDisplaySettingsOpen(false)}
           />
+        </Suspense>
+      )}
+      {notificationsOpen && pushOffered && (
+        <Suspense fallback={<ModalLoading label="Loading notifications" />}>
+          <NotificationsModal onClose={() => setNotificationsOpen(false)} />
         </Suspense>
       )}
       {legalOpen && (

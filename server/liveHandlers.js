@@ -409,6 +409,79 @@ function sendLiveError(res, error, fallbackMessage) {
   });
 }
 
+/**
+ * The provider reads behind Fantasy Live, shared with the push watcher
+ * (pushWatcher.js). Both callers go through these functions, so they build the
+ * same gateway paths, parameters, freshness keys and lanes, and one cache
+ * entry serves every viewer and the watcher alike.
+ */
+export function createLiveDataReader({
+  gateway,
+  snapshotStore,
+  archive = null,
+  applyScheduleKickoffs = (games) => games,
+  now = () => Date.now(),
+} = {}) {
+  async function fetchCachedBdl(endpoint, params, capability) {
+    const baseTtlMs = getLiveRefreshTtlMs();
+    const result = await gateway.request({
+      path: endpoint,
+      params,
+      capability,
+      paginate: true,
+      cacheTtlMs: baseTtlMs,
+      staleTtlMs: Math.max(getLiveConfigStatus().finalTtlMs, 5 * 60_000),
+      refreshAfterMs: baseTtlMs,
+      freshnessKey: `fantasy-live:${baseTtlMs}`,
+      lane: capability === 'games' ? 'live-core' : 'details',
+      resolveCacheTtlMs: (payload) => getCacheTtlMs(payload),
+    });
+    return {
+      payload: result.payload,
+      cacheInfo: {
+        ...result.cache,
+        providerRequests: result.accounting?.upstreamRequests ?? 0,
+        ageMs: result.freshness.ageMs,
+        ttlMs: getCacheTtlMs(result.payload),
+        fetchedAt: result.freshness.providerFetchedAt,
+        freshness: result.freshness,
+      },
+    };
+  }
+
+  /** A week's games, from the same query the Fantasy Live route reads. */
+  async function getGames(query = {}) {
+    const params = buildLiveGamesParams(query);
+    const { payload, cacheInfo } = await readThroughFinishedArchive({
+      archive,
+      now,
+      key: `games:${new URLSearchParams([...params].sort(([a, x], [b, y]) => a.localeCompare(b) || x.localeCompare(y))).toString()}`,
+      fetchFresh: () => fetchCachedBdl('/nfl/v1/games', params, 'games'),
+    });
+    // Keep the provider cache/archive raw. The current shared schedule owns
+    // kickoff while game ids, scores and clock anchors remain provider data.
+    const data = params.get('season_type[]') === '1' ? payload.data : applyScheduleKickoffs(payload.data, {
+      season: query.season, week: query.week,
+    });
+    return { payload, cacheInfo, data };
+  }
+
+  function getGameStats(gameId) {
+    return readThroughFinishedArchive({
+      archive,
+      now,
+      key: `stats:${gameId}`,
+      fetchFresh: () => fetchCachedBdl('/nfl/v1/stats', buildGameStatsParams(gameId), 'stats'),
+    });
+  }
+
+  function getPlays(gameId, seasonType = 2) {
+    return snapshotStore.getPlays({ gameId, seasonType });
+  }
+
+  return { getGames, getGameStats, getPlays, refreshMs: snapshotStore.refreshMs };
+}
+
 export function createLiveRouter({
   gateway: injectedGateway,
   snapshotStore: injectedSnapshotStore,
@@ -438,32 +511,7 @@ export function createLiveRouter({
   const gateway = injectedGateway ?? createBalldontlieGateway({ fetcher, env });
   const snapshotStore = injectedSnapshotStore ?? createLiveGameSnapshotStore({ gateway, archive });
 
-  async function fetchCachedBdl(endpoint, params, capability) {
-    const baseTtlMs = getLiveRefreshTtlMs();
-    const result = await gateway.request({
-      path: endpoint,
-      params,
-      capability,
-      paginate: true,
-      cacheTtlMs: baseTtlMs,
-      staleTtlMs: Math.max(getLiveConfigStatus().finalTtlMs, 5 * 60_000),
-      refreshAfterMs: baseTtlMs,
-      freshnessKey: `fantasy-live:${baseTtlMs}`,
-      lane: capability === 'games' ? 'live-core' : 'details',
-      resolveCacheTtlMs: (payload) => getCacheTtlMs(payload),
-    });
-    return {
-      payload: result.payload,
-      cacheInfo: {
-        ...result.cache,
-        providerRequests: result.accounting?.upstreamRequests ?? 0,
-        ageMs: result.freshness.ageMs,
-        ttlMs: getCacheTtlMs(result.payload),
-        fetchedAt: result.freshness.providerFetchedAt,
-        freshness: result.freshness,
-      },
-    };
-  }
+  const reader = createLiveDataReader({ gateway, snapshotStore, archive, applyScheduleKickoffs, now });
 
   function buildSessionStatus(session) {
     return {
@@ -578,18 +626,7 @@ export function createLiveRouter({
     try {
       const session = requireLiveSession(req);
       requireRateLimit(req, session);
-      const params = buildLiveGamesParams(req.query);
-      const { payload, cacheInfo } = await readThroughFinishedArchive({
-        archive,
-        now,
-        key: `games:${new URLSearchParams([...params].sort(([a, x], [b, y]) => a.localeCompare(b) || x.localeCompare(y))).toString()}`,
-        fetchFresh: () => fetchCachedBdl('/nfl/v1/games', params, 'games'),
-      });
-      // Keep the provider cache/archive raw. The current shared schedule owns
-      // kickoff while game ids, scores and clock anchors remain provider data.
-      const data = params.get('season_type[]') === '1' ? payload.data : applyScheduleKickoffs(payload.data, {
-        season: req.query.season, week: req.query.week,
-      });
+      const { payload, cacheInfo, data } = await reader.getGames(req.query);
       return res.set('Cache-Control', 'no-store').json(buildLiveResponse({ ...payload, data }, cacheInfo, session, gateway.getStatus()));
     } catch (error) {
       return sendLiveError(res, error, 'Could not load live games.');
@@ -602,7 +639,7 @@ export function createLiveRouter({
       requireRateLimit(req, session);
       const { normalizedGameId } = buildGameScopedParams(req.params.gameId, req.query);
       const seasonType = resolveLivePlaySeasonType(req.query);
-      const snapshot = await snapshotStore.getPlays({ gameId: normalizedGameId, seasonType });
+      const snapshot = await reader.getPlays(normalizedGameId, seasonType);
       const payload = { data: snapshot.plays, meta: snapshot.meta };
       const cacheInfo = {
         ...snapshot.cache,
@@ -618,14 +655,7 @@ export function createLiveRouter({
     }
   });
 
-  function fetchGameStats(gameId) {
-    return readThroughFinishedArchive({
-      archive,
-      now,
-      key: `stats:${gameId}`,
-      fetchFresh: () => fetchCachedBdl('/nfl/v1/stats', buildGameStatsParams(gameId), 'stats'),
-    });
-  }
+  const fetchGameStats = (gameId) => reader.getGameStats(gameId);
 
   // One provider request (and cache entry) per game rather than one for the
   // whole set: a finished game's stats are then cached for the long final TTL

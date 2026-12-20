@@ -94,9 +94,26 @@ BALLDONTLIE is optional and its key stays on the server. The matrix describes th
 | Statistics team season dashboard | Depth chart remains available through ESPN; season, player and league tabs lack a non-BALLDONTLIE fallback and can report that the team has no games | Game details and team statistics support all 2022–current seasons, subject to coverage and account capabilities |
 | Statistics Scores | ESPN scoreboard fallback is available; game drilldowns, play-by-play and drive replay are unavailable; historical selector shows stored seasons if populated | Historical 2002–current season game slates (pre-2022 box scores, 2022+ play-by-play) and live weekly updates |
 | Game-week data export | Sleeper data and ESPN scoreboard data are available; NFL box scores and play-by-play are marked unavailable | Eligible game details can add NFL box scores and play-by-play, with coverage reported per export |
+| Push notifications | Hidden | Requires VAPID keys and play access. See Push notifications below |
 | Fantasy Live and matchup player play timeline | Unavailable; ordinary Matchups remains available | Live requires a configured key, suitable capabilities and an enabled league; the play timeline also requires play access |
 
 Data coverage and availability vary by season, provider, and account tier. A fallback is not necessarily equivalent to the paid data.
+
+## Push notifications
+
+Push alerts need a BALLDONTLIE account with play access and a VAPID key pair. Without either, the app hides every push control.
+
+1. Generate keys once and keep them. New keys break every existing subscription.
+
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+
+2. Set `GRIDSHIFT_PUSH_VAPID_PUBLIC_KEY` and `GRIDSHIFT_PUSH_VAPID_PRIVATE_KEY` in `.env`. The private key is a secret.
+3. Optional: set `GRIDSHIFT_PUSH_SUBJECT` to a contact URL or `mailto:` address for push services.
+4. Restart the API container. `/api/health` shows a `push` section, and `/api/push/status` returns `ready: true`.
+
+Subscriptions live in `push.sqlite` in the data directory. Run one API replica only. The other `GRIDSHIFT_PUSH_*` values in `.env.example` tune batching, the daily cap, and the watcher. See [Push Notifications](Push%20Notifications.md).
 
 ## Live Scoring Configuration
 

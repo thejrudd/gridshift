@@ -296,12 +296,15 @@ export default defineConfig(({ command }) => ({
         ],
       },
       workbox: {
+        // Push and notification-click handlers (docs/Push Notifications.md).
+        // The version query makes each release's worker fetch its own copy.
+        importScripts: [`push-sw.js?v=${encodeURIComponent(appVersion)}`],
         navigateFallback: '/index.html',
         ignoreURLParametersMatching: [/^utm_/, /^v$/],
         // API URLs must reach nginx/the server sidecar instead of being
         // mistaken for client-side navigations by the installed PWA.
         navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/lite(?:[/?]|$)/],
-        globIgnores: ['**/*.map', 'icons/icon.png', 'lite/**'],
+        globIgnores: ['**/*.map', 'icons/icon.png', 'lite/**', 'push-sw.js'],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           // Google Fonts stylesheet

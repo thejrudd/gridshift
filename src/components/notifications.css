@@ -1,0 +1,270 @@
+/* Notifications settings — docs/Push Notifications.md */
+
+.notifications-options {
+  gap: var(--density-space-md, 12px);
+  align-content: start;
+}
+
+.notifications-section {
+  display: grid;
+  gap: 2px;
+  padding-top: var(--density-space-md, 12px);
+  border-top: 1px solid var(--color-separator);
+}
+
+.notifications-section h3 {
+  margin: 0 0 6px;
+  color: var(--color-label-secondary);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: var(--type-label);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.notifications-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 2px;
+  color: var(--color-label);
+  font-size: var(--type-body);
+  font-weight: 600;
+  text-align: left;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.notifications-switch:focus-visible,
+.notifications-teams button:focus-visible,
+.notifications-games button:focus-visible,
+.notifications-secondary:focus-visible,
+.notifications-quiet input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.notifications-switch:disabled { cursor: progress; opacity: 0.6; }
+.notifications-switch__label { min-width: 0; }
+
+.notifications-switch__track {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 26px;
+  border: 1px solid var(--color-separator-opaque);
+  border-radius: 999px;
+  background: var(--color-fill-secondary);
+  transition: background 160ms cubic-bezier(0.32, 0.72, 0, 1), border-color 160ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.notifications-switch__track > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-label-tertiary);
+  transition: transform 160ms cubic-bezier(0.32, 0.72, 0, 1), background 160ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.notifications-switch[aria-checked="true"] .notifications-switch__track {
+  border-color: var(--color-signature);
+  background: var(--color-signature);
+}
+
+.notifications-switch[aria-checked="true"] .notifications-switch__track > span {
+  transform: translateX(18px);
+  background: var(--color-signature-fg);
+}
+
+.notifications-field {
+  display: grid;
+  gap: 8px;
+  padding: 10px 2px 4px;
+}
+
+.notifications-field__label {
+  color: var(--color-label);
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+.notifications-teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+}
+
+/* --team-color comes from the team palette in src/data/teamColors.js. */
+.notifications-teams button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-bg-secondary);
+  color: var(--color-label-secondary);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: var(--type-body);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 160ms cubic-bezier(0.32, 0.72, 0, 1), border-color 160ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.notifications-teams img {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  /* Thin outline in the label color keeps dark logos (NYG) visible in dark mode and light logos visible in light mode. */
+  filter:
+    drop-shadow(0 0 0.5px color-mix(in srgb, var(--color-label) 70%, transparent))
+    drop-shadow(0 0 0.5px color-mix(in srgb, var(--color-label) 70%, transparent));
+}
+
+.notifications-teams button[aria-pressed="true"] {
+  border: 2px solid var(--team-color, var(--color-signature));
+  background: color-mix(in srgb, var(--team-color, var(--color-signature)) 22%, var(--color-bg-secondary));
+  color: var(--color-label);
+}
+
+.notifications-games {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notifications-games li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--color-separator);
+  border-radius: 8px;
+  color: var(--color-label);
+  font-size: var(--type-body);
+}
+
+.notifications-games button,
+.notifications-secondary {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-fill-secondary);
+  color: var(--color-label);
+  font-size: var(--type-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.display-settings-footer .notifications-secondary {
+  min-height: var(--control-height);
+  background: var(--color-fill-secondary);
+  color: var(--color-label);
+}
+
+.notifications-divider {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--color-separator);
+}
+
+.notifications-quiet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 6px 2px;
+}
+
+.notifications-quiet label {
+  display: grid;
+  gap: 6px;
+  color: var(--color-label-secondary);
+  font-size: var(--type-label);
+  font-weight: 700;
+}
+
+.notifications-quiet input {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-bg-secondary);
+  color: var(--color-label);
+  /* At least 16px so iOS does not zoom the page on focus. */
+  font-size: max(16px, var(--type-body));
+}
+
+.notifications-message {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--color-separator);
+  border-radius: 12px;
+  background: var(--color-fill-tertiary);
+  color: var(--color-label);
+}
+
+.notifications-message strong { font-size: var(--type-emphasis); }
+.notifications-message p,
+.notifications-note {
+  margin: 0;
+  color: var(--color-label-secondary);
+  font-size: var(--type-body);
+  line-height: 1.45;
+}
+
+.notifications-error {
+  margin: 0;
+  color: var(--color-accent-red, var(--color-label));
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+/* Game bell on Scores */
+.scores-follow-bell {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border: 1px solid var(--color-separator);
+  border-radius: 50%;
+  background: var(--color-bg-secondary);
+  color: var(--color-label-secondary);
+  cursor: pointer;
+  transition: background 150ms cubic-bezier(0.32, 0.72, 0, 1), color 150ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.scores-follow-bell[aria-pressed="true"] {
+  border-color: var(--color-signature);
+  background: var(--color-signature);
+  color: var(--color-signature-fg);
+}
+
+.scores-follow-bell:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.scores-follow-bell:disabled { cursor: progress; opacity: 0.6; }
+
+@media (pointer: coarse) {
+  .scores-follow-bell { width: 44px; height: 44px; flex-basis: 44px; }
+  .notifications-teams button { min-height: 44px; }
+  .notifications-games button { min-height: 44px; }
+}
+
+@media (max-width: 520px) {
+  .display-settings-footer .notifications-secondary { width: 100%; min-height: 44px; }
+}

@@ -10,7 +10,7 @@ import { createPlayerDataStore } from './playerDataStore.js';
 import { createUpstreamClient } from './playerDataUpstream.js';
 import { createLiveGameSnapshotStore } from './liveGameSnapshots.js';
 import { createLivePlaysArchive, getLivePlaysArchiveConfig } from './livePlaysArchive.js';
-import { createLiveRouter, getLiveConfigStatus } from './liveHandlers.js';
+import { createLiveDataReader, createLiveRouter, getLiveConfigStatus } from './liveHandlers.js';
 import { createSeasonScheduleService } from './seasonScheduleService.js';
 import { createLiteScoresRouter } from './liteScoresHandlers.js';
 import { createLiteLeagueRouter } from './liteLeagueHandlers.js';
@@ -30,6 +30,13 @@ import { getTradeProposalConfig } from './tradeProposalConfig.js';
 import { createTradeProposalStore } from './tradeProposalStore.js';
 import { createTradeProposalRouter, createTradeShareApiRouter, createTradeShareRouter } from './tradeProposalHandlers.js';
 import { createV1ServiceRouter } from './v1Router.js';
+import { fetchPlayerDesignations } from './playerDesignationHandlers.js';
+import { getPushAvailability, getPushConfig } from './pushConfig.js';
+import { createPushDispatcher } from './pushDispatcher.js';
+import { createPushRouter } from './pushHandlers.js';
+import { createPushSleeperSource } from './pushSleeper.js';
+import { createPushStore } from './pushStore.js';
+import { createPushWatcher } from './pushWatcher.js';
 
 const app = express();
 const seasonSchedule = createSeasonScheduleService();
@@ -96,6 +103,35 @@ if (tradeProposalConfig.enabled && tradeProposalConfig.ready) {
   }
 }
 
+// Push notifications. A store that cannot open must not take the API down;
+// the feature then reports itself unavailable and the client hides it.
+const pushConfig = getPushConfig();
+let pushStore = null;
+if (pushConfig.enabled) {
+  try {
+    pushStore = createPushStore({ config: pushConfig });
+  } catch (error) {
+    console.error('Push notifications disabled:', error?.message ?? error);
+  }
+}
+const pushDispatcher = pushStore ? createPushDispatcher({ store: pushStore, config: pushConfig }) : null;
+const pushWatcher = pushStore ? createPushWatcher({
+  store: pushStore,
+  dispatcher: pushDispatcher,
+  // The same cached provider reads as Fantasy Live, so the watcher and
+  // viewers share one cache entry per game.
+  reader: createLiveDataReader({
+    gateway: balldontlieGateway,
+    snapshotStore: liveGameSnapshotStore,
+    archive: livePlaysArchive,
+    applyScheduleKickoffs: seasonSchedule.applyKickoffs,
+  }),
+  gateway: balldontlieGateway,
+  sleeper: createPushSleeperSource(),
+  config: pushConfig,
+  fetchDesignations: fetchPlayerDesignations,
+}) : null;
+
 app.set('trust proxy', trustProxyHops);
 // Draft Sync owns its parser so its configured payload limit produces a
 // consistent 413 response. It is mounted before the app-wide parser below.
@@ -109,6 +145,14 @@ app.use('/api/v1', createV1ServiceRouter({
   seasonSchedule,
   balldontlieGateway,
   playerDataService,
+}));
+
+app.use('/api/push', createPushRouter({
+  config: pushConfig,
+  store: pushStore,
+  dispatcher: pushDispatcher,
+  gateway: balldontlieGateway,
+  onSubscriptionsChanged: () => pushWatcher?.refreshLeagues(),
 }));
 
 app.use('/api/lite/scores', createLiteScoresRouter());
@@ -171,6 +215,12 @@ app.get('/api/health', (_req, res) => {
     playerData: playerDataService ? playerDataService.getStatus() : { enabled: false },
     statsStore: nflStatsStore ? { enabled: true, ...nflStatsStore.getStats() } : { enabled: false },
     seasonSync: seasonSyncWorker.getStatus(),
+    push: {
+      ...getPushAvailability({ config: pushConfig, gateway: balldontlieGateway, store: pushStore }),
+      ...(pushStore ? pushStore.getStats() : {}),
+      watcher: pushWatcher ? pushWatcher.getStatus() : null,
+      delivery: pushDispatcher ? pushDispatcher.getStats() : null,
+    },
   });
 });
 app.use('/api/statistics/players', createPlayerSeasonRouter({
@@ -193,5 +243,6 @@ if (playerDataService) {
 app.listen(port, host, () => {
   seasonSchedule.start();
   seasonSyncWorker.start();
+  if (getPushAvailability({ config: pushConfig, gateway: balldontlieGateway, store: pushStore }).ready) pushWatcher.start();
   console.log(`GridShift API listening on ${host}:${port}`);
 });
