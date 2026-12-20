@@ -264,7 +264,7 @@ export function buildPlayerGame(detail, subject) {
       s: (match ? describePlayForRole(play, match.role) : play.description) || text,
       raw: text,
       r: role,
-      fs: match ? buildPlayStatDelta(play, match.role, match.detail, match.attributionRoles, { conversion: match.conversion, fumble: match.fumble }) : {},
+      fs: match ? buildPlayStatDelta(play, match.role, match.detail, match.attributionRoles, { conversion: match.conversion, fumble: match.fumble, selfCatch: match.selfCatch }) : {},
       sg: /Shotgun/.test(text) ? 1 : 0,
       nh: /No Huddle/i.test(text) ? 1 : 0,
     };

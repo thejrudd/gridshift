@@ -145,6 +145,30 @@ test('a QB is credited on his passes with depth, direction, receiver, and win ch
   assert.equal(playKind(incompletion, 'QB'), 'Incompletion');
 });
 
+test('a QB who caught their own pass is credited the pass and the catch', () => {
+  // W16 2026 CHI at BUF, Q4 10:39: the pass was batted back at the line.
+  const detail = {
+    ...DETAIL,
+    game: { ...DETAIL.game, home_team: { abbreviation: 'BUF' }, visitor_team: { abbreviation: 'CHI' } },
+    playerStats: [{ ...bdlPlayer(30, 'Caleb', 'Williams', 'QB', 'CHI'), passing_attempts: 1, passing_completions: 1, receptions: 1 }],
+    plays: [{
+      period: 4, clock_display: '10:39', type_slug: 'pass-reception', text: '(Shotgun) C.Williams pass short middle to C.Williams ran ob at BUF 49 for 11 yards (C.Bishop).',
+      short_text: 'Caleb Williams Pass Complete for 11 Yds to Caleb Williams',
+      start_down: 1, start_distance: 10, end_down: 1, end_distance: 10, start_yards_to_endzone: 60, end_yards_to_endzone: 49, stat_yardage: 11, home_score: 24, away_score: 14,
+      home_win_probability: 0.88, team: { abbreviation: 'CHI' }, participants: [{ player_id: 30, type: 'receiver' }],
+    }],
+  };
+  const { game } = buildPlayerGame(detail, { name: 'Caleb Williams', team: 'CHI', position: 'QB' });
+  assert.equal(game.plays.length, 1);
+  const [play] = game.plays;
+  assert.equal(play.r, 'passer');
+  assert.equal(play.s, 'Caleb Williams threw and caught an 11-yard pass, tackled by C.Bishop.');
+  assert.deepEqual(
+    { pass_cmp: play.fs.pass_cmp, pass_yd: play.fs.pass_yd, rec: play.fs.rec, rec_yd: play.fs.rec_yd, rec_fd: play.fs.rec_fd },
+    { pass_cmp: 1, pass_yd: 11, rec: 1, rec_yd: 11, rec_fd: 1 },
+  );
+});
+
 test('a suffixed name still matches, and a run records its gap', () => {
   const { game } = buildPlayerGame(DETAIL, { name: 'James Cook', team: 'BUF', position: 'RB' });
   assert.equal(game.active, true);

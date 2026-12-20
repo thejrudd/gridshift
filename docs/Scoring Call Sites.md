@@ -71,6 +71,10 @@ scoring engine when adding or changing a stat key:
   to the original offense, even at an offensive roster position. Live play
   pricing and its points card score that explicit defensive action using the
   league's tackle rates without changing position gating on general stat lines.
+- A passer who caught their own pass is one match with `selfCatch: true`.
+  `buildPlayStatDelta()` adds the receiving line to the passing line, so every
+  caller that builds a credit from a match (`livePlaysFeed.buildPlayEvents`,
+  `playerSeason/playerSeasonGames.buildPlayerGame`) passes `selfCatch`.
 - Intercepted passes count as an attempt and incompletion as well as an
   interception. A player explicitly named as a tackler after the opposing
   team's fumble recovery can also earn that tackle on their existing offensive

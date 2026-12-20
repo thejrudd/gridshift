@@ -377,3 +377,43 @@ test('a "No Play" snap filed under a turnover slug keeps the ball with the offen
   const play = { team: 'JAX', typeSlug: 'sack-opp-fumble-recovery', rawText: 'W.Milum reported in as eligible.  T.Lawrence sacked at JAX 34 for -9 yards (N.Bonitto). FUMBLES (N.Bonitto), RECOVERED by DEN-A.Singleton at JAX 30. A.Singleton to JAX 21 for 9 yards (B.Tuten).PENALTY on DEN-R.Moss, Illegal Contact, 5 yards, enforced at JAX 43 - No Play.' };
   assert.equal(getOffenseTeam(play, { homeTeam: 'DEN', awayTeam: 'JAX' }), 'JAX');
 });
+
+// ── A passer who caught their own pass ───────────────────────────────────
+
+test('a passer who caught their own pass is credited the pass and the catch', () => {
+  // W16 2026 CHI at BUF, Q4 10:39: C.Williams' pass was batted back at the
+  // line, and he caught it for 11 yards and a first down. Official scoring
+  // credits both lines; the feed used to keep only the pass.
+  const rows = [{ id: 'williams', name: 'Caleb Williams', position: 'QB', team: 'CHI' }];
+  const plays = [{ id: '4018731263454', type_slug: 'pass-reception', team: { abbreviation: 'CHI' }, text: '(Shotgun) C.Williams pass short middle to C.Williams ran ob at BUF 49 for 11 yards (C.Bishop).', short_text: 'Caleb Williams Pass Complete for 11 Yds to Caleb Williams', stat_yardage: 11, scoring_play: false, period: 4, clock_display: '10:39', start_down: 1, start_distance: 10, end_down: 1, end_distance: 10, start_yards_to_endzone: 60, end_yards_to_endzone: 49 }];
+  const gameRecord = game('chi-buf', 'CHI', 'BUF');
+  const stats = statsFor(rows, { plays, gameRecord });
+  assert.deepEqual(stats.williams, {
+    pass_att: 1, pass_cmp: 1, pass_yd: 11, pass_fd: 1,
+    rec: 1, rec_yd: 11, rec_fd: 1, rec_10_19: 1,
+  });
+
+  // One feed row, priced as both lines, with the throw-and-catch sentence.
+  const index = buildStarterNameIndex(rows.map(({ id, name, position, team }) => ({ id, player: { full_name: name, position, team } })));
+  const events = buildPlayEvents({ [gameRecord.id]: plays }, index, SCORING, new Map([['williams', 'QB']]), new Map([[gameRecord.id, gameRecord]]));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].pts, 6.54); // pass 1 + 1 + 0.44 + 1, catch 1 + 1.1 + 1
+  assert.equal(events[0].desc, 'Caleb Williams threw and caught an 11-yard pass, tackled by C.Bishop.');
+});
+
+test('a passer who caught their own pass and lateraled is credited the catch once', () => {
+  // Built from the W16 2026 CHI at BUF row with a lateral added: the lateral
+  // credit owns the receiving lines, so the self-catch adds no second catch.
+  const stats = statsFor([
+    { id: 'williams', name: 'Caleb Williams', position: 'QB', team: 'CHI' },
+    { id: 'moore', name: 'DJ Moore', position: 'WR', team: 'CHI' },
+  ], {
+    gameRecord: game('chi-buf', 'CHI', 'BUF'),
+    plays: [{ id: 'self-lateral', type_slug: 'pass-reception', team: { abbreviation: 'CHI' }, text: '(Shotgun) C.Williams pass short middle to C.Williams to BUF 49 for 11 yards. Lateral to D.Moore to BUF 40 for 9 yards (C.Bishop).', short_text: 'Caleb Williams Pass Complete for 11 Yds to Caleb Williams', stat_yardage: 20, scoring_play: false, period: 4, clock_display: '10:39', start_down: 1, start_distance: 10, end_down: 1, end_distance: 10, start_yards_to_endzone: 60, end_yards_to_endzone: 40 }],
+  });
+  assert.equal(stats.williams.pass_yd, 20);
+  assert.equal(stats.williams.rec, 1);
+  assert.equal(stats.williams.rec_yd, 11);
+  assert.equal(stats.moore.rec, undefined);
+  assert.equal(stats.moore.rec_yd, 9);
+});

@@ -46,7 +46,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.7.3 — Game Flow Entrance.** The Matchups player drilldown's game flow chart now draws in step with the rest of the opening animation. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.7.3 — Game Flow Entrance.** The Matchups player drilldown's game flow chart now draws in step with the rest of the opening animation, and a quarterback who catches their own pass now earns the receiving stats too. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 
