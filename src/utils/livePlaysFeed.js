@@ -349,6 +349,10 @@ function matchNarrativeActors(play, nameIndex) {
     if (!role) return;
     const existing = matches.get(playerId);
     if (existing) {
+      // A passer who caught their own pass (batted back at the line) keeps
+      // the pass and earns the catch too, as Sleeper's line reads: one
+      // match, priced as both (`credit.selfCatch` in `buildPlayStatDelta`).
+      if (role === 'receiver' && existing.role === 'passer') existing.selfCatch = true;
       if (role === 'defense' && !existing.tackleShare && shareOf(actor)) existing.tackleShare = shareOf(actor);
       // An earlier match may carry no defensive roles at all: the inferred
       // passer of a pick who then makes the tackle on the return.
@@ -385,7 +389,11 @@ function matchNarrativeActors(play, nameIndex) {
       const role = playerId ? getFantasyRoleForActor(actor.role, record, play) : null;
       if (!role) return;
       const existing = matches.get(playerId);
-      if (existing) existing.conversion = { role, only: false };
+      // A passer who caught their own try is credited both sides of it; the
+      // second actor must not replace the first (or flip `only`).
+      if (existing?.conversion) {
+        if (role === 'receiver' && existing.conversion.role === 'passer') existing.conversion.selfCatch = true;
+      } else if (existing) existing.conversion = { role, only: false };
       else {
         matches.set(playerId, {
           playerId,
@@ -517,6 +525,14 @@ function withPassLateralCredit(matches, play, nameIndex) {
   const text = String(play?.raw?.text ?? '');
   if (!/\blateral to\b/i.test(text)) return matches;
   if (!/\bpass\b/i.test(text.slice(0, text.search(/\blateral to\b/i)))) return matches;
+  // The lateral credit below owns every receiving line, the catcher's
+  // included; a passer who caught their own pass must not earn it twice.
+  matches = matches.map((match) => {
+    if (!match.selfCatch) return match;
+    const copy = { ...match };
+    delete copy.selfCatch;
+    return copy;
+  });
   // A spaced surname ("A.St. Brown") is one name; the pass used to skip it
   // and read the lateral as the catch (W4 DET at CAR: St. Brown's catch went
   // to J.Gibbs).
@@ -979,9 +995,9 @@ export function buildPlayEvents(playsByGame, nameIndex, scoringSettings, positio
       }
       play.defenseTeamAbbr = defenseTeam;
       play.offenseTeamAbbr = offenseTeam;
-      matchPlayToStarters(play, nameIndex).forEach(({ playerId, role, detail, attributionRoles, conversion, fumble, lateral, returnTackle, snapRun, specialTeamsTackle, tackleShare }) => {
+      matchPlayToStarters(play, nameIndex).forEach(({ playerId, role, detail, attributionRoles, conversion, fumble, lateral, returnTackle, selfCatch, snapRun, specialTeamsTackle, tackleShare }) => {
         const position = positionsById.get(playerId) ?? 'FLEX';
-        const credit = { conversion, fumble, lateral, returnTackle, snapRun, specialTeamsTackle, tackleShare };
+        const credit = { conversion, fumble, lateral, returnTackle, selfCatch, snapRun, specialTeamsTackle, tackleShare };
         const statDelta = buildPlayStatDelta(play, role, detail, attributionRoles, credit);
         // An offensive player can make a real tackle after an interception.
         // Price this explicit defensive action without opening IDP scoring for

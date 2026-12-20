@@ -31,6 +31,7 @@ import {
 } from '../../../utils/nflMatchupModel.js';
 import { SkeletonRows } from '../../ui/LoadingSwap.jsx';
 import { Skeleton, SkeletonCard } from '../../ui/Skeleton';
+import { useCoalescedReveal } from '../../../hooks/useCoalescedReveal.js';
 import './NflMatchupModal.css';
 
 /**
@@ -656,24 +657,6 @@ function UnitsUnavailable({ status }) {
 }
 
 /**
- * Latches true once every source has settled (or REVEAL_MAX_WAIT_MS passes)
- * and stays true for this game, so live polling never replays the entrance.
- */
-function useCoalescedReveal(ready, resetKey) {
-  const [state, setState] = useState({ key: resetKey, revealed: ready });
-  if (state.key !== resetKey) setState({ key: resetKey, revealed: ready });
-  else if (ready && !state.revealed) setState({ key: resetKey, revealed: true });
-  const revealed = state.key === resetKey ? state.revealed : ready;
-
-  useEffect(() => {
-    if (revealed) return undefined;
-    const timer = window.setTimeout(() => setState({ key: resetKey, revealed: true }), REVEAL_MAX_WAIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [resetKey, revealed]);
-  return revealed;
-}
-
-/**
  * Static stand-in while the sources settle. `.gs-section-skeleton` holds it
  * invisible for SHOW AFTER, so a drill-in whose data is cached paints no
  * placeholder at all. Deliberately outside `.gridshift-reveal`: nothing
@@ -772,6 +755,7 @@ export default function NflMatchupModal({
   const revealed = useCoalescedReveal(
     summary.settled && teamStats.status !== 'loading' && units.status !== 'loading',
     `${season}:${week}:${left}:${right}:${getEventId(game) ?? ''}`,
+    REVEAL_MAX_WAIT_MS,
   );
 
   // Once the full scoreboard scrolls out of the sheet, a compact score bar

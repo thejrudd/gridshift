@@ -1131,6 +1131,19 @@ function yardModifier(yards) {
   return `${article(yards)} ${Math.abs(yards)}-yard`;
 }
 
+// A passer who caught their own pass (a ball batted back at the line):
+// "C.Williams pass short middle to C.Williams ..." (W16 2026 CHI at BUF).
+function isSelfCatch(passer, receiver) {
+  return Boolean(passer?.name && receiver?.name && passer.name === receiver.name);
+}
+
+function selfCatchSentence(name, gain, { touchdown, tackle }) {
+  if (touchdown) return `${name} threw and caught ${yardModifier(gain)} touchdown pass.`;
+  if (gain === 0) return `${name} threw and caught a pass for no gain${tackle}.`;
+  if (gain < 0) return `${name} threw and caught a pass for a loss of ${yardPhrase(gain)}${tackle}.`;
+  return `${name} threw and caught ${yardModifier(gain)} pass${tackle}.`;
+}
+
 function buildSentence(kind, parsed, { touchdown, tacklerNames, penalty, kneel = false, passDefenderNames = [], forcerNames = [] }) {
   const [first, second] = parsed.actors;
   const gain = parsed.yards;
@@ -1140,10 +1153,12 @@ function buildSentence(kind, parsed, { touchdown, tacklerNames, penalty, kneel =
 
   switch (kind) {
     case 'pass':
+      if (isSelfCatch(first, second)) return selfCatchSentence(first.name, gain, { touchdown, tackle });
       if (touchdown) return `${first.name} found ${second.name} for ${yardModifier(gain)} touchdown.`;
       if (gain === 0) return `${first.name} found ${second.name} for no gain${tackle}.`;
       return `${first.name} found ${second.name} for ${gain < 0 ? 'a loss of ' : ''}${yardPhrase(gain)}${tackle}.`;
     case 'passing-touchdown':
+      if (isSelfCatch(first, second)) return selfCatchSentence(first.name, parsed.yards, { touchdown: true, tackle: '' });
       return `${first.name} found ${second.name} for ${yardModifier(parsed.yards)} touchdown.`;
     case 'incompletion': {
       const brokenUp = passDefenderNames.length ? `, broken up by ${listNames(passDefenderNames)}` : '';

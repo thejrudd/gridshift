@@ -41,6 +41,8 @@ import { getSleeperPlayerName } from '../../utils/liveScoringFeed.js';
 import { BridgeChart, CategoryShiftChart, OutlookChart, PaceChart, RankStrip, Ring, StatLineBars, TierChart, WeekColumns } from './drilldown/DrilldownCharts.jsx';
 import { fmt, sgn, statTone } from './drilldown/drilldownChartUtils.js';
 import { usePlayerMatchupTimeline } from '../../hooks/usePlayerMatchupTimeline.js';
+import { useCoalescedReveal } from '../../hooks/useCoalescedReveal.js';
+import { Skeleton, SkeletonCard } from '../ui/Skeleton';
 import { DRILLDOWN_DEV_SLOTS_ENABLED } from '../../utils/drilldownDevSlots.js';
 import './PlayerMatchupBreakdown.css';
 
@@ -623,6 +625,38 @@ function NextWeekSection({ playerId, players, weeklyStats, scheduleMap, scoring,
   </Section>;
 }
 
+// Longest drilldown entrance beat: marker fade, 520ms delay + 420ms.
+const ENTRANCE_WINDOW_MS = 1200;
+// Longest the body waits for the play timeline before it enters anyway; the
+// same cap as the Statistics Schedule drill-in.
+const BODY_REVEAL_MAX_WAIT_MS = 2500;
+
+/**
+ * Static stand-in while the play timeline loads. `.gs-section-skeleton` holds
+ * it invisible for SHOW AFTER, so a cached or fast timeline paints no
+ * placeholder at all. Nothing in it animates in; the real body does.
+ */
+function DrilldownBodySkeleton() {
+  return (
+    <div className="pdd-skel gs-section-skeleton" aria-hidden="true">
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-3 w-32 rounded" />
+        <Skeleton className="h-12 w-28 rounded" />
+        <SkeletonCard height="8rem" />
+      </div>
+      <div className="pdd-rule" />
+      <div className="pdd-cols">
+        {[0, 1].map(index => (
+          <div className="flex flex-col gap-3" key={index}>
+            <Skeleton className="h-3 w-28 rounded" />
+            <SkeletonCard height="9rem" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function PlayerMatchupBreakdown({ playerId, week, projection, baseline = null, enrichedPlayer, onClose, onViewStats, onViewScheduleGame = null, onViewScoresGame = null, onOpenInjuries = null, benchComparison = null, onViewBenchPlayer }) {
   const { players, weeklyStats, activeScoringSettings, espnIdOverrides, season, scheduleMap, selectedLeagueId } = useSleeperBase();
   const { darkMode } = useTheme();
@@ -697,6 +731,22 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     opponent: enrichedPlayer?.oppTeam,
     scoringSettings: scoring,
   });
+  // Coalesced reveal: the header opens at once, and the body waits for the play
+  // timeline (live and final) so the game flow chart enters on the same beat as
+  // everything else, capped at BODY_REVEAL_MAX_WAIT_MS.
+  const revealKey = `${playerId}:${week}`;
+  const revealed = useCoalescedReveal(timeline.status !== 'loading', revealKey, BODY_REVEAL_MAX_WAIT_MS);
+  // The body's entrance (row stagger, growing bars, fading marks) runs once per
+  // reveal. Dropping its classes afterwards keeps a mark that mounts later — a
+  // picked game's dot, a new live play, a filtered week label — from replaying
+  // the delayed fade. The window covers the slowest beat in src/index.css.
+  const [enteredKey, setEnteredKey] = useState(null);
+  const entering = revealed && enteredKey !== revealKey;
+  useEffect(() => {
+    if (!entering) return undefined;
+    const timer = setTimeout(() => setEnteredKey(revealKey), ENTRANCE_WINDOW_MS);
+    return () => clearTimeout(timer);
+  }, [entering, revealKey]);
   const benchOption = buildPlayerMatchupBenchOption({ context: benchComparison, now });
 
   const seasonBenchmark = getSeasonBenchmark({ player: enrichedPlayer, peerModel, projection: displayProjection });
@@ -1264,8 +1314,18 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
         })()}
       </div>
 
-      <div className="pmd-body gridshift-reveal gridshift-reveal--auto" data-game-phase={phase}>
-        <div className="pdd-bd">
+      <div className={`pmd-body${revealed ? '' : ' is-holding'}`} data-game-phase={phase} aria-busy={revealed ? undefined : true}>
+        {/* While the timeline loads, the body stays laid out but invisible
+            under the stand-in: charts measure their real width, the dialog
+            keeps its height, and the entrance classes then start every
+            animation on the same frame. */}
+        {!revealed && <DrilldownBodySkeleton />}
+        <div
+          className={`pdd-bd${entering ? ' gridshift-reveal--auto is-entering' : ''}`}
+          data-held={revealed ? undefined : ''}
+          aria-hidden={revealed ? undefined : true}
+          inert={!revealed}
+        >
           {/* Score, then the phase chart, then the live/final points
               breakdown. Narrow: one column in that order. Wide: score over
               breakdown on the left, the chart beside both at their height. */}

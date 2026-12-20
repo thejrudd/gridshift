@@ -257,6 +257,58 @@ test('a touchdown with a two-point try credits the scorer, the passer, and the t
   assert.deepEqual(stats.branch, { rec_2pt: 1 });
 });
 
+test('a passer who caught their own two-point try is credited both sides of it', () => {
+  const rows = [
+    { id: 'pitts', name: 'Kyle Pitts Sr.', position: 'TE', team: 'ATL' },
+    { id: 'penix', name: 'Michael Penix Jr.', position: 'QB', team: 'ATL' },
+  ];
+  const events = eventsFor(rows, {
+    gameRecord: game('atl-chi', 'ATL', 'CHI'),
+    scoring: { rec: 1, rec_td: 6, pass_td: 4, pass_2pt: 2, rec_2pt: 2 },
+    plays: [{
+      id: 'pitts-td-self-try',
+      type_slug: 'passing-touchdown',
+      team: { abbreviation: 'ATL' },
+      scoring_play: true,
+      text: '(Shotgun) M.Penix pass short left to K.Pitts for 10 yards, TOUCHDOWN. TWO-POINT CONVERSION ATTEMPT. M.Penix pass to M.Penix is complete. ATTEMPT SUCCEEDS.',
+      short_text: 'Kyle Pitts Sr. 10 Yd pass from Michael Penix Jr. (Michael Penix Jr. Pass to Michael Penix Jr. for Two-Point Conversion)',
+      stat_yardage: 10,
+      period: 2,
+      clock_display: '4:10',
+    }],
+  });
+  const stats = statsByPlayer(events);
+  assert.equal(stats.penix.pass_td, 1);
+  assert.equal(stats.penix.pass_2pt, 1);
+  assert.equal(stats.penix.rec_2pt, 1);
+  assert.equal(stats.pitts.rec_2pt, undefined);
+});
+
+test('a passer whose only part was catching their own try earns the try alone', () => {
+  const rows = [
+    { id: 'robinson', name: 'Bijan Robinson', position: 'RB', team: 'ATL' },
+    { id: 'penix', name: 'Michael Penix Jr.', position: 'QB', team: 'ATL' },
+  ];
+  const events = eventsFor(rows, {
+    gameRecord: game('atl-chi', 'ATL', 'CHI'),
+    scoring: { rush_td: 6, pass_td: 4, pass_2pt: 2, rec_2pt: 2 },
+    plays: [{
+      id: 'robinson-td-self-try',
+      type_slug: 'rushing-touchdown',
+      team: { abbreviation: 'ATL' },
+      scoring_play: true,
+      text: 'B.Robinson left end for 3 yards, TOUCHDOWN. TWO-POINT CONVERSION ATTEMPT. M.Penix pass to M.Penix is complete. ATTEMPT SUCCEEDS.',
+      short_text: 'Bijan Robinson 3 Yd Rush (Michael Penix Jr. Pass to Michael Penix Jr. for Two-Point Conversion)',
+      stat_yardage: 3,
+      period: 2,
+      clock_display: '4:10',
+    }],
+  });
+  const stats = statsByPlayer(events);
+  assert.equal(stats.robinson.rush_td, 1);
+  assert.deepEqual(stats.penix, { pass_2pt: 1, rec_2pt: 1 });
+});
+
 test('a failed two-point try still leaves the touchdown standing', () => {
   const events = eventsFor(
     [{ id: 'hubbard', name: 'Chuba Hubbard', position: 'RB', team: 'CAR' }],

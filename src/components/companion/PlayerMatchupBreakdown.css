@@ -829,6 +829,22 @@
    wide widths, driven by the dialog's container width. */
 
 .pdd-bd { display: grid; gap: 28px; padding: 20px 16px 28px; min-width: 0; }
+/* Coalesced reveal (see PlayerMatchupBreakdown): while the play timeline
+   loads, the body keeps its layout but stays invisible under an opaque
+   stand-in, and the scroll area holds still. */
+.pmd-body { position: relative; }
+.pmd-body.is-holding { overflow: hidden; }
+.pdd-bd[data-held] { visibility: hidden; }
+.pdd-skel {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  align-content: start;
+  gap: 28px;
+  padding: 20px 16px 28px;
+  background: var(--color-bg);
+}
 .pdd-rule { height: 1px; margin: 0 -16px; background: var(--color-separator); }
 
 .pdd-hero { display: grid; gap: 20px; min-width: 0; }

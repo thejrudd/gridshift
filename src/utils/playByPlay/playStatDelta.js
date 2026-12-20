@@ -345,19 +345,27 @@ const TWO_POINT_TEXT = /two.?point conversion|2.?point conversion/i;
  *   two-point try written into the same row as a touchdown — `only` when the
  *   try is their whole involvement (the try's receiver), otherwise it is
  *   credited on top of their part in the touchdown (a passer who threw both);
+ *   `selfCatch` when the try's passer also caught it (both keys);
  * - `fumble: { lost }` when this player is the one the gamebook says fumbled;
- * - `snapRun` when this player fell on a loose snap and ran with it.
+ * - `snapRun` when this player fell on a loose snap and ran with it;
+ * - `selfCatch` when this passer also caught the pass (batted back at the
+ *   line): the receiving line is credited on top of the passing line.
  */
 export function buildPlayStatDelta(play, role, roleDetail = null, attributionRoles = null, credit = null) {
   const conversion = credit?.conversion ?? null;
-  const conversionKey = conversion ? TWO_POINT_KEYS[conversion.role] : null;
-  if (conversion?.only) return conversionKey ? { [conversionKey]: 1 } : {};
+  const conversionKeys = conversion
+    ? [TWO_POINT_KEYS[conversion.role], conversion.selfCatch ? TWO_POINT_KEYS.receiver : null].filter(Boolean)
+    : [];
+  if (conversion?.only) return Object.fromEntries(conversionKeys.map((key) => [key, 1]));
   if (credit?.lateral?.onlyFumble) {
     const delta = {};
     if (!isWipedOut(play)) addFumble(delta, credit.fumble);
     return delta;
   }
   const delta = buildInvolvementDelta(play, role, roleDetail, attributionRoles, credit?.fumble ?? null, credit?.tackleShare ?? null);
+  if (role === 'passer' && credit?.selfCatch) {
+    Object.assign(delta, buildInvolvementDelta(play, 'receiver', roleDetail, attributionRoles, credit?.fumble ?? null, null));
+  }
   // A defender who fumbled after taking the ball away (an interception or a
   // recovery returned and lost again) is charged like anyone else.
   if (role === 'defense' && credit?.fumble && !isWipedOut(play)) {
@@ -401,7 +409,7 @@ export function buildPlayStatDelta(play, role, roleDetail = null, attributionRol
   if (role === 'rusher' && credit?.snapRun && delta.rush_att) {
     delta.rush_yd = Math.max(0, firstFinite(play?.raw?.stat_yardage) ?? 0);
   }
-  if (conversionKey) delta[conversionKey] = (delta[conversionKey] ?? 0) + 1;
+  conversionKeys.forEach((key) => { delta[key] = (delta[key] ?? 0) + 1; });
   addReceptionBand(delta);
   return delta;
 }

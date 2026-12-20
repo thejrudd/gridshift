@@ -14,6 +14,9 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| When a quarterback caught their own deflected pass, GridShift scored only the passing stats. The catch, its yards, and its first down were missing from the play feed and the fantasy points. | v9.7.3 |
+| In live and final games, the Fantasy Matchups player drilldown drew its game flow chart late and out of step with the rest of its opening animation, because the chart waited for play-by-play data. | v9.7.3 |
+| The Fantasy Matchups player drilldown opened with only its header animated. Its sections appeared as one block, and its bars, rings, and chart marks did not grow or fade in. | v9.7.2 |
 | Statistics Scores player drilldowns showed quarter values out of line with their column headings, cut off the right columns on phones, and left solo tackles, tackles for loss, and passes defended blank in the Defense quarter rows even when the game total counted them. Quarter values now line up, phone tables fit the card, and Defense quarters show every column. | v9.6.7 |
 | Fantasy Matchups paired teams in playoff weeks by Sleeper's weekly schedule, not by the playoff bracket, so a team could see the wrong opponent, such as the 7th seed instead of its first-round opponent. Playoff matchups now follow the bracket. | v9.6.6 |
 | League Standings consolation brackets did not narrow round by round, and their placement games showed bracket numbers such as 3rd place instead of league places. The main bracket now narrows to its final, and placement games show league places, such as 11th place. | v9.6.5 |

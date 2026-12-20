@@ -319,6 +319,20 @@ unconfident on 155 rows (1.95%) before v9.3.8 and 37 (0.47%) after. The rest
 are onside kicks, muffed punts, center-fumbled snaps, and one-off shapes, which
 render the official description.
 
+- **A passer who caught their own pass.** A ball batted back at the line
+  can be caught by the passer: "C.Williams pass short middle to C.Williams ran
+  ob at BUF 49 for 11 yards" (week 16 of 2026, CHI at BUF). Official scoring
+  credits both lines. The narrative keeps both actors and reads "Caleb
+  Williams threw and caught an 11-yard pass" (`isSelfCatch()`). Fantasy
+  Live's matcher keeps one match for each player, so the passer's match
+  carries `selfCatch: true`, and `buildPlayStatDelta` adds the receiving line
+  (`rec`, `rec_yd`, `rec_fd`, `rec_td`, the reception band) to the passing
+  line. The feed shows one row with both. The Player Dashboard game log passes
+  the same credit. Statistics Scores credits each actor on its own and needed
+  no change. A pass that has a lateral clears `selfCatch`: the lateral credit
+  already owns every receiving line. A two-point try the passer caught
+  themself is one `conversion` with `selfCatch: true`, credited `pass_2pt`
+  and `rec_2pt`; the try's second actor never replaces the first.
 - **Fumble clause.** `short_text` writes a fumble after the play it ended
   ("… to Travis Hunter Travis Hunter Fumble Teddye Buchanan 0 Yd Fumble
   Recovery"), or before it on a kick. `splitFumbleClause()` lifts the clause
