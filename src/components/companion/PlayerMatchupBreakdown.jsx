@@ -623,6 +623,9 @@ function NextWeekSection({ playerId, players, weeklyStats, scheduleMap, scoring,
   </Section>;
 }
 
+// Longest drilldown entrance beat: marker fade, 520ms delay + 420ms.
+const ENTRANCE_WINDOW_MS = 1200;
+
 export default function PlayerMatchupBreakdown({ playerId, week, projection, baseline = null, enrichedPlayer, onClose, onViewStats, onViewScheduleGame = null, onViewScoresGame = null, onOpenInjuries = null, benchComparison = null, onViewBenchPlayer }) {
   const { players, weeklyStats, activeScoringSettings, espnIdOverrides, season, scheduleMap, selectedLeagueId } = useSleeperBase();
   const { darkMode } = useTheme();
@@ -634,6 +637,15 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
+  }, []);
+  // The body's entrance (row stagger, growing bars, fading marks) runs once, on
+  // open. Dropping its classes afterwards keeps a mark that mounts later — a
+  // picked game's dot, a new live play, a filtered week label — from replaying
+  // the delayed fade. The window covers the slowest beat in src/index.css.
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setEntering(false), ENTRANCE_WINDOW_MS);
+    return () => clearTimeout(timer);
   }, []);
   const player = players?.[playerId];
   // Sleeper gives a team defense a city and a nickname but no full_name.
@@ -1264,8 +1276,8 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
         })()}
       </div>
 
-      <div className="pmd-body gridshift-reveal gridshift-reveal--auto" data-game-phase={phase}>
-        <div className="pdd-bd">
+      <div className="pmd-body" data-game-phase={phase}>
+        <div className={`pdd-bd${entering ? ' gridshift-reveal--auto is-entering' : ''}`}>
           {/* Score, then the phase chart, then the live/final points
               breakdown. Narrow: one column in that order. Wide: score over
               breakdown on the left, the chart beside both at their height. */}

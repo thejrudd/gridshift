@@ -195,6 +195,67 @@ for (const theme of THEMES) {
   }
 }
 
+// The entrance must reach the dashboard itself, not only the header: each body
+// row and evidence card lifts in on its own beat, and the bars, rings, columns
+// and chart marks grow or fade in. Reduced motion turns all of it off.
+const ENTRANCE_MARKS = {
+  pregame: ['.pdd-hb__t i', '.pdd-pick .v', '.pdd-bar .v', '.pdd-hit .v', '.pdd-svg .pdd-in', '.pdd-ds__c i.is-on'],
+  live: ['.pdd-ring .arc', '.pdd-svg .pdd-draw', '.pdd-svg .pdd-in'],
+  final: ['.pdd-ring .arc', '.pdd-svg .pdd-draw', '.pdd-hb__t i', '.pdd-pick .v'],
+};
+
+async function entranceAnimations(page, marks) {
+  return page.evaluate((selectors) => {
+    const named = el => getComputedStyle(el).animationName !== 'none';
+    const rows = [...document.querySelectorAll('.pdd-bd > *:not(.pdd-cols), .pdd-cols > *')];
+    return {
+      body: named(document.querySelector('.pmd-body')),
+      rows: rows.length,
+      animatedRows: rows.filter(named).length,
+      marks: Object.fromEntries(selectors.map((selector) => {
+        const found = [...document.querySelectorAll(`.matchup-breakdown-dialog ${selector}`)];
+        return [selector, found.length ? found.every(named) : 'missing'];
+      })),
+    };
+  }, marks);
+}
+
+test.describe('opening entrance', () => {
+  for (const phase of Object.keys(ENTRANCE_MARKS)) {
+    test(`${phase}: body rows, cards and chart marks animate in`, async ({ page }) => {
+      await openDrilldown(page, { phase });
+      const result = await entranceAnimations(page, ENTRANCE_MARKS[phase]);
+      expect(result.body, 'the body does not arrive as one block').toBe(false);
+      expect(result.rows).toBeGreaterThan(3);
+      expect(result.animatedRows).toBe(result.rows);
+      expect(result.marks).toEqual(Object.fromEntries(ENTRANCE_MARKS[phase].map(selector => [selector, true])));
+    });
+  }
+
+  test('the entrance runs once: marks that mount later appear at once', async ({ page }) => {
+    await openDrilldown(page, { phase: 'pregame' });
+    await expect(page.locator('.pdd-bd')).not.toHaveClass(/is-entering/, { timeout: 3_000 });
+    const settled = await entranceAnimations(page, ENTRANCE_MARKS.pregame);
+    expect(settled.animatedRows).toBe(0);
+    expect(settled.marks).toEqual(Object.fromEntries(ENTRANCE_MARKS.pregame.map(selector => [selector, false])));
+    // Picking a past game re-mounts the previously picked dot; it must not fade in again.
+    const games = section(page, 'Likely outcome').locator('.pdd-hit');
+    await games.nth(0).click();
+    await games.nth(1).click();
+    const dot = games.nth(0).locator('.v');
+    await expect(dot).toHaveCount(1);
+    expect(await dot.evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+  });
+
+  test('reduced motion opens without an entrance', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openDrilldown(page, { phase: 'final' });
+    const result = await entranceAnimations(page, ENTRANCE_MARKS.final);
+    expect(result.animatedRows).toBe(0);
+    expect(result.marks).toEqual(Object.fromEntries(ENTRANCE_MARKS.final.map(selector => [selector, false])));
+  });
+});
+
 test.describe('hero points breakdown', () => {
   // Live and final games show the breakdown in the hero, one tap from the
   // Matchups row; the total is plain text there.

@@ -93,7 +93,7 @@ export function OutlookChart({ games = [], projected, average, low, high, select
     <div className="pdd-chart" ref={ref} role="figure" aria-label={ariaLabel}>
       <svg className="pdd-svg" width={width} height={H} viewBox={`0 0 ${width} ${H}`} role={games.length ? 'group' : undefined}>
         <rect x={L} y={ty - 2} width={iw} height={4} rx={2} fill="var(--color-fill)" />
-        {band && <rect x={x(low)} y={ty - 9} width={x(high) - x(low)} height={18} rx={5} fill="var(--color-drilldown-band)" />}
+        {band && <rect className="pdd-in" x={x(low)} y={ty - 9} width={x(high) - x(low)} height={18} rx={5} fill="var(--color-drilldown-band)" />}
         {games.map(game => (
           <g
             key={game.week}
@@ -117,8 +117,8 @@ export function OutlookChart({ games = [], projected, average, low, high, select
             {game.week !== selectedWeek && <circle className="v" cx={x(game.points)} cy={ty} r={6} fill="var(--color-label-tertiary)" />}
           </g>
         ))}
-        {Number.isFinite(average) && <line x1={x(average)} x2={x(average)} y1={ty - 14} y2={ty + 14} stroke="var(--color-label)" strokeWidth={1.5} strokeDasharray="3 3" />}
-        {Number.isFinite(projected) && <line x1={x(projected)} x2={x(projected)} y1={ty - 16} y2={ty + 16} stroke="var(--color-signature)" strokeWidth={5} strokeLinecap="round" />}
+        {Number.isFinite(average) && <line className="pdd-in" x1={x(average)} x2={x(average)} y1={ty - 14} y2={ty + 14} stroke="var(--color-label)" strokeWidth={1.5} strokeDasharray="3 3" />}
+        {Number.isFinite(projected) && <line className="pdd-in" x1={x(projected)} x2={x(projected)} y1={ty - 16} y2={ty + 16} stroke="var(--color-signature)" strokeWidth={5} strokeLinecap="round" />}
         {selectedGame && <circle cx={x(selectedGame.points)} cy={ty} r={8} fill="var(--color-accent)" stroke="var(--color-bg)" strokeWidth={2} pointerEvents="none" />}
         <Labels items={[
           Number.isFinite(projected) && { x: x(projected), y: compact ? 11 : 13, t: `Proj ${fmt(projected)}`, cls: 'b', pri: 9 },
@@ -184,20 +184,20 @@ export function BridgeChart({ steps = [], ariaLabel }) {
           let mark;
           let valueText;
           if (step.kind === 'base') {
-            mark = <circle cx={x(run)} cy={cy} r={6} fill="var(--color-label-secondary)" />;
+            mark = <circle className="pdd-in" cx={x(run)} cy={cy} r={6} fill="var(--color-label-secondary)" />;
             valueText = fmt(step.value);
           } else if (total) {
-            mark = <circle cx={x(step.value)} cy={cy} r={8} fill="var(--color-signature)" />;
+            mark = <circle className="pdd-in" cx={x(step.value)} cy={cy} r={8} fill="var(--color-signature)" />;
             valueText = fmt(step.value);
           } else if (Math.abs(step.value) < 0.05) {
-            mark = <circle cx={x(run)} cy={cy} r={4} fill="var(--color-label-tertiary)" />;
+            mark = <circle className="pdd-in" cx={x(run)} cy={cy} r={4} fill="var(--color-label-tertiary)" />;
             valueText = '0.0';
             fill = 'var(--color-label-tertiary)';
           } else {
             const a = x(Math.min(from, run));
             const b = x(Math.max(from, run));
             fill = step.value > 0 ? 'var(--color-accent-green)' : 'var(--color-accent-red)';
-            mark = <rect x={a} y={cy - 8} width={Math.max(2, b - a)} height={16} rx={3} fill={fill} />;
+            mark = <rect className={`pdd-grow${step.value < 0 ? ' is-neg' : ''}`} x={a} y={cy - 8} width={Math.max(2, b - a)} height={16} rx={3} fill={fill} />;
             valueText = sgn(step.value);
           }
           return (
@@ -251,9 +251,9 @@ export function CategoryShiftChart({ categories = [], average = null, projected 
             <g key={category.id}>
               <text x={0} y={cy + 5} className="s">{category.label}</text>
               <line x1={x0} x2={x1} y1={cy} y2={cy} stroke="var(--color-fill)" strokeWidth={2} />
-              {Math.abs(b - a) > 1 && <line x1={a} x2={b} y1={cy} y2={cy} stroke={tone} strokeWidth={4} strokeLinecap="round" />}
-              <circle cx={a} cy={cy} r={5} fill="var(--color-label-secondary)" />
-              <circle cx={b} cy={cy} r={6} fill={tone} />
+              {Math.abs(b - a) > 1 && <line className="pdd-in" x1={a} x2={b} y1={cy} y2={cy} stroke={tone} strokeWidth={4} strokeLinecap="round" />}
+              <circle className="pdd-in" cx={a} cy={cy} r={5} fill="var(--color-label-secondary)" />
+              <circle className="pdd-in" cx={b} cy={cy} r={6} fill={tone} />
               <text x={width - NW} y={cy + 5} textAnchor="end" className="s">{fmt(category.average)}</text>
               <text x={width} y={cy + 5} textAnchor="end" className="b" style={{ fill: tone === 'var(--color-label-tertiary)' ? 'var(--color-label)' : tone }}>{fmt(category.projected)}</text>
             </g>
@@ -557,16 +557,16 @@ export function PaceChart({ pace, ariaLabel, fill = false }) {
         {[1, 2, 3].map(quarter => <line key={quarter} x1={x(quarter * 15)} x2={x(quarter * 15)} y1={T} y2={T + ih} stroke="var(--color-separator)" strokeDasharray="2 4" />)}
         {[0, 1, 2, 3].map(quarter => <text key={quarter} x={x(quarter * 15 + 7.5)} y={H - 6} textAnchor="middle">Q{quarter + 1}</text>)}
         {!final && Number.isFinite(low) && Number.isFinite(high) && <polygon points={`${x(0)},${y(0)} ${x(60)},${y(high)} ${x(60)},${y(low)}`} fill="var(--color-drilldown-band)" />}
-        {Number.isFinite(projected) && <line x1={x(0)} y1={y(0)} x2={x(60)} y2={y(projected)} stroke="var(--color-label-secondary)" strokeWidth={1.5} strokeDasharray="5 4" />}
+        {Number.isFinite(projected) && <line className="pdd-in" x1={x(0)} y1={y(0)} x2={x(60)} y2={y(projected)} stroke="var(--color-label-secondary)" strokeWidth={1.5} strokeDasharray="5 4" />}
         {!final && <>
           <line x1={x(now)} x2={x(now)} y1={T} y2={T + ih} stroke="var(--color-accent-red)" strokeWidth={1.5} />
           <text x={x(now)} y={T - 10} textAnchor="middle" style={{ fill: 'var(--color-accent-red)' }}>NOW</text>
-          <line x1={x(now)} y1={y(total)} x2={x(60)} y2={y(estimate)} stroke="var(--color-signature)" strokeWidth={2.5} strokeDasharray="2 5" strokeLinecap="round" />
-          <circle cx={x(60)} cy={y(estimate)} r={5} fill="var(--color-bg)" stroke="var(--color-signature)" strokeWidth={2.5} />
+          <line className="pdd-in" x1={x(now)} y1={y(total)} x2={x(60)} y2={y(estimate)} stroke="var(--color-signature)" strokeWidth={2.5} strokeDasharray="2 5" strokeLinecap="round" />
+          <circle className="pdd-in" cx={x(60)} cy={y(estimate)} r={5} fill="var(--color-bg)" stroke="var(--color-signature)" strokeWidth={2.5} />
         </>}
-        <path d={path} fill="none" stroke="var(--color-signature)" strokeWidth={3.5} strokeLinejoin="round" />
-        {points.map(point => <circle key={point.id} cx={point.px} cy={point.py} r={point.td ? 6 : 3} fill={point.td ? 'var(--color-accent)' : 'var(--color-signature)'} stroke="var(--color-bg)" strokeWidth={2} />)}
-        <circle cx={x(now)} cy={y(total)} r={7} fill="var(--color-signature)" stroke="var(--color-bg)" strokeWidth={2.5} />
+        <path className="pdd-draw" d={path} fill="none" stroke="var(--color-signature)" strokeWidth={3.5} strokeLinejoin="round" />
+        {points.map(point => <circle key={point.id} className="pdd-in" cx={point.px} cy={point.py} r={point.td ? 6 : 3} fill={point.td ? 'var(--color-accent)' : 'var(--color-signature)'} stroke="var(--color-bg)" strokeWidth={2} />)}
+        <circle className="pdd-in" cx={x(now)} cy={y(total)} r={7} fill="var(--color-signature)" stroke="var(--color-bg)" strokeWidth={2.5} />
         {Number.isFinite(projected) && <text x={x(60) + 10} y={yp} style={{ fill: 'var(--color-label-secondary)' }}>{fmt(projected)}</text>}
         <text x={x(60) + 10} y={ye + 1} className="b">{fmt(estimate)}</text>
         {scrub && <g className={`pdd-scrub-l${scrub.mark ? ' is-snap' : ''}${scrub.projected ? ' is-proj' : ''}`} pointerEvents="none">

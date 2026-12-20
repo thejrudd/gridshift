@@ -30139,27 +30139,76 @@ button.companion-matchup-masthead__axis:focus-visible {
    The player drilldown and the compare sheet draw their bars and rails with
    inline widths and positions. Growing the bars and fading the markers gives
    them the same entrance as the preview's comparison rows without the JSX
-   having to hand any index or width down to the stylesheet. */
+   having to hand any index or width down to the stylesheet. The player
+   drilldown scopes its graphics to .pdd-bd.is-entering, a class it holds only
+   for the opening entrance, so marks that mount later (a picked game, a new
+   live play, a filtered label) appear at once instead of replaying it. */
 
-.gridshift-reveal .pmd-cmp-v::after,
-.gridshift-reveal .pmd-bb__fill,
-.gridshift-reveal .pmd-cells i,
-.gridshift-reveal .pmd-lrow__t i {
+/* Player drilldown body: the hero, rings and disclosures are rows of
+   .pdd-bd, and the evidence grid passes the stagger to its own cards so each
+   card arrives as its own beat after the rings. */
+.gridshift-reveal--auto > .pdd-cols { animation: none; }
+.gridshift-reveal--auto > .pdd-cols > * {
+  animation: gridshift-reveal-in var(--gs-load-duration) var(--gs-load-ease) backwards;
+  animation-delay: calc(4 * var(--gs-load-stagger));
+}
+.gridshift-reveal--auto > .pdd-cols > *:nth-child(2) { animation-delay: calc(5 * var(--gs-load-stagger)); }
+.gridshift-reveal--auto > .pdd-cols > *:nth-child(3) { animation-delay: calc(6 * var(--gs-load-stagger)); }
+.gridshift-reveal--auto > .pdd-cols > *:nth-child(n+4) { animation-delay: calc(7 * var(--gs-load-stagger)); }
+
+.gridshift-reveal .pmd-cmp-v::after {
   animation: gridshift-reveal-grow var(--gs-load-rail-duration) var(--gs-load-ease) 180ms both;
 }
 .gridshift-reveal .pmd-cmp-v.is-left::after { transform-origin: right center; }
-.gridshift-reveal .pmd-cmp-v.is-right::after,
-.gridshift-reveal .pmd-bb__fill,
-.gridshift-reveal .pmd-cells i,
-.gridshift-reveal .pmd-lrow__t i { transform-origin: left center; }
+.gridshift-reveal .pmd-cmp-v.is-right::after { transform-origin: left center; }
 
-.gridshift-reveal .pmd-rail__mark,
-.gridshift-reveal .pmd-bb__band,
-.gridshift-reveal .pmd-bb__tick,
-.gridshift-reveal .pmd-lrow__t u,
-.gridshift-reveal .pmd-cmp-rank-player,
-.gridshift-reveal .matchup-rank-strip__marker {
-  animation: gridshift-reveal-fade 420ms var(--gs-load-ease) 520ms both;
+/* Stat line bars and waterfall steps grow from where they start. */
+.pdd-bd.is-entering .pdd-hb__t i,
+.pdd-bd.is-entering .pdd-svg .pdd-grow {
+  transform-origin: left center;
+  animation: gridshift-reveal-grow var(--gs-load-rail-duration) var(--gs-load-ease) 180ms backwards;
+}
+.pdd-bd.is-entering .pdd-svg .pdd-grow { transform-box: fill-box; }
+.pdd-bd.is-entering .pdd-svg .pdd-grow.is-neg { transform-origin: right center; }
+
+/* Week and tier columns rise from their baseline. The week bars already sit on
+   an inline scaleY transform, so the rise is a clip in the bar's own space:
+   its local bottom is the zero line, above or below it. */
+.pdd-bd.is-entering .pdd-pick .v,
+.pdd-bd.is-entering .pdd-bar .v {
+  animation: gridshift-reveal-rise var(--gs-load-rail-duration) var(--gs-load-ease) 180ms backwards;
+}
+
+/* The game-flow line draws along the game clock. */
+.pdd-bd.is-entering .pdd-svg .pdd-draw {
+  animation: gridshift-reveal-wipe-left var(--gs-load-rail-duration) var(--gs-load-ease) 180ms backwards;
+}
+
+/* Stat rings sweep round to their share. */
+.pdd-bd.is-entering .pdd-ring .arc {
+  animation: gridshift-reveal-arc var(--gs-load-rail-duration) var(--gs-load-ease) 180ms backwards;
+}
+
+.pdd-bd.is-entering .pdd-hb__t u,
+.pdd-bd.is-entering .pdd-hit .v,
+.pdd-bd.is-entering .pdd-svg .pdd-in,
+.pdd-bd.is-entering .pdd-svg text.pdd-anim,
+.pdd-bd.is-entering .pdd-svg line.pdd-anim,
+.pdd-bd.is-entering .pdd-ds__c i.is-on,
+.gridshift-reveal .pmd-cmp-rank-player {
+  animation: gridshift-reveal-fade 420ms var(--gs-load-ease) 520ms backwards;
+}
+
+@keyframes gridshift-reveal-rise {
+  from { clip-path: inset(100% 0 0 0); }
+  to { clip-path: inset(0); }
+}
+
+/* Ring circumference is 2 x pi x 27 (about 169.6): from an empty dash to the
+   arc's own stroke-dasharray. */
+@keyframes gridshift-reveal-arc {
+  from { stroke-dasharray: 0 170; opacity: 0; }
+  20% { opacity: 1; }
 }
 
 /* The drilldown headers wipe in from their own edge, the gesture the preview's
@@ -30168,21 +30217,24 @@ button.companion-matchup-masthead__axis:focus-visible {
 .gridshift-reveal .pmd-cmp-hd { animation: gridshift-reveal-in var(--gs-load-duration) var(--gs-load-ease) both; }
 
 @media (prefers-reduced-motion: reduce) {
+  .gridshift-reveal--auto > .pdd-cols > *,
   .gridshift-reveal .pmd-cmp-v::after,
-  .gridshift-reveal .pmd-bb__fill,
-  .gridshift-reveal .pmd-cells i,
-  .gridshift-reveal .pmd-lrow__t i,
-  .gridshift-reveal .pmd-rail__mark,
-  .gridshift-reveal .pmd-bb__band,
-  .gridshift-reveal .pmd-bb__tick,
-  .gridshift-reveal .pmd-lrow__t u,
+  .pdd-bd.is-entering .pdd-hb__t i,
+  .pdd-bd.is-entering .pdd-svg .pdd-grow,
+  .pdd-bd.is-entering .pdd-pick .v,
+  .pdd-bd.is-entering .pdd-bar .v,
+  .pdd-bd.is-entering .pdd-svg .pdd-draw,
+  .pdd-bd.is-entering .pdd-ring .arc,
+  .pdd-bd.is-entering .pdd-hb__t u,
+  .pdd-bd.is-entering .pdd-hit .v,
+  .pdd-bd.is-entering .pdd-svg .pdd-in,
+  .pdd-bd.is-entering .pdd-svg text.pdd-anim,
+  .pdd-bd.is-entering .pdd-svg line.pdd-anim,
+  .pdd-bd.is-entering .pdd-ds__c i.is-on,
   .gridshift-reveal .pmd-cmp-rank-player,
-  .gridshift-reveal .matchup-rank-strip__marker,
   .gridshift-reveal .pmd-hd,
   .gridshift-reveal .pmd-cmp-hd {
     animation: none;
-    opacity: 1;
-    transform: none;
     clip-path: none;
   }
 }

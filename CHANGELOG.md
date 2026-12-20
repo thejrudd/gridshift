@@ -1830,3 +1830,8 @@ All notable changes, oldest first. Add new entries at the bottom.
 
 - When scoring dots overlap, tap the group and choose a play from Nearby plays. The closest play appears first. Replay waits until you make a selection.
 - Swipe vertically over the chart to scroll the page without moving replay. Drag horizontally to scrub through the matchup.
+
+## v9.7.2 - Drilldown Entrance
+*2026-12-20*
+
+- **Drilldown entrance** - The Fantasy Matchups player drilldown animates its whole dashboard when it opens: sections lift in one after another, stat bars grow, rings sweep, columns rise, and chart marks fade in. Parts that appear later, such as a picked game, show at once.
