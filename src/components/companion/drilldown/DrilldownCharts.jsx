@@ -557,16 +557,20 @@ export function PaceChart({ pace, ariaLabel, fill = false }) {
         {[1, 2, 3].map(quarter => <line key={quarter} x1={x(quarter * 15)} x2={x(quarter * 15)} y1={T} y2={T + ih} stroke="var(--color-separator)" strokeDasharray="2 4" />)}
         {[0, 1, 2, 3].map(quarter => <text key={quarter} x={x(quarter * 15 + 7.5)} y={H - 6} textAnchor="middle">Q{quarter + 1}</text>)}
         {!final && Number.isFinite(low) && Number.isFinite(high) && <polygon points={`${x(0)},${y(0)} ${x(60)},${y(high)} ${x(60)},${y(low)}`} fill="var(--color-drilldown-band)" />}
-        {Number.isFinite(projected) && <line className="pdd-in" x1={x(0)} y1={y(0)} x2={x(60)} y2={y(projected)} stroke="var(--color-label-secondary)" strokeWidth={1.5} strokeDasharray="5 4" />}
-        {!final && <>
-          <line x1={x(now)} x2={x(now)} y1={T} y2={T + ih} stroke="var(--color-accent-red)" strokeWidth={1.5} />
-          <text x={x(now)} y={T - 10} textAnchor="middle" style={{ fill: 'var(--color-accent-red)' }}>NOW</text>
-          <line className="pdd-in" x1={x(now)} y1={y(total)} x2={x(60)} y2={y(estimate)} stroke="var(--color-signature)" strokeWidth={2.5} strokeDasharray="2 5" strokeLinecap="round" />
-          <circle className="pdd-in" cx={x(60)} cy={y(estimate)} r={5} fill="var(--color-bg)" stroke="var(--color-signature)" strokeWidth={2.5} />
-        </>}
-        <path className="pdd-draw" d={path} fill="none" stroke="var(--color-signature)" strokeWidth={3.5} strokeLinejoin="round" />
-        {points.map(point => <circle key={point.id} className="pdd-in" cx={point.px} cy={point.py} r={point.td ? 6 : 3} fill={point.td ? 'var(--color-accent)' : 'var(--color-signature)'} stroke="var(--color-bg)" strokeWidth={2} />)}
-        <circle className="pdd-in" cx={x(now)} cy={y(total)} r={7} fill="var(--color-signature)" stroke="var(--color-bg)" strokeWidth={2.5} />
+        {/* The line, its plays and the pace guides reveal as one sweep along the
+            game clock, so the whole chart lands with the rest of the entrance. */}
+        <g className="pdd-draw">
+          {Number.isFinite(projected) && <line x1={x(0)} y1={y(0)} x2={x(60)} y2={y(projected)} stroke="var(--color-label-secondary)" strokeWidth={1.5} strokeDasharray="5 4" />}
+          {!final && <>
+            <line x1={x(now)} x2={x(now)} y1={T} y2={T + ih} stroke="var(--color-accent-red)" strokeWidth={1.5} />
+            <text x={x(now)} y={T - 10} textAnchor="middle" style={{ fill: 'var(--color-accent-red)' }}>NOW</text>
+            <line x1={x(now)} y1={y(total)} x2={x(60)} y2={y(estimate)} stroke="var(--color-signature)" strokeWidth={2.5} strokeDasharray="2 5" strokeLinecap="round" />
+            <circle cx={x(60)} cy={y(estimate)} r={5} fill="var(--color-bg)" stroke="var(--color-signature)" strokeWidth={2.5} />
+          </>}
+          <path d={path} fill="none" stroke="var(--color-signature)" strokeWidth={3.5} strokeLinejoin="round" />
+          {points.map(point => <circle key={point.id} cx={point.px} cy={point.py} r={point.td ? 6 : 3} fill={point.td ? 'var(--color-accent)' : 'var(--color-signature)'} stroke="var(--color-bg)" strokeWidth={2} />)}
+          <circle cx={x(now)} cy={y(total)} r={7} fill="var(--color-signature)" stroke="var(--color-bg)" strokeWidth={2.5} />
+        </g>
         {Number.isFinite(projected) && <text x={x(60) + 10} y={yp} style={{ fill: 'var(--color-label-secondary)' }}>{fmt(projected)}</text>}
         <text x={x(60) + 10} y={ye + 1} className="b">{fmt(estimate)}</text>
         {scrub && <g className={`pdd-scrub-l${scrub.mark ? ' is-snap' : ''}${scrub.projected ? ' is-proj' : ''}`} pointerEvents="none">

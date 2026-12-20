@@ -1835,3 +1835,8 @@ All notable changes, oldest first. Add new entries at the bottom.
 *2026-12-20*
 
 - **Drilldown entrance** - The Fantasy Matchups player drilldown animates its whole dashboard when it opens: sections lift in one after another, stat bars grow, rings sweep, columns rise, and chart marks fade in. Parts that appear later, such as a picked game, show at once.
+
+## v9.7.3 - Game Flow Entrance
+*2026-12-20*
+
+- **Game flow in step** - In live and final games, the Matchups player drilldown waits briefly for play-by-play, then the game flow chart draws with the rest of the opening animation. Its line, plays, and pace guides sweep in together and finish with the bars and rings.

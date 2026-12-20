@@ -20,6 +20,7 @@ if (params.get('defense') === '1') {
   const { playerId } = fixture.props;
   fixture.sleeper.players[playerId] = { first_name: 'Cincinnati', last_name: 'Bengals', position: 'DEF', team: 'CIN' };
 }
+fixture.timelineDelay = Number(params.get('timelineDelay')) || 0;
 globalThis.__drilldownHarness = fixture;
 // Callbacks are recorded so the spec can assert they fired.
 window.__drilldownEvents = [];

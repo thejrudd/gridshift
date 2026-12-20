@@ -200,7 +200,7 @@ for (const theme of THEMES) {
 // and chart marks grow or fade in. Reduced motion turns all of it off.
 const ENTRANCE_MARKS = {
   pregame: ['.pdd-hb__t i', '.pdd-pick .v', '.pdd-bar .v', '.pdd-hit .v', '.pdd-svg .pdd-in', '.pdd-ds__c i.is-on'],
-  live: ['.pdd-ring .arc', '.pdd-svg .pdd-draw', '.pdd-svg .pdd-in'],
+  live: ['.pdd-ring .arc', '.pdd-svg .pdd-draw'],
   final: ['.pdd-ring .arc', '.pdd-svg .pdd-draw', '.pdd-hb__t i', '.pdd-pick .v'],
 };
 
@@ -245,6 +245,34 @@ test.describe('opening entrance', () => {
     const dot = games.nth(0).locator('.v');
     await expect(dot).toHaveCount(1);
     expect(await dot.evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+  });
+
+  test('a slow play timeline holds the body, then the game flow enters with the rest', async ({ page }) => {
+    await page.goto('/?phase=final&timelineDelay=700');
+    await expect(page.locator('.pmd-hd')).toBeVisible();
+    // While the plays load, the body is a static placeholder, not a half-built dashboard.
+    await expect(page.locator('.pmd-body .gs-section-skeleton')).toHaveCount(1);
+    await expect(page.locator('.pdd-bd.is-entering')).toHaveCount(0);
+    await expect(page.locator('.pdd-hero')).toBeHidden();
+    await expect(page.locator('.pdd-bd.is-entering')).toHaveCount(1, { timeout: 3_000 });
+    const starts = await page.evaluate(() => {
+      const start = el => el?.getAnimations()[0]?.startTime ?? null;
+      return {
+        draw: start(document.querySelector('.pdd-svg .pdd-draw')),
+        ring: start(document.querySelector('.pdd-ring .arc')),
+        hero: start(document.querySelector('.pdd-bd > .pdd-hero')),
+      };
+    });
+    expect(starts.draw).not.toBeNull();
+    // One entrance clock: the game flow line starts on the same frame as the rings and the hero.
+    expect(Math.abs(starts.draw - starts.ring)).toBeLessThan(20);
+    expect(Math.abs(starts.draw - starts.hero)).toBeLessThan(20);
+    // Charts measured while held, so the game flow draws at its real width from the first frame.
+    const fit = await page.locator('.pdd-chart:has(.pdd-draw)').evaluate(el => [Math.floor(el.clientWidth), Number(el.querySelector('svg').getAttribute('width'))]);
+    expect(fit[1]).toBe(fit[0]);
+    // Its play dots ride the line's sweep instead of fading in after it.
+    expect(await page.locator('.pdd-draw circle').count()).toBeGreaterThan(0);
+    expect(await page.locator('.pdd-draw circle').evaluateAll(els => els.every(el => getComputedStyle(el).animationName === 'none'))).toBe(true);
   });
 
   test('reduced motion opens without an entrance', async ({ page }) => {
