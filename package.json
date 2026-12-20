@@ -1,7 +1,7 @@
 {
   "name": "gridshift",
   "private": true,
-  "version": "9.7.3",
+  "version": "9.8.0",
   "description": "An interactive NFL season planner and fantasy football companion.",
   "license": "MIT",
   "repository": {
@@ -43,7 +43,8 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-grid-layout": "^2.2.2",
-    "reaviz": "^16.1.2"
+    "reaviz": "^16.1.2",
+    "web-push": "^3.6.7"
   },
   "overrides": {
     "picomatch": "^2.3.1"

@@ -16,6 +16,7 @@ Plan the season, follow your matchups, prepare for your draft, and explore the n
 - **Prepare for draft day.** Use the Draft Assistant (Beta) for rankings, a draft board, and team blueprints; explore prospects and comparisons in Scout (Beta).
 - **Plan the NFL season.** Pick game outcomes, project standings and playoff seeds, and share your predictions.
 - **Explore football data.** Browse schedules, standings, the playoff picture, player and team profiles, game logs, and scores, with seasons back to 2002 and retired player careers. Statistics Scores (Beta) includes additional game detail when the required data is available.
+- **Get push notifications.** Follow NFL teams, single games, and your Sleeper matchups with alerts for scores, big plays, and results, on the hosted app.
 - **Make it yours.** Choose a favorite-team theme, dark mode, and display size; install the app as a PWA or export and restore predictions.
 
 ## Get started
@@ -37,7 +38,7 @@ For a production build, run `npm run build`; the output is written to `dist/`. F
 
 GridShift connects to Sleeper; support varies by feature and league format. Auction drafts are not yet supported by Draft Assistant, and extra matchups against the league median are not yet included in weekly results, standings, or playoff seeding. FAAB transfers are recognized in trade and history flows, but FAAB does not have a numeric trade value.
 
-BALLDONTLIE is optional. Core predictions and many Sleeper league tools work without its key, while Fantasy Live and some statistics and play-by-play features require appropriate data access. Without it, some player and team dashboard tabs can incorrectly report that there are no finished games. Availability depends on data coverage and account capabilities. See the [feature availability matrix](docs/Self-Hosting.md#self-hosting-without-balldontlie) for details.
+BALLDONTLIE is optional. Core predictions and many Sleeper league tools work without its key, while Fantasy Live, push notifications, and some statistics and play-by-play features require appropriate data access. Without it, some player and team dashboard tabs can incorrectly report that there are no finished games. Availability depends on data coverage and account capabilities. See the [feature availability matrix](docs/Self-Hosting.md#self-hosting-without-balldontlie) for details.
 
 ## Roadmap
 
@@ -46,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.7.3 — Game Flow Entrance.** The Matchups player drilldown's game flow chart now draws in step with the rest of the opening animation, and a quarterback who catches their own pass now earns the receiving stats too. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.0 — Push Notifications.** Get alerts for the NFL teams and games you follow and for your Sleeper matchups, with quiet hours and a daily limit. Trade proposal rooms leave GridShift. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

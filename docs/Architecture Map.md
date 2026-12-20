@@ -82,7 +82,7 @@ Rule: browser zoom stays native — never app-level DPI detection or whole-page 
 | `src/components/nflPlays` | Shared surface-agnostic field/momentum graphics — see the shared play layer below |
 | `src/utils` | Most domain logic: scoring, projections, trade math, export shaping, search parsing — see below |
 | `src/api` | Thin wrappers for external data sources — see the client/server boundary below |
-| `server` | The GridShift sidecar: provider gateway, quotas, live-data route groups, persistent league-scoped Trade proposal rooms, and the ESPN player payload cache — see below |
+| `server` | The GridShift sidecar: provider gateway, quotas, live-data route groups, and the ESPN player payload cache — see below |
 | `src/data` | Static datasets (team colors, honors, stadiums, team history); Scout datasets (`rookies.js`, `draftPicks.js`, `draftResults.js`, `rookieProduction.generated.js`, `rookieGameLogs.generated.js`); `liveWinProbabilityModel.js` (frozen generated coefficient contract) |
 | `scripts` | Scout importers (`import-scout-production.mjs`, `import-scout-game-logs.mjs`) call CFBD locally with `CFBD_API_KEY` and write generated data files. API keys must not enter the client bundle |
 
@@ -140,10 +140,6 @@ Deep doc: [[Live Data Server Architecture]].
 | `liveHandlers.js` | Fantasy Live session/league boundary; routes all provider work through the shared gateway |
 | `statisticsScoresHandlers.js` | Public Statistics Scores provider boundary, narrow selected-week live route, detail composition (finished games' box scores read through the finished-games archive), ESPN fallback; projects canonical play snapshots rather than creating a Scores-only play source |
 | `finishedGameDetails.js` | One bounded in-memory copy of each finished game's Scores detail, shared by the Statistics player and team season routes |
-| `tradeProposalHandlers.js` | Participant-token sessions, exact Sleeper league/roster/asset validation, proposal revisions, inbox actions, expiring share capabilities, and cautious Sleeper reconciliation |
-| `tradeProposalStore.js` | Separate SQLite/WAL proposal database. Stores immutable revision payloads and event state; expired payloads are removed while a bounded tombstone remains for the retention window |
-| `tradeProposalCrypto.js`, `tradeProposalConfig.js` | HMAC token hashing, opaque proposal/session capabilities, bounded expiry/retention settings, and production secret/data-directory configuration |
-| `sleeperTradeApi.js` | Server-side read-only Sleeper boundary used to validate league membership/ownership and inspect completed transactions |
 | `teamSeasonHandlers.js` | Statistics team dashboard: one team's finished games from Scores game details, standings, and league unit ranks from all team-game stat lines — see [[Team Dashboard]] |
 | `playerSeasonHandlers.js` | Statistics player dashboard: one player's finished games from Scores game details, and league rank pools from Sleeper's public weekly stats, each cached in process — see [[Player Dashboard]] |
 | `playerDataHandlers.js`, `playerDataStore.js`, `playerDataUpstream.js`, `playerDataConfig.js` | Lazy SQLite cache of ESPN season stats, career stats, and game logs plus nflverse snap-count enrichments behind `/api/players`. ESPN traffic goes through one throttled, circuit-broken upstream client; completed-season payloads are stored once and never refetched — see [[Where To Edit]] (ESPN Player Data And Profiles) |
@@ -155,8 +151,8 @@ Rule: gateway state is process-local. Running multiple sidecar replicas would mu
 | File | Owns |
 | --- | --- |
 | `package.json` | npm scripts; version drives PWA cache busting |
-| `vite.config.js` | React plugin, route-aware social/share HTML metadata in development and production entry files, PWA behavior, `__APP_VERSION__`, KTC proxy, and local sidecar proxies including Trade proposals/share metadata |
-| `nginx.conf` | Production proxying of `/api/live/`, `/api/statistics/scores/`, `/api/fantasy/`, `/api/players/`, `/api/draft-sync/`, `/api/predictions-sync/`, `/api/trade-proposals/`, and `/trade/share/` to the sidecar. Bearer credentials are forwarded and server-backed routes are `no-store`, except `/api/players/`, whose `Cache-Control` is set by the sidecar |
+| `vite.config.js` | React plugin, route-aware social/share HTML metadata in development and production entry files, PWA behavior, `__APP_VERSION__`, KTC proxy, and local sidecar proxies |
+| `nginx.conf` | Production proxying of `/api/live/`, `/api/statistics/scores/`, `/api/fantasy/`, `/api/players/`, `/api/draft-sync/`, and `/api/predictions-sync/` to the sidecar. Bearer credentials are forwarded and server-backed routes are `no-store`, except `/api/players/`, whose `Cache-Control` is set by the sidecar |
 | `docker-compose.yml`, `Dockerfile`, `Dockerfile.prebuilt`, `Dockerfile.server` | Deployment |
 
 ### Fantasy Matchups comparison and rivalry

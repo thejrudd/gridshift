@@ -15,9 +15,10 @@ The app has four different Trade surfaces:
 - `Intelligence`: partner-specific trade ideas driven by roster needs and surplus
 - `Upgrades`: league-wide search for better players at a chosen position or target slot
 - `History`: a factual archive of finalized trades from the selected linked-league season and earlier; its current-season workspace is available when the latest linked-league season is selected
-- `Proposals`: private GridShift proposal rooms for the two connected Sleeper participants in the active league; includes both incoming and outgoing proposals
 
-Agent, Intelligence, Upgrades, History, and Proposals are current-season surfaces. When a prior linked-league season is selected, the Trade section remains visible and navigable but shows a current-season hint with a one-tap switch back to the latest linked-league season. Trade actions from roster/player views and proposal polling remain unavailable until then. Historical league data and finalized transaction records remain available through the League views.
+Agent, Intelligence, Upgrades, and History are current-season surfaces. When a prior linked-league season is selected, the Trade section remains visible and navigable but shows a current-season hint with a one-tap switch back to the latest linked-league season. Trade actions from roster/player views remain unavailable until then. Historical league data and finalized transaction records remain available through the League views.
+
+GridShift proposal rooms (sending, sharing, countering, and accepting trades between managers) are a GridShift League feature, not part of Core. Do not add them back to Core.
 
 These surfaces share a canonical player-value map and use one fantasy-viability scale. Ranking, opportunity context, and pick uncertainty remain separate inputs to their own workflows.
 
@@ -45,22 +46,6 @@ KTC is a format-aware peer market signal: **Redraft blends 75% local / 25% marke
 Both formats load the prior completed season as each player's starting point; dynasty weighs it more. A fresh BDL weekly projection counts as two games of production evidence, blended with the season's points per game; BDL is optional and never a valuation prerequisite. Missing keys, unsupported capabilities, stale data, and failed responses are optional-context gaps. Injury designations apply the availability discount above; practice reports remain display context. Postgame starter and did-not-play fields are deliberately omitted because they are not future lineup projections.
 
 Redraft pick values use the canonical Trade values of the scoring-aware neutral draft pool, summarized by round and discounted for uncertainty. If that pool is not usable, normalized KTC scores can supply the pick estimate. Dynasty picks use normalized KTC pick baselines where available; for future draft years beyond what KTC lists, `findKtcDraftPickBaseline(...)` anchors on the latest listed year's **Mid** baseline for that round and applies a progressive per-year discount (8% per extra year, floored at 50%) so a later year's pick never lands on an earlier year's Early baseline or exceeds an earlier year's Mid pick. KTC's rankings page ships an empty player list and publishes a `playersVersion`; `fetchKtcPlayers(...)` then loads the pool from `/ktc-proxy/<route>-rankings/player-pool` (version in the URL and `X-KTC-Players-Version` header) and rejects rather than caching an empty list. With no KTC pick values at all (an outage or a format change), `computeDynastyPickFallbackValues(...)` prices each round from the current rookie class's own canonical Trade values: ranked, split into rounds of one pick per team, and discounted like redraft rounds. Those picks are flagged `estimated` and show `~` in the Agent; a rookie class with too few valued players leaves the pick unvalued, so it falls under the incomplete-total rules above. Picks priced by KTC are unchanged. Pick values use the same 0–100 range, but trade-side totals add assets and can exceed 100. FAAB is checked for ownership and feasibility only; it has no numeric Trade value.
-
-New proposal snapshots identify `fantasy-baseline-0-100-v4`. Snapshots from the prior `fantasy-baseline-0-100-v3`, `fantasy-viability-0-100-v2`, and `league-utility-0-100-v1` scales and snapshots with no scale identifier are legacy; proposal cards preserve the values captured when sent and label them as legacy. Proposal cards never recalculate a stored asset against current values.
-
-## GridShift Trade Proposal Rooms
-
-Trade valuation remains local and is captured into an immutable snapshot when a proposal is sent. The server does not recompute KTC or roster-fit recommendations; it authorizes and persists the proposal only after checking the exact Sleeper league, season, two roster owners, and current player/draft-pick/FAAB ownership. The Proposals list includes the proposal for both participants, so the sender can review the outgoing conversation after sending it.
-
-The sidecar stores a separate `trade-proposals.sqlite` database under the persistent `/data` volume. Participant sessions and share capabilities are HMAC-hashed. A proposal can be sent from the Agent, Intelligence, or Upgrade surfaces, then revised through alternating counter-proposals. Each revision chooses one of the bounded expiries: 1 hour, end of day, 24 hours, 2 days, or 1 week. There is no permanent proposal option. Each revision snapshot treats its author as the current sender for status, expiry, and action semantics; when a viewer identity is available, the card presents that viewer's manager on the left and the other participant on the right, with an unidentified viewer falling back to the revision sender first. The proposal envelope retains both participants for access and original-proposal actions. The revision retains that sender's IANA time zone, so `end of day` is resolved from the sender's calendar day and the card can show the expiry in sender time; active proposal cards recalculate the countdown in real time and include seconds, while accepted or declined cards preserve a fixed terminal event time.
-
-When an open proposal expires, its full snapshot, revisions, and notifications are deleted. A proposal that reaches `accepted` leaves the response window and remains available until the accepting manager marks the Sleeper transaction done. A small tombstone retains the league/roster scope, fingerprint, expiry, and any recorded Sleeper outcome for the configured retention window (30 days by default), allowing the UI to explain that an unaccepted link expired without retaining the trade payload.
-
-Share URLs are opaque server capabilities. The dynamic `/trade/share/:token` page exposes the accepted rich bearer preview metadata to link unfurlers, while the GridShift page and all actions remain participant-gated. QR codes encode that same revocable URL; they do not carry raw trade JSON. Export image mode renders the readable trade snapshot and QR together in the screenshot view.
-
-The Proposals surface polls while GridShift is open and exposes `Counter`, a contextual `Withdraw` or `Decline` action, and `Accept`. Only the participant who authored the latest revision can withdraw it; the other participant can decline or accept that current offer. Acceptance changes the GridShift conversation to `accepted`, records which participant accepted the current revision and when, and creates a recipient-only acceptance message for the other manager. Once accepted, neither participant can counter, decline, or withdraw the proposal.
-
-Only the accepting manager sees the `What to do next` handoff: re-create the same Sends and Receives in Sleeper, send the actual trade to the other manager, return after Sleeper processes it, and use `Check Sleeper` followed by `Mark Done`. GridShift cannot submit the transaction to Sleeper. The accepted state, Sleeper's `possible_match` reconciliation result, and the final GridShift completion mark are separate states; an exact match is preferred, but the published Sleeper transaction payload may omit `adds`/`drops`, so a missing detail never becomes an automatic completion or decline.
 
 ## Core file map
 
@@ -130,7 +115,7 @@ Main responsibilities:
 The in-progress Agent draft (selected players, picks, and partner roster) is
 saved in browser storage under the connected Sleeper user, league, and season.
 It is restored after leaving Trade or reloading the app; explicit entry points
-such as Build Trade and counter-proposal editing replace the saved draft, while
+such as Build Trade replace the saved draft, while
 Clear Trade saves the cleared asset state.
 
 ### Intelligence flow

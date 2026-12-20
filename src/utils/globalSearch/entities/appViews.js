@@ -37,7 +37,6 @@ const VIEWS = [
   { id: 'trade.intelligence', label: 'Trade intelligence', section: 'Trade', aliases: ['trade values', 'market'], route: { activeTab: 'trade', tradeView: 'intelligence' } },
   { id: 'trade.upgrade', label: 'Trade upgrades', section: 'Trade', aliases: ['upgrade my team'], route: { activeTab: 'trade', tradeView: 'upgrade' } },
   { id: 'trade.history', label: 'Trade history', section: 'Trade', aliases: ['past trades', 'my trades'], route: { activeTab: 'trade', tradeView: 'history' } },
-  { id: 'trade.inbox', label: 'Trade inbox', section: 'Trade', aliases: ['trade offers', 'proposals'], route: { activeTab: 'trade', tradeView: 'inbox' } },
 
   // ── Draft and scout ───────────────────────────────────────────────────────
   { id: 'draft.warRoom', label: 'Draft war room', section: 'Draft', aliases: ['draft', 'war room', 'live draft'], route: { activeTab: 'draft', draftView: 'war-room' } },

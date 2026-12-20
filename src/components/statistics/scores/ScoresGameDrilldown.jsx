@@ -35,6 +35,7 @@ import { buildMatchupRanks, buildPlayerSeasonCard, buildRecentForm, buildSeasonL
 import { detailCoverageMessage, driveMeta, playClockLabel, quarterLabel } from './scoresDetailFormat.js';
 import LiveGameClock from '../../shared/LiveGameClock.jsx';
 import { PossessionGlyph, TimeoutMarkers } from './GameScorebug.jsx';
+import GameFollowBell from './GameFollowBell';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview' },
@@ -1173,6 +1174,7 @@ export default function ScoresGameDrilldown({
         <button type="button" className="scores-detail-back" onClick={onBack}>
           <span aria-hidden="true">←</span> Back to Scores
         </button>
+        {!fixtureData && <GameFollowBell game={game} />}
       </div>
 
       <ScoreHero game={game} detail={detail} awayTheme={awayTheme} homeTheme={homeTheme} records={seasonContext?.records ?? null} onOpenTeam={fixtureData ? null : onOpenStatisticsTeam} />

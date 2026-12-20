@@ -61,6 +61,11 @@ test.beforeEach(async ({ page }, testInfo) => {
     ...([HISTORICAL_TOUR_TEST, HISTORICAL_WAR_ROOM_TEST].some((title) => testInfo.title.includes(title)) ? historicalTourOverrides() : {}),
   });
 
+  // The push step needs a server that offers push, as the hosted app does.
+  await page.route('**/api/push/status', (route) => route.fulfill({
+    json: { ok: true, ready: true, publicKey: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U' },
+  }));
+
   // Live score hydration is unrelated to the tour. Avoid holding browser
   // connections open for every past week while a tour view loads its modules.
   await page.route('**/api/statistics/scores/espn-week?*', (route) => route.fulfill({

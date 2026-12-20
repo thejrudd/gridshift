@@ -44,6 +44,7 @@ tests/e2e/*
 !tests/e2e/draft-injury-context.spec.js
 !tests/e2e/fantasy-live-workbench.spec.js
 !tests/e2e/league-playoffs.spec.js
+!tests/e2e/push-notifications.spec.js
 !tests/e2e/fantasy-schedule.spec.js
 !tests/e2e/global-search.spec.js
 !tests/e2e/league-history.spec.js

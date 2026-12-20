@@ -38,7 +38,6 @@ const STATIC_SHARE_ROUTES = [
   '/trade/intelligence',
   '/trade/upgrade',
   '/trade/history',
-  '/trade/inbox',
   '/scout',
   '/scout/picks',
   '/scout/results',
@@ -224,22 +223,17 @@ export default defineConfig(({ command }) => ({
         changeOrigin: true,
         secure: false,
       },
+      '/api/push': {
+        target: apiProxyTarget,
+        changeOrigin: true,
+        secure: false,
+      },
       '/api/predictions-sync': {
         target: apiProxyTarget,
         changeOrigin: true,
         secure: false,
       },
-      '/api/trade-proposals': {
-        target: apiProxyTarget,
-        changeOrigin: true,
-        secure: false,
-      },
       '/api/v1': {
-        target: apiProxyTarget,
-        changeOrigin: true,
-        secure: false,
-      },
-      '/trade/share': {
         target: apiProxyTarget,
         changeOrigin: true,
         secure: false,
@@ -296,12 +290,15 @@ export default defineConfig(({ command }) => ({
         ],
       },
       workbox: {
+        // Push and notification-click handlers (docs/Push Notifications.md).
+        // The version query makes each release's worker fetch its own copy.
+        importScripts: [`push-sw.js?v=${encodeURIComponent(appVersion)}`],
         navigateFallback: '/index.html',
         ignoreURLParametersMatching: [/^utm_/, /^v$/],
         // API URLs must reach nginx/the server sidecar instead of being
         // mistaken for client-side navigations by the installed PWA.
         navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/lite(?:[/?]|$)/],
-        globIgnores: ['**/*.map', 'icons/icon.png', 'lite/**'],
+        globIgnores: ['**/*.map', 'icons/icon.png', 'lite/**', 'push-sw.js'],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           // Google Fonts stylesheet

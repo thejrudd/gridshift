@@ -6,7 +6,8 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 ## Open
 
-*None currently tracked.*
+| Bug | Status |
+|-----|--------|
 
 ---
 
@@ -14,6 +15,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| The expanded desktop sidebar could clip lower utility options and the version on shorter laptop screens. At the Large display size, a 1024x768 window scrolled by 8 px. | v9.8.0 |
 | When a quarterback caught their own deflected pass, GridShift scored only the passing stats. The catch, its yards, and its first down were missing from the play feed and the fantasy points. | v9.7.3 |
 | In live and final games, the Fantasy Matchups player drilldown drew its game flow chart late and out of step with the rest of its opening animation, because the chart waited for play-by-play data. | v9.7.3 |
 | The Fantasy Matchups player drilldown opened with only its header animated. Its sections appeared as one block, and its bars, rings, and chart marks did not grow or fade in. | v9.7.2 |
@@ -148,7 +150,6 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 | Fantasy Scoring's league summary can omit tight-end premium rules, report team defense as active when only D/ST special-teams rules score, and incorrectly group kicker scoring under Special Teams. | v8.4 |
 | Fantasy Scoring's “See it scored” can reuse the same curated player on every page load; each load should vary its eligible, nonzero-value player samples without requiring a manual refresh control. | v8.4 |
 | Fantasy Scoring's “See it scored” special-teams sample can show an individual returner even when the selected league awards those points to the team D/ST. | v8.4 |
-| The expanded desktop sidebar can clip lower utility options and the version on shorter laptop screens because its fixed spacing exceeds the viewport height while overflow is hidden. | v8.4 |
 | Fantasy Scoring can label Special Teams as generally active without clarifying that return touchdowns and blocked kicks apply only to rostered individual players when the league has no D/ST roster slot. | v8.4 |
 | Fantasy Scoring's “See it scored” can show team special-teams examples and a Defense tab even when the league has no D/ST roster slot. | v8.4 |
 | Fantasy Scoring's Detailed Scoring “Active” filter can show Team D/ST rules even when the league has no D/ST roster slot. | v8.4 |

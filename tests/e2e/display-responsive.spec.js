@@ -238,6 +238,24 @@ test('mobile Predict Record keeps comfortable gutters without clipping its contr
 });
 
 test('Advanced Mode Cancel discards game picks and returns to the team list', async ({ page }) => {
+  // Pin the season before kickoff. Live scores would lock every final game
+  // (picks disabled) and give each team a record, so the result would depend
+  // on the day the test runs.
+  await page.route('**/api/statistics/scores/espn-week?*', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        provider: 'espn',
+        source: 'server',
+        season: Number(params.get('season')),
+        phase: params.get('phase') ?? 'regular',
+        week: Number(params.get('week')),
+        scoreboard: { events: [] },
+      }),
+    });
+  });
   await page.goto('/predictions');
 
   const dismissUpdate = page.getByRole('button', { name: 'Dismiss update notice', exact: true });
@@ -310,7 +328,6 @@ for (const preset of ['compact', 'large']) {
 test('wide routes honor readable, data, and workbench frames', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   const checks = [
-    ['/trade/inbox', '.page-frame-readable', 1200],
     ['/fantasy/scoring', '.page-frame-workbench', 1920],
     ['/fantasy/rosters', '.page-frame-data', 1600],
     ['/fantasy/matchups', '.page-frame-workbench', 1920],

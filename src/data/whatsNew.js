@@ -448,43 +448,6 @@ export const WHATS_NEW = [
     ],
   },
   {
-    version: '8.9.0',
-    title: 'Trade Proposals',
-    features: [
-      {
-        id: 'trade-proposals',
-        name: 'Trade Proposals',
-        description: 'Create private Sleeper-scoped trade conversations, share the exchange, and follow accepted deals through completion.',
-        steps: [
-          {
-            route: { activeTab: 'trade', tradeView: 'inbox' },
-            anchor: '[data-tour="trade-view-proposals"]',
-            anchorMobile: null,
-            title: 'Review Trade Proposals',
-            body: 'Open Proposals to review incoming and outgoing trade conversations between the two connected Sleeper participants.',
-            placement: 'auto',
-          },
-          {
-            route: { activeTab: 'trade', tradeView: 'agent' },
-            anchor: '[data-tour="trade-proposal-builder"]',
-            anchorMobile: null,
-            title: 'Send an offer in GridShift',
-            body: 'Build a package in Agent, choose a trade partner, and send an expiring proposal with participant-only sharing and counter support.',
-            placement: 'auto',
-          },
-          {
-            route: { activeTab: 'trade', tradeView: 'inbox' },
-            anchor: '[data-tour="trade-proposals-content"]',
-            anchorMobile: null,
-            title: 'Follow through in Sleeper',
-            body: 'After both managers accept, recreate the exchange in Sleeper, then return to Check Sleeper and Mark Done when the league processes it.',
-            placement: 'auto',
-          },
-        ],
-      },
-    ],
-  },
-  {
     version: '9.0.0',
     title: 'Fantasy Intelligence & Visual Overhaul',
     features: [
@@ -837,6 +800,26 @@ export const WHATS_NEW = [
           title: 'Open GridShift Lite',
           body: 'Lite shows NFL scores and Sleeper league rosters, matchups, and standings in a text-only layout. Use Refresh to fetch fresh data when you need it.',
           link: { href: '/lite/', label: 'Open Lite in a new tab' },
+          placement: 'auto',
+        }],
+      },
+    ],
+  },
+  {
+    version: '9.8.0',
+    title: 'Push Notifications',
+    features: [
+      {
+        id: 'push-notifications',
+        name: 'Push notifications',
+        description: 'Get alerts for scores, turnovers, big plays, and results in the NFL games you follow and in your Sleeper matchups.',
+        requiresCapability: 'push',
+        steps: [{
+          route: null,
+          anchor: '[data-tour="notifications"]',
+          anchorMobile: '[data-tour="app-menu"]',
+          title: 'Turn on notifications',
+          body: 'Open Notifications to choose your teams, Sleeper leagues, alert types, and quiet hours. To follow one game, tap the bell in its box score.',
           placement: 'auto',
         }],
       },

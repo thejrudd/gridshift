@@ -320,6 +320,17 @@ Phase 3 is planned, not part of the first implementation. It begins when one sid
 
 The first production target is **100 concurrently active leagues on one supported sidecar topology**. The design leaves room for 1,000 active leagues/viewers, but that scale is not certified until Phase 3 infrastructure and load tests exist.
 
+### Push notification watcher
+
+The v9.8 push watcher (`server/pushWatcher.js`) is a server-side consumer of the shared live data reader. It does not deliver snapshots to browsers. It sends Web Push alerts.
+
+- It reads games, game stats, and plays through `createLiveDataReader`, with the same cache keys as the Scores and Fantasy Live routes. It adds no provider calls for a game that viewers already read.
+- It stays idle with no enabled subscriptions, polls games only near or during live games, and yields below `GRIDSHIFT_PUSH_MIN_REMAINING_RPM`.
+- Fantasy points come from Sleeper, not the provider.
+- It is single-process and blocks multiple replicas the same way the sidecar store does.
+
+See [[Push Notifications]].
+
 ## Scaling Model
 
 Configured league count is not itself the dominant load. The important quantities are:

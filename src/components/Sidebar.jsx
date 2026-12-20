@@ -30,6 +30,7 @@ export default function Sidebar({
   darkMode,
   onToggleDarkMode,
   onDisplay,
+  onNotifications = null,
   onLegal,
   onAppTour,
   onGuide,
@@ -53,7 +54,6 @@ export default function Sidebar({
   hiddenTabs = [],
   tradeDisabled = false,
   tradeDisabledTitle = 'Trade is not available right now.',
-  tradeUnreadCount = 0,
 }) {
   const { isConnected, disconnect } = useSleeperLeague();
 
@@ -203,7 +203,6 @@ export default function Sidebar({
             label="Trade"
             disabled={tradeDisabled}
             disabledTitle={tradeDisabledTitle}
-            notificationCount={tradeUnreadCount}
             collapsed={collapsed}
           />
         )}
@@ -303,6 +302,7 @@ export default function Sidebar({
       <div className="sidebar-actions">
         <div className="sidebar-section-label">Actions</div>
         <SidebarAction label="Guide" onClick={onGuide} dataTour="app-guide" />
+        {onNotifications && <SidebarAction label="Notifications" onClick={onNotifications} dataTour="notifications" />}
         {activeTab === 'fantasy' && canExportStats && onStatsExport && (
           <SidebarAction label="Stats Export" onClick={onStatsExport} />
         )}
@@ -506,16 +506,7 @@ function SidebarProgressBar({ label, value, total, complete, status = 'incomplet
   );
 }
 
-function SidebarNavItem({ active, onClick, icon, label, beta, alpha, collapsed, disabled = false, disabledTitle = null, dataTour = null, notificationCount = 0 }) {
-  const numericNotificationCount = Number(notificationCount);
-  const unreadCount = Number.isFinite(numericNotificationCount)
-    ? Math.max(0, Math.floor(numericNotificationCount))
-    : 0;
-  const hasNotification = !disabled && unreadCount > 0;
-  const accessibleLabel = hasNotification
-    ? `${label}, ${unreadCount} unread proposal updates`
-    : label;
-
+function SidebarNavItem({ active, onClick, icon, label, beta, alpha, collapsed, disabled = false, disabledTitle = null, dataTour = null }) {
   return (
     <button
       type="button"
@@ -523,14 +514,13 @@ function SidebarNavItem({ active, onClick, icon, label, beta, alpha, collapsed, 
       className={`sidebar-nav-item${active ? ' active' : ''}${disabled ? ' is-disabled' : ''}`}
       data-tour={dataTour ?? `tab-${label.toLowerCase()}`}
       aria-current={active ? 'page' : undefined}
-      aria-label={accessibleLabel}
+      aria-label={label}
       aria-disabled={disabled ? 'true' : undefined}
       disabled={disabled}
-      title={disabled ? (disabledTitle ?? 'This section is not available right now.') : (collapsed ? accessibleLabel : undefined)}
+      title={disabled ? (disabledTitle ?? 'This section is not available right now.') : (collapsed ? label : undefined)}
     >
-      <span className={`sidebar-nav-icon${hasNotification ? ' is-notifying' : ''}`}>
+      <span className="sidebar-nav-icon">
         {icon}
-        {collapsed && hasNotification && <UnreadNotificationBadge count={unreadCount} />}
       </span>
       {!collapsed && (
         <span className="sidebar-nav-label">
@@ -538,23 +528,10 @@ function SidebarNavItem({ active, onClick, icon, label, beta, alpha, collapsed, 
           <span className="sidebar-nav-label__meta">
             {beta && <BetaBadge />}
             {alpha && <AlphaBadge />}
-            {hasNotification && <UnreadNotificationBadge count={unreadCount} />}
           </span>
         </span>
       )}
     </button>
-  );
-}
-
-function UnreadNotificationBadge({ count }) {
-  return (
-    <span
-      className="sidebar-nav-notification"
-      aria-hidden="true"
-      data-testid="sidebar-trade-notification"
-    >
-      {count > 99 ? '99+' : count}
-    </span>
   );
 }
 

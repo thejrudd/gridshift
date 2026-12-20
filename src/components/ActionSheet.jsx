@@ -14,6 +14,7 @@ export default function ActionSheet({
   activeTab,
   onGuide,
   onDisplay,
+  onNotifications = null,
   onLegal,
   onAppTour,
   onStatsExport,
@@ -163,6 +164,12 @@ export default function ActionSheet({
           <Divider />
           <ActionRow label="Display" onClick={onDisplay} />
           <Divider />
+          {onNotifications && (
+            <>
+              <ActionRow label="Notifications" onClick={onNotifications} />
+              <Divider />
+            </>
+          )}
           <ActionRow label="Guide" onClick={onGuide} />
           {showStatsExport && (
             <>

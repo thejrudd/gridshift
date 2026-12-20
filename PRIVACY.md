@@ -1,6 +1,6 @@
 # Privacy Policy
 
-*Last updated: July 22, 2026*
+*Last updated: December 20, 2026*
 
 GridShift is designed to work primarily in your browser. This policy explains what information the app stores, where it is sent, and the choices available to you.
 
@@ -15,6 +15,12 @@ You can remove this data through the app's reset/disconnect controls or by clear
 When you connect a Sleeper league, GridShift sends the username and league identifiers you provide to the Sleeper API and receives league, roster, matchup, and player information. GridShift stores the selected-league state locally in your browser.
 
 Optional GridShift Live access stores an encrypted, short-lived cookie containing the allowed league reference and provider. The server uses it to control access to live data.
+
+## Push notifications
+
+Push notifications are optional and off until you turn them on. When you turn them on, the hosted GridShift server stores your browser's push address and keys, your alert choices, your time zone, quiet hours, followed teams and games, and, if Sleeper is connected, your Sleeper user ID and league IDs. It also keeps a short record of alerts sent to your device to avoid duplicates. Alerts go through your browser's push service (for example Google, Mozilla, Apple, or Microsoft).
+
+Turn notifications off in the app to delete this data from the server. The server also removes devices that stop accepting alerts.
 
 ## Data providers and network requests
 

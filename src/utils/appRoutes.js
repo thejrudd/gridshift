@@ -11,7 +11,7 @@ const FANTASY_VIEW_ALIASES = new Map([
   ['defense', 'defenses'],
 ]);
 const LEAGUE_VIEWS = new Set(['standings', 'history', 'activity']);
-const TRADE_VIEWS = new Set(['agent', 'intelligence', 'upgrade', 'history', 'inbox']);
+const TRADE_VIEWS = new Set(['agent', 'intelligence', 'upgrade', 'history']);
 const STATISTICS_VIEWS = new Set(['browser', 'team', 'player', 'schedule', 'scores', 'standings', 'playoffs']);
 const STATISTICS_MODES = new Set(['game', 'fantasy', 'visual']);
 const STATISTICS_SCHEDULE_MODES = new Set(['week', 'team']);
@@ -108,7 +108,6 @@ const DEFAULT_ROUTE = {
   tradeSide: null,
   tradePartnerRosterId: null,
   tradeOtherPlayerId: null,
-  tradeShareToken: null,
   scoutView: 'prospects',
   draftView: null,
   sleeperDraftId: null,
@@ -554,7 +553,6 @@ export function normalizeAppRoute(route = {}) {
       tradeSide: route.tradeSide === 'get' ? 'get' : route.tradeSide === 'give' ? 'give' : null,
       tradePartnerRosterId: normalizePlayerId(route.tradePartnerRosterId),
       tradeOtherPlayerId: normalizePlayerId(route.tradeOtherPlayerId),
-      tradeShareToken: normalizePlayerId(route.tradeShareToken),
     };
   }
 
@@ -737,7 +735,6 @@ export function parseAppRoute(pathname = '/', search = '') {
         tradeSide: parseQueryValue(searchParams, 'side'),
         tradePartnerRosterId: parseQueryValue(searchParams, 'partner'),
         tradeOtherPlayerId: parseQueryValue(searchParams, 'other'),
-        tradeShareToken: parseQueryValue(searchParams, 'share'),
       });
     case 'scout':
       return normalizeAppRoute({ activeTab: 'scout', scoutView: subview });
@@ -914,7 +911,6 @@ export function buildAppPath(route) {
         ['side', normalized.tradeSide],
         ['partner', normalized.tradePartnerRosterId],
         ['other', normalized.tradeOtherPlayerId],
-        ['share', normalized.tradeShareToken],
       ])}`;
     case 'predictions':
     default:
@@ -1001,7 +997,6 @@ export function isSameAppRoute(a, b) {
     && left.tradeSide === right.tradeSide
     && left.tradePartnerRosterId === right.tradePartnerRosterId
     && left.tradeOtherPlayerId === right.tradeOtherPlayerId
-    && left.tradeShareToken === right.tradeShareToken
     && left.scoutView === right.scoutView
     && left.draftView === right.draftView
     && left.sleeperDraftId === right.sleeperDraftId

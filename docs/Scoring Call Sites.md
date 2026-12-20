@@ -256,6 +256,16 @@ Statistics Scores consumes the same canonical normalizer and stat delta, so
 changes here require the relevant Statistics Scores normalization/stat-delta
 tests in addition to the focused Fantasy Live suite.
 
+## Push Notification Watcher (server)
+
+| File | Function | What to check |
+|---|---|---|
+| `server/pushWatcher.js` | league context | `importLeagueScoring(league.scoring_settings)` per Sleeper league; `positionsById` comes from Sleeper players so position-aware scoring holds |
+| `server/pushWatcher.js` | play alerts | `buildPlayEvents(...)` from `src/utils/livePlaysFeed.js` with the same name index, scoring, and positions inputs as Fantasy Live, so a starter alert's "+N pts" matches the Live feed |
+| `server/pushWatcher.js` | window results | Uses Sleeper's official matchup `points`, not recomputed points |
+
+Any change to `buildPlayEvents` or `estimatePlayPoints` also changes push alert points. See [[Push Notifications]].
+
 ## Projection / Analytics Engine (pass `position` everywhere)
 
 | File | Function | What to check |
