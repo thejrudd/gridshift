@@ -2,11 +2,6 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { DEFAULT_SCORING, importLeagueScoring } from '../../src/utils/scoringEngine.js';
-import {
-  buildTradeProposalSnapshotFromSides,
-  getTradeProposalAssetValue,
-  swapTradeProposalPerspective,
-} from '../../src/utils/tradeProposal.js';
 
 let server;
 let analytics;
@@ -278,37 +273,5 @@ describe('production-backed Trade values and unavailable assets', () => {
     assert.equal(missing.value, null);
     assert.equal(zero.value, 0);
     assert.ok(heuristic.value > 0);
-  });
-
-  it('preserves unavailable values through proposal serialization and perspective changes', () => {
-    const proposal = buildTradeProposalSnapshotFromSides({
-      leagueId: 'test', season: '2026', sender: { rosterId: 1 }, recipient: { rosterId: 2 },
-      yourSide: { items: [{ type: 'player', id: 'lb', val: null }, { type: 'player', id: 'k', val: null }], total: null },
-      theirSide: { items: [{ type: 'player', id: 'wr', val: 0 }], total: 0 },
-      verdict: { verdict: 'unavailable', gap: null, pct: null },
-    });
-    assert.deepEqual(proposal.sender.assets.map((asset) => asset.value), [null, null]);
-    assert.equal(proposal.totals.sender, null);
-    assert.equal(proposal.totals.recipient, 0);
-    assert.equal(proposal.valueScaleId, 'fantasy-baseline-0-100-v4');
-    assert.equal(proposal.verdict.gap, null);
-    const swapped = swapTradeProposalPerspective(JSON.parse(JSON.stringify(proposal)));
-    assert.equal(getTradeProposalAssetValue(swapped.recipient.assets[0]), null);
-    assert.equal(getTradeProposalAssetValue(swapped.sender.assets[0]), 0);
-  });
-
-  it('keeps the hybrid map available to both Companion and proposal value consumers', () => {
-    const values = hybridSnapshot(1, 3);
-    const companionValue = side(['lb'], values).items[0].val;
-    const proposal = buildTradeProposalSnapshotFromSides({
-      leagueId: 'test', season: '2026', sender: { rosterId: 1 }, recipient: { rosterId: 2 },
-      yourSide: { items: [{ type: 'player', id: 'lb', val: companionValue }], total: companionValue },
-      theirSide: { items: [], total: 0 },
-      verdict: { verdict: 'unavailable', gap: null, pct: null },
-    });
-
-    assert.ok(companionValue > 0);
-    assert.equal(proposal.valueScaleId, 'fantasy-baseline-0-100-v4');
-    assert.equal(getTradeProposalAssetValue(proposal.sender.assets[0], () => companionValue + 10), companionValue);
   });
 });

@@ -310,7 +310,7 @@ function describeArc(cx, cy, r, startDeg, endDeg) {
   return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} ${sweep} ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
 }
 
-function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial, yourName, yourAvatar, partnerName, partnerAvatar, verdict, hasItems, onClear, onShareTrade, attribution }) {
+function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial, yourName, yourAvatar, partnerName, partnerAvatar, verdict, hasItems, onClear, attribution }) {
   const gradId = useId();
   const { verdict: v, pct, gap } = verdict;
   const valuesUnavailable = hasItems && v === 'unavailable';
@@ -452,7 +452,7 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
   const showRail = Boolean(attribution || hasItems);
 
   return (
-    <div className="trade-scoreboard" data-tour="trade-proposal-builder">
+    <div className="trade-scoreboard">
       <div className="trade-scoreboard__grid">
         <TeamBlock name={yourName || 'You'} total={yourTotal} partial={yourPartial} avatar={yourAvatar} tone={yourTotalTone} align="left" />
 
@@ -600,11 +600,6 @@ function BroadcastScoreboard({ yourTotal, theirTotal, yourPartial, theirPartial,
               <button type="button" onClick={onClear} className="trade-scoreboard__clear gs-focusable">
                 Clear
               </button>
-              {partnerName && onShareTrade && (
-                <button type="button" onClick={onShareTrade} className="trade-scoreboard__send gs-focusable">
-                  Send in GridShift
-                </button>
-              )}
             </div>
           )}
         </div>
@@ -1166,7 +1161,6 @@ export default function TradeProposalBuilder({
   openStatsModalForPlayer,
   clearTrade,
   attribution,
-  onShareTrade,
 }) {
             const handleShelfDrop = drag => {
               if (!drag) return;
@@ -1299,7 +1293,6 @@ export default function TradeProposalBuilder({
                       verdict={verdict}
                       hasItems={hasItems}
                       onClear={clearTrade}
-                      onShareTrade={onShareTrade}
                       attribution={attribution}
                     />
                     <>
@@ -1360,7 +1353,6 @@ export default function TradeProposalBuilder({
                     verdict={verdict}
                     hasItems={hasItems}
                     onClear={clearTrade}
-                    onShareTrade={onShareTrade}
                     attribution={attribution}
                   />
                   <>

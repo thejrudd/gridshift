@@ -29,7 +29,6 @@ import useServiceWorkerUpdate from './hooks/useServiceWorkerUpdate';
 import useWhatsNew from './hooks/useWhatsNew';
 import useOnboardingTour from './hooks/useOnboardingTour';
 import useDraftSync from './hooks/useDraftSync.js';
-import useTradeProposals from './hooks/useTradeProposals.js';
 import useSeasonScheduleResults from './hooks/useSeasonScheduleResults.js';
 import { ONBOARDING_PREVIEW_TOUR, ONBOARDING_TOUR } from './data/onboardingTour';
 import { ONBOARDING_PHASE } from './utils/onboardingTour';
@@ -52,7 +51,6 @@ import Sidebar from './components/Sidebar';
 import { FantasyProvider, useFantasyLeague, useFantasyStats } from './context/SleeperContext';
 import { DraftSyncProvider } from './context/DraftSyncContext.jsx';
 import { getDraft, getLeagueDrafts } from './api/sleeperApi';
-import { getSharedTradeProposal } from './api/tradeProposalApi.js';
 import {
   getDraftResultsPresentation,
   getDraftTourContext,
@@ -77,7 +75,6 @@ import {
   resolveStatisticsPlayerMetaFromSleeperId,
   STATISTICS_MODES,
 } from './utils/playerDrilldown';
-import { hasTradeProposalAssets } from './utils/tradeProposal.js';
 import { rememberPlayerDashboardTab } from './utils/playerSeason/dashboardTabMemory.js';
 import { isTradeAvailableForSeason } from './utils/seasonAvailability.js';
 import { debugCompanionLog, debugCompanionTimeAsync } from './utils/companionPerfDebug';
@@ -135,8 +132,6 @@ const CompanionSchedule = lazy(() => import('./components/companion/CompanionSch
 const GameWeekExportModal = lazy(() => import('./components/companion/GameWeekExportModal.jsx'));
 const CompanionTrade = lazy(() => import('./components/companion/CompanionTrade'));
 const TradeHistory = lazy(() => import('./components/companion/TradeHistory'));
-const TradeInbox = lazy(() => import('./components/companion/TradeInbox.jsx'));
-const TradeShareLanding = lazy(() => import('./components/companion/TradeShareLanding.jsx'));
 const ScoutTab = lazy(() => import('./components/scout/ScoutTab'));
 const DraftAssistant = lazy(() => import('./components/draft/DraftAssistant'));
 const DRAFT_NAV_POLL_MS = 15_000;
@@ -573,7 +568,6 @@ function AppInner() {
   const tradeDisabledTitle = tradeSeasonUnavailable
     ? `Trade is only available for the current ${currentLeagueSeason} league season.`
     : undefined;
-  const tradeProposalActions = useTradeProposals({ enabled: !tradeDisabled });
 
   const {
     getPredictionCount,
@@ -618,14 +612,6 @@ function AppInner() {
   const [predictionNavigationNotice, setPredictionNavigationNotice] = useState('');
   const [sharedPredictionEnvelope, setSharedPredictionEnvelope] = useState(null);
   const [sharedPredictionError, setSharedPredictionError] = useState('');
-  const [sharedTradeData, setSharedTradeData] = useState(null);
-  const [sharedTradeLoading, setSharedTradeLoading] = useState(false);
-  const [sharedTradeError, setSharedTradeError] = useState('');
-  const [sharedTradeClaimLoading, setSharedTradeClaimLoading] = useState(false);
-  const [pendingTradeProposal, setPendingTradeProposal] = useState(null);
-  const [tradeCounterProposalId, setTradeCounterProposalId] = useState(null);
-  const [tradeCounterLoading, setTradeCounterLoading] = useState(false);
-  const [tradeCounterError, setTradeCounterError] = useState('');
   const [pendingPredictionShare, setPendingPredictionShare] = useState(
     typeof window !== 'undefined' && /^#gs\d+\./.test(window.location.hash) ? window.location.hash : '',
   );
@@ -786,7 +772,6 @@ function AppInner() {
 
   const leagueView = appRoute.leagueView;
   const tradeView = appRoute.tradeView;
-  const tradeShareToken = appRoute.tradeShareToken;
   const scoutView = appRoute.scoutView;
   const leagueDisabledForPlatform = false;
   // Without a league, nav hides the league-dependent tabs, including the open one:
@@ -832,29 +817,6 @@ function AppInner() {
   useEffect(() => {
     latestAppRouteRef.current = appRoute;
   }, [appRoute]);
-
-  useEffect(() => {
-    if (!tradeShareToken) {
-      setSharedTradeData(null);
-      setSharedTradeError('');
-      setSharedTradeLoading(false);
-      return undefined;
-    }
-    let cancelled = false;
-    setSharedTradeLoading(true);
-    setSharedTradeError('');
-    getSharedTradeProposal(tradeShareToken)
-      .then((response) => {
-        if (!cancelled) setSharedTradeData(response);
-      })
-      .catch((requestError) => {
-        if (!cancelled) setSharedTradeError(requestError?.message ?? 'This trade proposal link is unavailable.');
-      })
-      .finally(() => {
-        if (!cancelled) setSharedTradeLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, [tradeShareToken]);
 
   const tradeInitPlayer = appRoute.tradePlayerId
     ? {
@@ -963,70 +925,6 @@ function AppInner() {
       matchupRosterId: rosterId,
     }, { replace: fromSheet, state: { _sheet: null } });
   }, [applyRoute, changeSeason, readHistoryState, season]);
-
-  const sharedTradeProposal = sharedTradeData?.proposal ?? null;
-  const sharedTradeParticipant = Boolean(
-    sharedTradeProposal
-    && sleeperUser?.user_id
-    && [sharedTradeProposal.sender?.userId, sharedTradeProposal.recipient?.userId].includes(String(sleeperUser.user_id))
-    && String(selectedLeagueId ?? '') === String(sharedTradeProposal.leagueId ?? '')
-    && String(season ?? '') === String(sharedTradeProposal.season ?? ''),
-  );
-
-  const claimSharedTrade = useCallback(async (shareToken) => {
-    setSharedTradeClaimLoading(true);
-    setSharedTradeError('');
-    try {
-      await tradeProposalActions.claimShare(shareToken);
-      applyRoute({ activeTab: 'trade', tradeView: 'inbox', tradeShareToken: null });
-    } catch (requestError) {
-      setSharedTradeError(requestError?.message ?? 'This trade proposal could not be claimed.');
-    } finally {
-      setSharedTradeClaimLoading(false);
-    }
-  }, [applyRoute, tradeProposalActions]);
-
-  const openTradeProposals = useCallback(() => {
-    applyRoute({ activeTab: 'trade', tradeView: 'inbox', tradeShareToken: null });
-  }, [applyRoute]);
-
-  const startTradeCounter = useCallback(async (proposal) => {
-    if (!proposal?.id || tradeCounterLoading) return;
-    setTradeCounterProposalId(proposal.id);
-    setTradeCounterLoading(true);
-    setTradeCounterError('');
-    try {
-      const currentProposal = await tradeProposalActions.loadProposal(proposal.id);
-      const snapshot = currentProposal?.revision?.snapshot;
-      const currentAuthor = currentProposal?.revision?.authorUserId;
-      const isCurrentAuthor = String(currentAuthor ?? '') === String(sleeperUser?.user_id ?? '');
-      if (!currentProposal?.id || !['pending', 'countered'].includes(currentProposal.status)) {
-        throw new Error('This trade proposal is no longer open for a counter-proposal.');
-      }
-      if (isCurrentAuthor) {
-        throw new Error('The other participant must respond before you send another counter-proposal.');
-      }
-      if (!hasTradeProposalAssets(snapshot)) {
-        throw new Error('This trade proposal’s details could not be loaded. Refresh Proposals and try again.');
-      }
-      setPendingTradeProposal(currentProposal);
-      applyRoute({ activeTab: 'trade', tradeView: 'agent', tradeShareToken: null });
-    } catch (requestError) {
-      setTradeCounterError(requestError?.message ?? 'This trade proposal could not be opened for editing.');
-    } finally {
-      setTradeCounterLoading(false);
-      setTradeCounterProposalId(null);
-    }
-  }, [applyRoute, sleeperUser?.user_id, tradeCounterLoading, tradeProposalActions]);
-
-  const handleTradeAction = useCallback(async (action, ...args) => {
-    try {
-      await action(...args);
-    } catch {
-      // The hook exposes the latest action error to Proposals; the action
-      // itself remains responsible for preserving the server response.
-    }
-  }, []);
 
   const navigateToTab = useCallback((tab) => {
     if (tab === 'trade' && tradeNavDisabled) return;
@@ -1679,11 +1577,6 @@ function AppInner() {
     void navigateToCompanionSleeperPlayer(String(sleeperId), 'Search');
   }, [closeSearch, detachSearchSheetEntry, navigateToCompanionSleeperPlayer]);
 
-  const openTradeProposalPlayer = useCallback((asset) => {
-    if (!asset?.id) return;
-    void navigateToCompanionSleeperPlayer(String(asset.id), 'Trade');
-  }, [navigateToCompanionSleeperPlayer]);
-
   useEffect(() => {
     if (!statsDrilldownPending) return undefined;
     const routeHasOpenedPendingPlayer = activeTab === 'statistics'
@@ -2216,7 +2109,6 @@ function AppInner() {
         leagueDisabled={leagueDisabledForPlatform}
         hiddenTabs={leagueDependentHiddenTabs}
         tradeDisabled={tradeNavDisabled}
-        tradeUnreadCount={tradeProposalActions.unreadCount}
       />
 
       {/* ── Main panel ───────────────────────────────────────── */}
@@ -2348,7 +2240,7 @@ function AppInner() {
           <div className="season-subnav league-subnav">
             <div className="companion-subnav-row">
               <div className="min-w-0 flex-1">
-                <TradeSubNav activeView={tradeView} onViewChange={navigateTradeView} onViewIntent={prewarmTradeView} unreadCount={tradeProposalActions.unreadCount} />
+                <TradeSubNav activeView={tradeView} onViewChange={navigateTradeView} onViewIntent={prewarmTradeView} />
               </div>
               {/* Desktop: shares the row with the tabs, aligned with tab text */}
               <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
@@ -2672,7 +2564,7 @@ function AppInner() {
             </Suspense>
           )}
 
-          {activeTab === 'trade' && !hasLeague && !tourPreviewActive && !tradeShareToken && (
+          {activeTab === 'trade' && !hasLeague && !tourPreviewActive && (
             <Suspense fallback={<SectionLoading label="Loading connect" />}>
               <CompanionConnect onContinueWithoutLeague={handleContinueWithoutLeague} />
             </Suspense>
@@ -2693,42 +2585,9 @@ function AppInner() {
             />
           )}
 
-          {activeTab === 'trade' && !tradeNavDisabled && !tradeSeasonUnavailable && tradeShareToken && (
-            <Suspense fallback={<SectionLoading label="Loading shared trade" />}>
-              <TradeShareLanding
-                shareToken={tradeShareToken}
-                sharedData={sharedTradeData}
-                loading={sharedTradeLoading}
-                error={sharedTradeError}
-                canClaim={sharedTradeParticipant}
-                claimLoading={sharedTradeClaimLoading}
-                onClaim={claimSharedTrade}
-                onOpenProposals={openTradeProposals}
-                viewerUserId={sleeperUser?.user_id}
-                onOpenPlayer={openTradeProposalPlayer}
-              />
-            </Suspense>
-          )}
-
-          {activeTab === 'trade' && hasLeague && !tradeNavDisabled && (!tradeSeasonUnavailable || tradeView === 'history') && !tradeShareToken && (
+          {activeTab === 'trade' && hasLeague && !tradeNavDisabled && (!tradeSeasonUnavailable || tradeView === 'history') && (
             <Suspense fallback={<SectionLoading label="Loading Trade" />}>
-              {tradeView === 'inbox' ? (
-                <TradeInbox
-                  inbox={tradeProposalActions.inbox}
-                  userId={sleeperUser?.user_id}
-                  onAccept={(proposal) => handleTradeAction(tradeProposalActions.accept, proposal.id)}
-                  onCounter={startTradeCounter}
-                  onDecline={(proposal) => handleTradeAction(tradeProposalActions.decline, proposal.id)}
-                  onWithdraw={(proposal) => handleTradeAction(tradeProposalActions.withdraw, proposal.id)}
-                  onReconcile={(proposal) => handleTradeAction(tradeProposalActions.reconcile, proposal.id)}
-                  onMarkDone={(proposal) => handleTradeAction(tradeProposalActions.markDone, proposal.id)}
-                  onMarkRead={(event) => handleTradeAction(tradeProposalActions.markRead, event.id)}
-                  busyProposalId={tradeCounterLoading ? tradeCounterProposalId : null}
-                  loading={tradeProposalActions.loading}
-                  error={tradeCounterError || tradeProposalActions.error}
-                  onOpenPlayer={openTradeProposalPlayer}
-                />
-              ) : tradeView === 'history' ? (
+              {tradeView === 'history' ? (
                 <TradeHistory
                   onViewPlayer={(sleeperId) => {
                     void navigateToCompanionSleeperPlayer(sleeperId, 'Trade History');
@@ -2737,9 +2596,6 @@ function AppInner() {
               ) : (
                 <CompanionTrade
                 initialPlayer={tradeInitPlayer}
-                initialTradeProposal={pendingTradeProposal}
-                onConsumeInitialTradeProposal={() => setPendingTradeProposal(null)}
-                tradeProposalActions={tradeProposalActions}
                 onConsumeInitialPlayer={() => applyRoute({
                   activeTab: 'trade',
                   tradeView,
@@ -3007,7 +2863,6 @@ function AppInner() {
           activeTab={activeTab}
           onTabChange={navigateToTab}
           tradeDisabled={tradeNavDisabled}
-          tradeUnreadCount={tradeProposalActions.unreadCount}
           leagueDisabled={leagueDisabledForPlatform}
           hiddenTabs={leagueDependentHiddenTabs}
         />
