@@ -70,6 +70,7 @@ Sleeper API ──> pushSleeper ──> pushWatcher ──> pushEvents (pure) �
 | `server/pushEvents.js` | Pure event detection and alert copy |
 | `server/pushSleeper.js` | Cached Sleeper reads for the watcher |
 | `server/pushWatcher.js` | The tick loop: games, plays, fantasy credit, windows, starter-out checks |
+| `nginx.conf`, `vite.config.js` | `/api/push/` proxy to the API server (never the app shell, never cached), and the `push-sw.js` import |
 | `public/push-sw.js` | Service worker push, click, close, and subscription-change handlers. Loaded through `workbox.importScripts` in `vite.config.js` |
 | `src/api/pushApi.js`, `src/hooks/usePushNotifications.js` | Client API and the push state machine (`PUSH_PHASE`) |
 | `src/components/NotificationsModal.jsx`, `src/components/notifications.css` | Settings UI |

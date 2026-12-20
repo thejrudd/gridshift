@@ -223,6 +223,11 @@ export default defineConfig(({ command }) => ({
         changeOrigin: true,
         secure: false,
       },
+      '/api/push': {
+        target: apiProxyTarget,
+        changeOrigin: true,
+        secure: false,
+      },
       '/api/predictions-sync': {
         target: apiProxyTarget,
         changeOrigin: true,
