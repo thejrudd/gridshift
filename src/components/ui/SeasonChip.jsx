@@ -44,6 +44,7 @@ export default function SeasonChip({ season, seasons = [], seasonSwitching = nul
             type="button"
             aria-label="Close league year menu"
             className="fixed inset-0 z-20 cursor-default"
+            data-press="none"
             onClick={() => setOpen(false)}
             tabIndex={-1}
           />

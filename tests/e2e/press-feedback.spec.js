@@ -50,6 +50,12 @@ test.describe('representative controls', () => {
           <button type="button">Scrolling action</button>
           <div style="height:140px"></div>
         </div>
+        <div role="dialog" aria-modal="true" aria-label="Fixture dialog" tabindex="-1" onclick="">
+          <p>Dialog text</p>
+          <button type="button">Dialog action</button>
+        </div>
+        <section aria-label="Fixture panel" tabindex="-1" onclick=""><p>Panel text</p></section>
+        <button type="button" data-press="none" aria-label="Close fixture menu" style="position:fixed;inset:auto 0 0 auto;width:60px;height:60px;opacity:0"></button>
       `,
     }));
     await page.goto('/press-feedback-fixture');
@@ -82,6 +88,23 @@ test.describe('representative controls', () => {
       await expect(page.locator('[data-pressing]')).toHaveCount(0);
       await page.mouse.up();
     }
+  });
+
+  test('empty space in a dialog or a focus-only panel gets no feedback, and its controls still do', async ({ page }) => {
+    // React gives every element with onClick a native onclick, as onclick="" does here.
+    for (const text of ['Dialog text', 'Panel text']) {
+      await hold(page, page.getByText(text));
+      await expect(page.locator('[data-pressing]')).toHaveCount(0);
+      await page.mouse.up();
+    }
+    await hold(page, page.getByRole('button', { name: 'Close fixture menu' }));
+    await expect(page.locator('[data-pressing]')).toHaveCount(0);
+    await page.mouse.up();
+    const action = page.getByRole('button', { name: 'Dialog action' });
+    await hold(page, action);
+    await expect(action).toHaveAttribute('data-pressing', 'button');
+    await expect(page.getByRole('dialog', { name: 'Fixture dialog' })).not.toHaveAttribute('data-pressing');
+    await page.mouse.up();
   });
 
   test('pointer cancellation and scrolling each clear a held press', async ({ page }) => {

@@ -12,10 +12,14 @@ function surface(event) {
   for (const node of event.composedPath()) {
     if (!(node instanceof Element)) continue;
     if (node.matches('[contenteditable=true],textarea,[role=slider],[draggable=true],[data-press=none]')) return;
+    // A dialog panel is focusable (tabindex=-1) and React gives it an onclick, so the legacy
+    // check below would press the whole dialog. A dialog is never a press target.
+    if (node.matches('[role=dialog],[role=alertdialog],[aria-modal=true]')) return;
     const semantic = node.matches(controls);
     if (!semantic && node.matches('input')) return;
     // Some legacy table rows and sortable headers only have a click handler.
-    if (!semantic && !(node.onclick && node.matches('tr,td,th,li,[tabindex],.is-interactive,[style*="cursor: pointer"],.cursor-pointer'))) continue;
+    // tabindex=-1 marks a focus target (a panel, a heading, main), not a control.
+    if (!semantic && !(node.onclick && node.matches('tr,td,th,li,[tabindex]:not([tabindex="-1"]),.is-interactive,[style*="cursor: pointer"],.cursor-pointer'))) continue;
     if (node.closest(disabled)) return;
     if (node instanceof HTMLLabelElement && !node.control?.matches('input:is([type=radio],[type=checkbox],[type=file]):enabled')) return;
     // The transparent primary action covers a whole player row. A separate

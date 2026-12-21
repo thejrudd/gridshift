@@ -135,7 +135,7 @@ function AxisDropdown({ axis, value, otherValue, onChange, options = DRAFT_ANALY
       </button>
       {open ? (
         <>
-          <button type="button" className="draft-analytics-axis-dropdown__scrim" aria-label="Close axis menu" onClick={() => setOpen(false)} />
+          <button type="button" className="draft-analytics-axis-dropdown__scrim" data-press="none" aria-label="Close axis menu" onClick={() => setOpen(false)} />
           <div className="draft-analytics-axis-dropdown__menu" role="listbox" aria-label={`${axis} axis`}>
             {options.map((option) => {
               const active = option.id === value;

@@ -1618,6 +1618,7 @@ function RankingsExportMenu({ compact = false, align = 'right', className = '', 
             type="button"
             aria-label="Close export menu"
             className="fixed inset-0 z-20 cursor-default"
+            data-press="none"
             onClick={() => setOpen(false)}
             tabIndex={-1}
           />
@@ -1712,6 +1713,7 @@ function RankingsSortSelect({ value, options, onChange }) {
             type="button"
             aria-label="Close sort menu"
             className="fixed inset-0 z-20 cursor-default"
+            data-press="none"
             onClick={() => setOpen(false)}
             tabIndex={-1}
           />

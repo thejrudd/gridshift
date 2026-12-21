@@ -290,6 +290,7 @@ export function CompanionFantasyTeamMenu({
             type="button"
             aria-label="Close fantasy team menu"
             className="fixed inset-0 z-20 cursor-default"
+            data-press="none"
             onClick={() => onOpenChange?.(false)}
             tabIndex={-1}
           />

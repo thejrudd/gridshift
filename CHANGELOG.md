@@ -1859,3 +1859,8 @@ All notable changes, oldest first. Add new entries at the bottom.
 ### Bug Fixes
 
 - The expanded desktop sidebar fits on 768 px laptop screens at every display size, so its lower options and the version stay visible.
+
+## v9.8.1 - Dialog Press Feedback
+*2026-12-21*
+
+- **Press feedback on controls only** - A tap on empty space in a dialog, or outside an open menu, no longer presses the whole surface like a button.
