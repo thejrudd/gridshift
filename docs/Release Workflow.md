@@ -25,9 +25,17 @@ document, finish all of these in the same pass:
    `git push origin vX.Y[.Z]`). Tag the main commit `vX.Y[.Z]` if it is not
    tagged yet.
 2. Create the GitHub release from that tag, titled `vX.Y[.Z] - Short Release
-   Theme`, with release notes written to the GitHub release notes format below:
-   `gh release create vX.Y[.Z] --title "vX.Y[.Z] - Short Release Theme"
-   --notes-file <notes.md> --latest`. Publishing the release runs
+   Theme`, with release notes written to the GitHub release notes format below
+   and passed inline, never as a separate file:
+
+   ```bash
+   gh release create vX.Y[.Z] --title "vX.Y[.Z] - Short Release Theme" --latest --notes-file - <<'EOF'
+   # vX.Y[.Z] - Short Release Theme
+   ...
+   EOF
+   ```
+
+   Publishing the release runs
    `.github/workflows/release-discord.yml`, which posts the notes to the
    Discord "Patch Notes" channel. Pre-releases do not post. To post an earlier
    release, run that workflow by hand with its tag.
@@ -51,6 +59,11 @@ document, finish all of these in the same pass:
    and what was kept.
 
 Commits to any other branch keep the no-push rule.
+
+A documentation-only change gets no version bump, no release, and no CI. The
+GitHub workflows run only when a release is published (or by hand), so
+pushing a docs-only branch or merging it to main starts no checks and no
+deploy. Do not publish a release for it.
 
 ## Before every commit
 
@@ -216,7 +229,12 @@ README.md.
 
 ## GitHub release notes
 
-When asked for GitHub release notes, return raw Markdown source:
+When the user must create the release, give one copyable command: the
+`gh release create` heredoc above. When the tag is not on origin, add
+`--target <full commit SHA>` so GitHub creates the tag; a tag made in a cloud
+session does not exist on the user's machine. Never hand over the notes as a separate file.
+
+When asked only for GitHub release notes, return raw Markdown source:
 
 # vX.Y[.Z] - Short Release Theme
 
