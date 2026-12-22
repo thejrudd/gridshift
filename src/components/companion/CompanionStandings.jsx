@@ -193,13 +193,16 @@ export default function CompanionStandings({ onOpenRoster = null, onOpenMatchup 
   }
   const playoffTeamCount = standings.playoffTeamCount || Math.min(4, standings.rows.length);
   const losersBracket = losersBracketPresentation(brackets?.losersBracketType);
+  const legend = (
+    <StandingsLegend
+      historical={regularSeasonFinal}
+      showDivisionLeader={standings.divisions.length > 1}
+      latestMedian={standings.leagueMedianEnabled ? standings.latestMedian : null}
+    />
+  );
   const standingsTable = (
     <>
-      <StandingsLegend
-        historical={regularSeasonFinal}
-        showDivisionLeader={standings.divisions.length > 1}
-        latestMedian={standings.leagueMedianEnabled ? standings.latestMedian : null}
-      />
+      {!playoffsFirst && legend}
       <StandingsTable
         divisions={standings.divisions}
         historical={regularSeasonFinal}
@@ -209,8 +212,20 @@ export default function CompanionStandings({ onOpenRoster = null, onOpenMatchup 
         race={picture?.race ?? null}
         gamesBackById={gamesBackById}
       />
+      {playoffsFirst && legend}
     </>
   );
+  const regularSeason = playoffsFirst ? (
+    <Section
+      className="league-regular-season"
+      headingId="league-regular-season-title"
+      title="Regular season"
+      meta={`Through Week ${standings.throughWeek}${standings.leagueMedianEnabled ? ' · Includes league median' : ''}`}
+    >
+      {standingsTable}
+    </Section>
+  ) : null;
+  const showPicture = !historical && playoffs.enabled && String(history.season) === String(playoffs.snapshot?.season ?? history.season);
   return (
     <div className="league-history-page league-standings-page" data-tour="league-standings-content">
       <PageHeader
@@ -224,8 +239,10 @@ export default function CompanionStandings({ onOpenRoster = null, onOpenMatchup 
         )}
       />
       {!playoffsFirst && <div>{standingsTable}</div>}
-      {!historical && playoffs.enabled && String(history.season) === String(playoffs.snapshot?.season ?? history.season) && (
-        <LeaguePlayoffPicture data={playoffs} onOpenRoster={onOpenRoster} onOpenMatchup={onOpenMatchup} />
+      {showPicture && (
+        <LeaguePlayoffPicture data={playoffs} onOpenRoster={onOpenRoster} onOpenMatchup={onOpenMatchup}>
+          {regularSeason}
+        </LeaguePlayoffPicture>
       )}
       {historical && brackets?.hasChampionship && <Bracket title="Championship playoff" rows={brackets.championship} champion />}
       {historical && brackets?.hasConsolation && <Bracket title={losersBracket.title} meta={losersBracket.meta} rows={brackets.consolation} toiletBowl={brackets.losersBracketType === 'toilet-bowl'} consolation={brackets.losersBracketType === 'consolation'} />}
@@ -234,15 +251,7 @@ export default function CompanionStandings({ onOpenRoster = null, onOpenMatchup 
           <FinalPlacementRows rows={finalPlacements.rows} />
         </Section>
       )}
-      {playoffsFirst && (
-        <Section
-          headingId="league-regular-season-title"
-          title="Regular season"
-          meta={`Through Week ${standings.throughWeek}${standings.leagueMedianEnabled ? ' · Includes league median' : ''}`}
-        >
-          {standingsTable}
-        </Section>
-      )}
+      {!showPicture && regularSeason}
     </div>
   );
 }

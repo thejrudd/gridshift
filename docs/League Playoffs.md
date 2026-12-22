@@ -68,7 +68,7 @@ Each round fills as soon as it is decided (`fillDecidedBracketRounds`):
 ## Display rules
 
 - The standings table covers the regular season only. Playoff weeks never change its records, points, or seeds.
-- Once the regular season is final or the first playoff week starts, the brackets lead the page and the table moves to a Regular season section at the bottom. Finished seasons with a championship bracket use the same order.
+- Once the regular season is final or the first playoff week starts, the brackets lead the page and the table moves to a Regular season section at the bottom, with both legends below it. Finished seasons with a championship bracket use the same order.
 - Nothing playoff-related shows until a team has a mark, the seeds are final, or the bracket is published. Before that, Standings looks the same as before.
 - The key lists only the marks in use, plus the lock, Set, Live, and GB when shown. It is the touch answer for hover titles.
 - Bracket team rows are buttons: before the playoffs they open the roster, during the playoffs they open the matchup.

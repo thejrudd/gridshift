@@ -119,7 +119,9 @@ function Key({ marks, showLock, showSet, showLive, showGamesBack }) {
   );
 }
 
-export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpenMatchup = null }) {
+// `children` (the regular-season table during the playoffs) sits between the
+// brackets and the key, and still shows when there is no picture.
+export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpenMatchup = null, children = null }) {
   const live = useLivePlayoffWeeks({
     snapshot: data?.snapshot ?? null,
     picture: data?.picture ?? null,
@@ -141,16 +143,19 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
     return { mark: meta?.symbol ?? null, markLabel: meta?.label ?? null, locked: entry.lockedSeed != null };
   }, [raceById]);
 
-  if (!data?.enabled) return null;
+  if (!data?.enabled) return children;
   if (data.error) {
     return (
-      <div className="gs-note gs-text-secondary league-playoffs-note">
-        <span>The playoff picture is unavailable right now.</span>
-        <button type="button" className="league-history-state-action" onClick={data.retry}>Try again</button>
-      </div>
+      <>
+        <div className="gs-note gs-text-secondary league-playoffs-note">
+          <span>The playoff picture is unavailable right now.</span>
+          <button type="button" className="league-history-state-action" onClick={data.retry}>Try again</button>
+        </div>
+        {children}
+      </>
     );
   }
-  if (!picture?.visible) return null;
+  if (!picture?.visible) return children;
 
   const { format } = picture;
   // During the playoffs a team opens its matchup; before that, its roster.
@@ -205,6 +210,7 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
           onOpenTeam={openTeam}
         />
       )}
+      {children}
       <Key
         marks={marks}
         showLock={showLock}
