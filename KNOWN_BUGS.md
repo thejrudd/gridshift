@@ -15,6 +15,9 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| League Standings consolation and Toilet Bowl brackets did not fill the next round after the games finished in leagues that re-seed each round, and showed first-round games under Placement games. Any playoff bracket could also miss scores and results while Sleeper's weekly pairings differed from the bracket. | v9.8.5 |
+| An open League Standings page did not pick up stat corrections or Sleeper's recorded playoff results until a reload. | v9.8.5 |
+| The game-week export counted playoff games in its season standings, so records, points, and seeds changed during the playoffs. | v9.8.5 |
 | League Standings kept counting playoff games after the regular season, so records, points, and seeds changed during the playoffs. The table now stops at the last regular-season week, and the bracket shows first once the playoffs begin. | v9.8.4 |
 | Fantasy Matchups froze the app on a playoff week whose opponent was not decided yet, or on a playoff bye, before that week's games started. | v9.8.3 |
 | Fantasy Matchups opened on the next week as soon as the last game of the week ended. It now stays on the finished week until Sleeper moves its display week and, in the playoffs, has decided every opponent. | v9.8.3 |

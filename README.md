@@ -47,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8.4 — Standings Freeze for the Playoffs.** League Standings stop changing when the regular season ends. During the playoffs, the bracket shows at the top of the page and the regular season table moves to the bottom. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.5 — Consolation Bracket Results.** Consolation and Toilet Bowl brackets in League Standings now fill the next round when the week's last NFL game ends. Stat corrections still update the bracket until Sleeper records the results. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

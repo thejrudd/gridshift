@@ -1877,3 +1877,11 @@ All notable changes, oldest first. Add new entries at the bottom.
 
 - **League Standings stop at the end of the regular season** - Playoff games no longer change records, points, or seeds.
 - **The bracket leads in the playoffs** - Once the playoffs begin, the bracket shows at the top of League Standings and the regular season table moves to the bottom. Finished seasons use the same order.
+
+## v9.8.5 - Consolation Bracket Results
+*2026-12-22*
+
+- **Consolation and Toilet Bowl brackets fill on time** - In leagues that re-seed each round, the next round now fills when the week's last NFL game ends. First-round games show in the main bracket, not under Placement games.
+- **Bracket scores show in every open week** - Scores and results no longer go missing when Sleeper's weekly pairings differ from the bracket.
+- **Stat corrections reach the bracket** - An open League Standings page keeps checking a scored week until Sleeper records every result.
+- **Game-week export standings stop at the regular season** - Playoff games no longer change records, points, or seeds in the export.

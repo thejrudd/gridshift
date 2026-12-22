@@ -58,8 +58,11 @@ Each round fills as soon as it is decided (`fillDecidedBracketRounds`):
 
 - A round is decided when Sleeper has scored its last week, or when every NFL game of each of its weeks is final on the NFL scoreboard.
 - A decided game with no Sleeper winner takes its winner from the round's final scores. In a Toilet Bowl, Sleeper's winner is the lower score (checked against completed leagues); in the championship and consolation brackets it is the higher score. A tie waits for Sleeper.
+- Live scores come from each team's own weekly row. Sleeper's weekly pairings can differ from the bracket while a playoff week is open.
 - A team moves into its next slot as soon as its own game has a winner. It does not wait for the rest of the round.
 - In a re-seed league, a round fills once the round before it is decided: the best remaining seed meets the worst, and so on. The third-place game takes the two semifinal losers.
+- A lower bracket re-seeds the same way. Its title games are the ones that feed its final, plus every first-round game. The losers of a round fill its unlinked placement games, best seed against worst. With an odd number of losers, the best seed sits out that round. Checked against completed Sleeper leagues.
+- After Sleeper scores a week, the page reloads that week and the brackets every five minutes until Sleeper records every result. A stat correction can change a filled winner until then; Sleeper's recorded winner always wins.
 - While a playoff week is open, its Sleeper scores and its NFL scoreboard refresh every 60 seconds while the page is visible. A slot that fills during its own week shows Live.
 
 ## Display rules

@@ -6,6 +6,7 @@ import {
   buildFantasyPlayoffRace,
   buildProjectedBracket,
   fillDecidedBracketRounds,
+  hasUnrecordedPlayoffResults,
   getFantasyPlayoffFormat,
   getPlayoffRoundWeeks,
 } from '../../src/utils/fantasyPlayoffPicture.js';
@@ -423,4 +424,82 @@ test('a re-seed round fills best seed against worst once the round before it is 
   const pairs = filled.filter((row) => row.round === 2).map((row) => [row.team1?.id, row.team2?.id]);
   // Alive after round 1: seeds 1, 2, 4, and 6. Seed 1 meets seed 6.
   assert.deepEqual(pairs, [['p1', 'p6'], ['p2', 'p4']]);
+});
+
+// Sleeper's published shape for a re-seeded lower bracket: round 2 has no
+// teams and no links; only the finals name the games before them.
+function reseedLowerBracket(teams, { oddRestSource = undefined } = {}) {
+  const seeds = Array.from({ length: teams }, (_, index) => index + 8);
+  const team = (seed) => fillTeam(seed, seed);
+  const row = (id, round, one = null, two = null, extra = {}) => fillRow(String(id), round, one, two, extra);
+  const link = (outcome, id) => ({ matchupId: String(id), outcome });
+  if (teams === 8) {
+    return [
+      row(1, 1, team(seeds[0]), team(seeds[7])), row(2, 1, team(seeds[3]), team(seeds[4])),
+      row(3, 1, team(seeds[2]), team(seeds[5])), row(4, 1, team(seeds[1]), team(seeds[6])),
+      row(5, 2), row(6, 2), row(7, 2), row(8, 2),
+      row(9, 3, null, null, { placement: 8, bracketPlacement: 1, team1Source: link('w', 5), team2Source: link('w', 6) }),
+      row(10, 3, null, null, { placement: 10, bracketPlacement: 3, team1Source: link('l', 5), team2Source: link('l', 6) }),
+      row(11, 3, null, null, { placement: 12, bracketPlacement: 5, team1Source: link('w', 7), team2Source: link('w', 8) }),
+      row(12, 3, null, null, { placement: 14, bracketPlacement: 7, team1Source: link('l', 7), team2Source: link('l', 8) }),
+    ];
+  }
+  return [
+    { ...row('bye:4', 1, team(8)), isBye: true, winner: team(8) },
+    row(1, 1, team(11), team(12)), row(2, 1, team(9), team(14)), row(3, 1, team(10), team(13)),
+    row(4, 2, team(8)), row(5, 2), row(6, 2),
+    row(7, 3, null, null, { placement: 8, bracketPlacement: 1, team1Source: link('w', 4), team2Source: link('w', 5) }),
+    row(8, 3, null, null, { placement: 10, bracketPlacement: 3, team1Source: link('l', 4), team2Source: link('l', 5) }),
+    row(9, 3, null, null, { placement: 12, bracketPlacement: 5, team1Source: oddRestSource ?? null, team2Source: link('w', 6) }),
+  ];
+}
+function playLower(rows, winners, options = {}) {
+  const scored = rows.map((row) => (row.round === 1 && !row.isBye
+    ? { ...row, week: 15, team1Score: winners.includes(row.team1.seed) ? 150 : 90, team2Score: winners.includes(row.team2.seed) ? 150 : 90 }
+    : row));
+  const format = getFantasyPlayoffFormat({ settings: { playoff_teams: 7, playoff_week_start: 15, playoff_seed_type: 1, playoff_type: 1 } });
+  const filled = fillDecidedBracketRounds(scored, {
+    format, seedOf: (id) => Number(id.slice(1)), lastScoredWeek: 14, matchupsByWeek: {}, reseed: true, ...options,
+  });
+  return Object.fromEntries(filled.filter((row) => row.round > 1).map((row) => [row.id, [row.team1?.seed ?? null, row.team2?.seed ?? null]]));
+}
+
+test('a re-seeded consolation bracket fills round 2 once the NFL games are final', () => {
+  const rows = reseedLowerBracket(8);
+  const winners = [8, 14, 10, 11];
+  assert.deepEqual(playLower(rows, winners)['5'], [null, null], 'week 15 is not final yet');
+  const filled = playLower(rows, winners, { finalWeeks: new Set([15]) });
+  assert.deepEqual([filled['5'], filled['6']], [[8, 14], [10, 11]], 'winners: best seed against worst');
+  assert.deepEqual([filled['7'], filled['8']], [[9, 15], [12, 13]], 'losers play the placement games the same way');
+  assert.deepEqual(filled['9'], [null, null], 'the final waits for round 2');
+});
+
+test('a stat correction changes a filled consolation round until Sleeper records it', () => {
+  const rows = reseedLowerBracket(8);
+  const corrected = playLower(rows, [15, 14, 10, 11], { finalWeeks: new Set([15]) });
+  assert.deepEqual([corrected['5'], corrected['6']], [[10, 15], [11, 14]]);
+  const snapshot = (w) => ({
+    league: { settings: { playoff_teams: 7, playoff_week_start: 15, last_scored_leg: 15 } },
+    winnersBracket: [],
+    losersBracket: [{ r: 1, m: 1, t1: 1, t2: 2, w }, { r: 2, m: 2, t1: null, t2: null, w: null }],
+  });
+  assert.equal(hasUnrecordedPlayoffResults(snapshot(null)), true, 'keep checking the scored week');
+  assert.equal(hasUnrecordedPlayoffResults(snapshot(1)), false, 'stop once Sleeper records it');
+});
+
+test('with an odd number of losers the best seed rests until the later placement game', () => {
+  const winners = [12, 14, 13];
+  for (const oddRestSource of [undefined, { matchupId: '1', outcome: 'l' }]) {
+    const filled = playLower(reseedLowerBracket(7, { oddRestSource }), winners, { finalWeeks: new Set([15]) });
+    assert.deepEqual([filled['4'], filled['5']], [[8, 14], [12, 13]]);
+    assert.deepEqual(filled['6'], [10, 11]);
+    assert.deepEqual(filled['9'], [9, null]);
+  }
+});
+
+test('a partly recorded round never seats a team twice', () => {
+  const rows = reseedLowerBracket(8).map((row) => (row.id === '7'
+    ? { ...row, team1: fillTeam(12, 12), team2: fillTeam(13, 13), team1Seed: 12, team2Seed: 13 } : row));
+  const filled = playLower(rows, [8, 14, 10, 11], { finalWeeks: new Set([15]) });
+  assert.deepEqual([filled['7'], filled['8']], [[12, 13], [9, 15]]);
 });

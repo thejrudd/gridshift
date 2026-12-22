@@ -334,6 +334,9 @@ export function Bracket({ title, rows, champion = false, toiletBowl = false, con
   // Lower brackets narrow to their final; the other games form the placement lane.
   const splitLanes = (toiletBowl || consolation) && finalMatch != null;
   const mainIds = splitLanes ? collectBracketAncestors(bracketRows, finalMatch) : new Set(bracketRows.map((matchup) => matchup.id));
+  // Every first-round game plays for the final, also when a re-seeded bracket
+  // has no links between its rounds.
+  if (splitLanes) bracketRows.filter((matchup) => matchup.round === allRounds[0]).forEach((matchup) => mainIds.add(matchup.id));
   const mainRows = bracketRows.filter((matchup) => mainIds.has(matchup.id));
   const placementRows = splitLanes ? bracketRows.filter((matchup) => !mainIds.has(matchup.id)) : [];
   const gridColumns = allRounds.map((_, index) => (

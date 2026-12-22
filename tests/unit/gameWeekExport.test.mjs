@@ -204,3 +204,24 @@ test('serializes repeated references without mistaking them for cycles', () => {
     right: { value: 7 },
   });
 });
+
+test('season standings in the export leave out playoff games', () => {
+  const week = (first, second) => [
+    { roster_id: 1, matchup_id: 1, points: first, starters: ['player-1'], players_points: { 'player-1': first } },
+    { roster_id: 2, matchup_id: 1, points: second, starters: ['player-2'], players_points: { 'player-2': second } },
+  ];
+  const bundle = buildGameWeekExport({
+    season: '2026',
+    fantasyWeek: 3,
+    league: { ...league, settings: { last_scored_leg: 3, playoff_week_start: 3, playoff_teams: 4 } },
+    rosters,
+    leagueUsers: users,
+    matchupRows: week(80, 120),
+    currentMatchupsByWeek: { 1: week(100, 90), 2: week(100, 90), 3: week(80, 120) },
+    players: {},
+  });
+  const { selectedSeasonStandings, finalizedThroughWeek } = bundle.fantasy.records.leagueHistory;
+  assert.equal(selectedSeasonStandings.throughWeek, 2);
+  assert.deepEqual(selectedSeasonStandings.rows.map((row) => [row.rosterId, row.wins, row.losses, row.pointsFor]), [['1', 2, 0, 200], ['2', 0, 2, 180]]);
+  assert.equal(finalizedThroughWeek, 3, 'the export still says which week is final');
+});

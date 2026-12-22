@@ -7,12 +7,15 @@ import {
   getLiveWinnersBracket,
   getMatchups,
 } from '../api/sleeperApi.js';
-import { buildFantasyPlayoffPicture, getFantasyPlayoffFormat } from '../utils/fantasyPlayoffPicture.js';
+import { buildFantasyPlayoffPicture, getFantasyPlayoffFormat, hasUnrecordedPlayoffResults } from '../utils/fantasyPlayoffPicture.js';
 
 // The race only changes when Sleeper finalizes a week, so a snapshot is kept
 // per league, season, finalized week, and live week. A visible page re-checks
-// the league every five minutes to notice a newly finalized week.
+// the league every five minutes to notice a newly finalized week. In the
+// playoffs it also reloads the scored week and the brackets until Sleeper
+// records every result, so a stat correction can still change a winner.
 const REFRESH_MS = 5 * 60 * 1000;
+const RECHECK_MIN_AGE_MS = 60 * 1000;
 const SNAPSHOT_CACHE = new Map();
 const IN_FLIGHT = new Map();
 const PICTURE_CACHE = new WeakMap();
@@ -32,7 +35,10 @@ async function loadSnapshot({ leagueId, season, league, rosters, users, currentW
   const lastScored = toWeek(mergedLeague?.settings?.last_scored_leg);
   const liveWeek = toWeek(currentWeek);
   const cacheKey = [leagueId, season, lastScored, liveWeek].join('|');
-  if (SNAPSHOT_CACHE.has(cacheKey)) return { key: cacheKey, snapshot: SNAPSHOT_CACHE.get(cacheKey) };
+  const cached = SNAPSHOT_CACHE.get(cacheKey) ?? null;
+  if (cached && (Date.now() - cached.loadedAt < RECHECK_MIN_AGE_MS || !hasUnrecordedPlayoffResults(cached.snapshot))) {
+    return { key: cacheKey, snapshot: cached.snapshot };
+  }
   if (IN_FLIGHT.has(cacheKey)) return IN_FLIGHT.get(cacheKey);
 
   const lastPlayoffWeekToLoad = Math.min(format.lastPlayoffWeek, Math.max(lastScored, liveWeek));
@@ -45,12 +51,13 @@ async function loadSnapshot({ leagueId, season, league, rosters, users, currentW
     Promise.all(weeks.map((week) => {
       // The live week and the latest finalized week can still change.
       const live = week === liveWeek || week === lastScored;
+      if (!live && cached) return Promise.resolve([week, cached.snapshot.matchupsByWeek[week]]);
       return Promise.resolve(live ? getLiveMatchups(leagueId, week) : getMatchups(leagueId, week))
         .then((rows) => [week, Array.isArray(rows) ? rows : null])
         .catch(() => [week, null]);
     })),
-    wantsBracket ? getLiveWinnersBracket(leagueId).catch(() => []) : Promise.resolve([]),
-    wantsBracket ? getLiveLosersBracket(leagueId).catch(() => []) : Promise.resolve([]),
+    wantsBracket ? getLiveWinnersBracket(leagueId).catch(() => cached?.snapshot.winnersBracket ?? []) : Promise.resolve([]),
+    wantsBracket ? getLiveLosersBracket(leagueId).catch(() => cached?.snapshot.losersBracket ?? []) : Promise.resolve([]),
   ]).then(([weekEntries, winnersBracket, losersBracket]) => {
     // Finished weeks that failed would read as unplayed; do not cache that.
     const failed = weekEntries.some(([week, rows]) => rows == null && week <= lastScored);
@@ -66,7 +73,9 @@ async function loadSnapshot({ leagueId, season, league, rosters, users, currentW
       losersBracket: Array.isArray(losersBracket) ? losersBracket : [],
       incomplete: failed,
     };
-    if (!failed) SNAPSHOT_CACHE.set(cacheKey, snapshot);
+    // A failed re-check keeps the last good copy.
+    if (failed && cached) return { key: cacheKey, snapshot: cached.snapshot };
+    if (!failed) SNAPSHOT_CACHE.set(cacheKey, { snapshot, loadedAt: Date.now() });
     return { key: cacheKey, snapshot };
   }).finally(() => IN_FLIGHT.delete(cacheKey));
   IN_FLIGHT.set(cacheKey, request);

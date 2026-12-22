@@ -2,7 +2,7 @@ import { normalizeBdlScoreboardGame } from './balldontlieNflScoreboard.js';
 import { normalizeEspnScoreboardEvent } from './espnNflScoreboard.js';
 import { buildFantasyMatchupScoringBreakdown } from './fantasyMatchupBreakdown.js';
 import { buildFantasyMatchupGroups } from './fantasyMatchups.js';
-import { buildLeagueHistoryModel, buildSeasonStandings } from './leagueHistory.js';
+import { buildLeagueHistoryModel, buildSeasonStandings, getLatestFinalizedWeek } from './leagueHistory.js';
 import { getOfficialMatchupRowPoints, getSleeperCustomPointsOverride } from './liveScoringFeed.js';
 import { calcPoints, calcPointsFromTotals } from './scoringEngine.js';
 
@@ -713,7 +713,8 @@ function buildFantasyPointsOnlyPayload(output) {
 }
 
 function buildHistorySection({ historySnapshots, currentSnapshot, players }) {
-  const selectedStandings = buildSeasonStandings(currentSnapshot);
+  // Regular season only: playoff games never change records or seeds.
+  const selectedStandings = buildSeasonStandings(currentSnapshot, { historical: true });
   const snapshots = [
     ...(historySnapshots ?? []).filter((snapshot) => String(snapshot?.season) !== String(currentSnapshot?.season)),
     currentSnapshot,
@@ -721,7 +722,7 @@ function buildHistorySection({ historySnapshots, currentSnapshot, players }) {
   const model = buildLeagueHistoryModel(snapshots, players);
   return {
     selectedSeasonStandings: selectedStandings,
-    finalizedThroughWeek: selectedStandings.throughWeek,
+    finalizedThroughWeek: getLatestFinalizedWeek(currentSnapshot),
     historySeasonCount: snapshots.length,
     participants: toSerializable(model.participants),
     leaderboard: toSerializable(model.leaderboard),
