@@ -98,7 +98,7 @@ import { buildReplayFrame, getEventContributions, getGameStateAt, getLiveGameClo
 import { FantasyBaseOverride } from '../../context/SleeperContext';
 import { LIVE_SANDBOX_ENABLED, LiveSandboxPanel, useLiveSandbox } from '../../dev/liveSandbox';
 import { mergeSeasonScheduleResultsIntoMap } from '../../utils/seasonScheduleResults.js';
-import { getFantasyLeagueMaxWeek } from '../../utils/fantasySeasonWeeks.js';
+import { getFantasyDisplayWeek, getFantasyLeagueMaxWeek, isPlayoffWeekUndecided } from '../../utils/fantasySeasonWeeks.js';
 
 const TOTAL_WEEKS = 18;
 const COMPACT_PHONE_QUERY = '(max-width: 480px)';
@@ -108,6 +108,8 @@ const NO_PLAYER_PLAYS = Object.freeze([]);
 // The page holds its skeleton for the live layer's first answer, at most this
 // long, so the masthead, chart and rows arrive as one beat (docs/Loading Motion.md).
 const LIVE_LAYER_MAX_WAIT_MS = 2500;
+// How long the default week waits for Sleeper's week and playoff bracket.
+const OPENING_WEEK_MAX_WAIT_MS = 5000;
 // The chart has its own, longer wait: past the page's cap it keeps a
 // placeholder until every started game's plays are in, so it draws once
 // instead of filling in game by game.
@@ -142,6 +144,10 @@ function isTeamDefensePosition(position) {
   const normalized = String(position ?? '').toUpperCase();
   return normalized === 'DEF' || normalized === 'DST' || normalized === 'D/ST';
 }
+
+// One shared object: a side without a matchup (a bye, or a playoff opponent not
+// decided yet) must not give every render a new map, or the page never settles.
+const EMPTY_POINTS_MAP = Object.freeze({});
 
 function isRosterFantasyByeWeek(matchupRows, rosterId) {
   if (!Array.isArray(matchupRows) || rosterId == null) return false;
@@ -355,7 +361,7 @@ function CompanionMatchupView({
   const statsEnhancing = useSleeperStatsEnhancing();
   const {
     selectedLeagueId, league, season,
-    currentFantasyWeek,
+    currentFantasyWeek, nflState, nflStateError,
     rosters, players, loadPlayers,
     weeklyStats, seasonStats, scheduleMap: baseScheduleMap, loadSeasonStats,
     statsBySeason, loadStatsForSeason,
@@ -388,17 +394,15 @@ function CompanionMatchupView({
 
   // The context owns the live Sleeper state and its season-aware fallback, so
   // Matchups and the other fantasy surfaces cannot drift onto different weeks.
-  const activeDefaultWeek = currentFantasyWeek ?? defaultWeek;
+  // Matchups opens on Sleeper's display week, which stays on the finished week
+  // after the last game.
+  const activeDefaultWeek = getFantasyDisplayWeek({ state: nflState, currentWeek: currentFantasyWeek, season })
+    ?? defaultWeek;
   const selectedRouteWeek = selectedWeek == null
     ? null
     : clampMatchupWeek(selectedWeek, totalWeeks, activeDefaultWeek);
   const [week, setWeek] = useState(() => selectedWeek == null ? null : clampMatchupWeek(selectedWeek, totalWeeks, defaultWeek));
   const [requestedWeek, setRequestedWeek] = useState(() => selectedWeek == null ? null : clampMatchupWeek(selectedWeek, totalWeeks, defaultWeek));
-
-  useEffect(() => {
-    if (selectedWeek != null || initialWeekRequest?.week || activeDefaultWeek == null) return;
-    setRequestedWeek(clampMatchupWeek(activeDefaultWeek, totalWeeks, defaultWeek));
-  }, [activeDefaultWeek, defaultWeek, initialWeekRequest?.week, selectedWeek, totalWeeks]);
 
   const [matchups, setMatchups] = useState(null);
   const [matchupRefreshTick, setMatchupRefreshTick] = useState(0);
@@ -442,6 +446,48 @@ function CompanionMatchupView({
     && league.season != null
     && String(league.season) === String(season),
   );
+
+  // A playoff week opens by default only when Sleeper has decided every
+  // opponent. Until then Matchups stays on the finished week. Each return to
+  // the tab checks again.
+  const usesDefaultWeek = selectedWeek == null && !initialWeekRequest?.week;
+  const openingWeek = clampMatchupWeek(activeDefaultWeek, totalWeeks, defaultWeek);
+  const openingWeekKey = `${selectedLeagueId ?? ''}|${season ?? ''}|${openingWeek}`;
+  const checksOpeningWeek = usesDefaultWeek && isLeagueSnapshotReady && openingWeek >= playoffStart && openingWeek > 1;
+  const [openingWeekCheck, setOpeningWeekCheck] = useState({ key: null, rows: null });
+  useEffect(() => {
+    if (!checksOpeningWeek) return undefined;
+    let cancelled = false;
+    loadMatchups(selectedLeagueId, openingWeek, { fresh: true })
+      .then((rows) => { if (!cancelled) setOpeningWeekCheck({ key: openingWeekKey, rows }); })
+      .catch(() => {
+        // Keep the last answer; without one, open the week as usual.
+        if (!cancelled) setOpeningWeekCheck((prev) => (prev.key === openingWeekKey ? prev : { key: openingWeekKey, rows: null }));
+      });
+    return () => { cancelled = true; };
+  }, [checksOpeningWeek, loadMatchups, matchupRefreshTick, openingWeek, openingWeekKey, selectedLeagueId]);
+  // Before Sleeper's state arrives, the league's own week can already be the
+  // next one. Wait for it, so the page does not open one week and then switch.
+  const openingWaitKey = `${selectedLeagueId ?? ''}|${season ?? ''}`;
+  const [openingWaitExpiredKey, setOpeningWaitExpiredKey] = useState(null);
+  useEffect(() => {
+    if (!usesDefaultWeek) return undefined;
+    const timer = window.setTimeout(() => setOpeningWaitExpiredKey(openingWaitKey), OPENING_WEEK_MAX_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [openingWaitKey, usesDefaultWeek]);
+  const openingWeekKnown = openingWeekCheck.key === openingWeekKey;
+  const openingWeekReady = openingWaitExpiredKey === openingWaitKey || (
+    (nflState != null || Boolean(nflStateError)) && (!checksOpeningWeek || openingWeekKnown)
+  );
+  const resolvedOpeningWeek = checksOpeningWeek
+    && openingWeekKnown
+    && isPlayoffWeekUndecided(openingWeekCheck.rows, scheduleMap?.[openingWeek])
+    ? openingWeek - 1
+    : openingWeek;
+  useEffect(() => {
+    if (!usesDefaultWeek || !openingWeekReady) return;
+    setRequestedWeek(resolvedOpeningWeek);
+  }, [openingWeekReady, resolvedOpeningWeek, usesDefaultWeek]);
 
   useEffect(() => {
     debugCompanionLog('Matchup mounted', {
@@ -790,8 +836,8 @@ function CompanionMatchupView({
       controller.abort();
     };
   }, [activeScoringSettings, getWeeklyProjections, hasAdvancedStats, players, projectionLoadKey, season, week]);
-  const myPointsMap = myMatchup?.players_points ?? {};
-  const oppPointsMap = opponentMatchup?.players_points ?? {};
+  const myPointsMap = myMatchup?.players_points ?? EMPTY_POINTS_MAP;
+  const oppPointsMap = opponentMatchup?.players_points ?? EMPTY_POINTS_MAP;
   const myVisiblePointsMap = useMemo(
     () => myRosterPreviewReady ? {} : myPointsMap,
     [myPointsMap, myRosterPreviewReady],

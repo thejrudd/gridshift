@@ -5,6 +5,12 @@ import {
 } from '../utils/matchupProjectionBaseline.js';
 
 const EMPTY_PLAYERS = [];
+
+// `capturedAt` is new on every capture, so it does not count as a change.
+function baselinesFingerprint(baselines) {
+  return JSON.stringify(baselines, (key, value) => (key === 'capturedAt' ? undefined : value));
+}
+
 export default function useMatchupProjectionBaselines({ leagueId, season, week, scoringSettings, players = EMPTY_PLAYERS } = {}) {
   const scopeKey = JSON.stringify([leagueId, season, week, scoringFingerprint(scoringSettings)]);
   const [state, setState] = useState({ scopeKey: '', baselines: {} });
@@ -18,7 +24,7 @@ export default function useMatchupProjectionBaselines({ leagueId, season, week, 
       // object would then re-render forever.
       if (!cancelled) {
         setState((prev) => (prev.scopeKey === scopeKey
-          && JSON.stringify(prev.baselines) === JSON.stringify(baselines)
+          && baselinesFingerprint(prev.baselines) === baselinesFingerprint(baselines)
           ? prev
           : { scopeKey, baselines }));
       }

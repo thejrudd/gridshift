@@ -177,3 +177,92 @@ test('clinch and elimination marks hold for every way the season can finish', ()
     assert.ok(kinds.get(kind) > 0, `exercised ${kind}: ${JSON.stringify([...kinds])}`);
   }
 });
+
+// Final scores through Week 15 of 2026, "away@home away-home" by week. Houston,
+// Las Vegas, and the Jets could still finish 8-9 with New England and
+// Cleveland, but they lose every tiebreak that finish allows.
+const RESULTS_2026_THROUGH_WEEK_15 = JSON.parse(readFileSync(new URL('../fixtures/nflResults2026Week15.json', import.meta.url), 'utf8'));
+
+function weeksFromResults(results) {
+  return SCHEDULE_WEEKS.map(({ week, games }) => ({
+    week,
+    games: games.map((game) => {
+      const score = results[week]?.[`${game.awayTeam}@${game.homeTeam}`];
+      return score
+        ? { ...game, status: 'STATUS_FINAL', awayScore: score[0], homeScore: score[1] }
+        : { ...game, status: 'scheduled' };
+    }),
+  }));
+}
+
+function marksById(picture) {
+  return Object.fromEntries([...picture.statusById.values()].filter((row) => row.mark).map((row) => [row.teamId, row.mark.code]));
+}
+
+test('a club that can only tie for the last wild card and loses the tiebreaks is eliminated', () => {
+  const after = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks: weeksFromResults(RESULTS_2026_THROUGH_WEEK_15) } });
+  // The official marks after New England won on Monday night.
+  assert.deepEqual(marksById(after), {
+    BUF: 'z', JAX: 'z', HOU: 'e', LV: 'e', NYJ: 'e', BAL: 'e', IND: 'e', TEN: 'e', LAC: 'e', MIA: 'e',
+    SF: 'z', CAR: 'z', TB: 'e', DAL: 'e', ATL: 'e', ARI: 'e', NO: 'e', PHI: 'e',
+  });
+
+  // Before that game New England could still finish behind them.
+  const { 'NE@KC': _mondayNight, ...weekFifteen } = RESULTS_2026_THROUGH_WEEK_15[15];
+  const before = marksById(buildPlayoffPicture({
+    teams: TEAMS,
+    scheduleData: { weeks: weeksFromResults({ ...RESULTS_2026_THROUGH_WEEK_15, 15: weekFifteen }) },
+  }));
+  assert.equal(before.HOU, undefined);
+  assert.equal(before.NYJ, undefined);
+});
+
+// Random finishes rarely give a tie for the last wild card, so force one: the
+// marked club wins out, every club certain to finish level or ahead loses out,
+// and the other games go every way.
+test('tiebreak eliminations hold when the season is steered into the tie', () => {
+  let tiebreakMarks = 0;
+  const check = (weeks, label) => {
+    const now = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks } });
+    const rows = [...now.statusById.values()];
+    const left = new Map(TEAMS.map((team) => [team.id, 0]));
+    weeks.forEach((week) => week.games.filter((game) => game.status !== 'STATUS_FINAL').forEach((game) => {
+      left.set(game.awayTeam, left.get(game.awayTeam) + 1);
+      left.set(game.homeTeam, left.get(game.homeTeam) + 1);
+    }));
+    const floor = (row) => row.wins * 2 + row.ties;
+    for (const row of rows.filter((entry) => entry.eliminated)) {
+      const conference = row.team.conference;
+      const best = floor(row) + left.get(row.teamId) * 2;
+      const rivals = rows.filter((other) => other.teamId !== row.teamId && other.team.conference === conference);
+      const level = new Set(rivals.filter((other) => floor(other) === best).map((other) => other.teamId));
+      const divisions = Map.groupBy(rivals.filter((other) => floor(other) > best), (other) => other.division);
+      const wildCardsAhead = [...divisions.values()].reduce((sum, clubs) => sum + clubs.length - 1, 0);
+      if (wildCardsAhead >= 3) continue; // Out on record alone.
+      tiebreakMarks += 1;
+      for (let run = 0; run < 60; run += 1) {
+        const random = rng(run * 97 + 13);
+        const finished = weeks.map((week) => ({
+          ...week,
+          games: week.games.map((game) => {
+            if (game.status === 'STATUS_FINAL') return game;
+            const roll = random();
+            let awayWins = roll < 0.5;
+            if (level.has(game.awayTeam) !== level.has(game.homeTeam)) awayWins = level.has(game.homeTeam);
+            if (game.awayTeam === row.teamId) awayWins = true;
+            if (game.homeTeam === row.teamId) awayWins = false;
+            const margin = 1 + Math.floor(random() * 40);
+            return { ...game, status: 'STATUS_FINAL', awayScore: awayWins ? 10 + margin : 10, homeScore: awayWins ? 10 : 10 + margin };
+          }),
+        }));
+        const final = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks: finished } });
+        assert.equal(final.statusById.get(row.teamId).seed, null, `${row.teamId} ${label} run ${run}`);
+      }
+    }
+  };
+  check(weeksFromResults(RESULTS_2026_THROUGH_WEEK_15), '2026');
+  for (let seed = 1; seed <= 20; seed += 1) {
+    for (const throughWeek of [14, 15, 16]) check(seasonThrough(throughWeek, seed), `seed ${seed} week ${throughWeek}`);
+  }
+  assert.ok(tiebreakMarks >= 10, `exercised ${tiebreakMarks} tiebreak eliminations`);
+});

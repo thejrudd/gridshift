@@ -1864,3 +1864,10 @@ All notable changes, oldest first. Add new entries at the bottom.
 *2026-12-21*
 
 - **Press feedback on controls only** - A tap on empty space in a dialog, or outside an open menu, no longer presses the whole surface like a button.
+
+## v9.8.3 - Playoff Week Fixes
+*2026-12-22*
+
+- **Matchups no longer freezes** - A playoff week with no opponent yet, or a playoff bye, opens normally.
+- **Matchups opens on the finishing week** - The next week opens by default only after Sleeper moves its display week and, in the playoffs, decides every opponent. You can still select a later week.
+- **Eliminations count tiebreaks** - Statistics Standings and Playoff Picture mark a team as eliminated when it can only tie for the last wild card and cannot win the tiebreak.

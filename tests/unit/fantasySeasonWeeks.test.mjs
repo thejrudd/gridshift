@@ -3,9 +3,11 @@ import test from 'node:test';
 
 import {
   getFantasyCurrentWeek,
+  getFantasyDisplayWeek,
   getFantasyLeagueCurrentWeek,
   getFantasyLeagueMaxWeek,
   getSleeperCurrentWeek,
+  isPlayoffWeekUndecided,
 } from '../../src/utils/fantasySeasonWeeks.js';
 
 test('active Sleeper league week follows the next leg after the last scored week', () => {
@@ -81,4 +83,29 @@ test('pre-2021 seasons never report a week 18', () => {
     settings: { playoff_week_start: 16, playoff_teams: 6 },
   };
   assert.equal(getFantasyLeagueMaxWeek(league), 17);
+});
+
+test('Matchups opens on the finished week while Sleeper still displays it', () => {
+  const state = { season: '2026', leg: 16, week: 16, display_week: 15 };
+  assert.equal(getFantasyDisplayWeek({ state, currentWeek: 16, season: '2026' }), 15);
+  assert.equal(getFantasyDisplayWeek({ state: { ...state, display_week: 16 }, currentWeek: 16, season: '2026' }), 16);
+});
+
+test('the display week never leads, and never applies to another season or a missing state', () => {
+  assert.equal(getFantasyDisplayWeek({ state: { season: '2026', leg: 3, week: 3, display_week: 4 }, currentWeek: 3, season: '2026' }), 3);
+  assert.equal(getFantasyDisplayWeek({ state: { season: '2026', leg: 3, week: 3, display_week: 2 }, currentWeek: 12, season: '2025' }), 12);
+  assert.equal(getFantasyDisplayWeek({ state: null, currentWeek: 7, season: '2026' }), 7);
+  assert.equal(getFantasyDisplayWeek({ state: { season: '2026', leg: 7, week: 7 }, currentWeek: 7, season: '2026' }), 7);
+  assert.equal(getFantasyDisplayWeek({ currentWeek: null }), null);
+});
+
+test('a playoff week is undecided until every opponent is known or its first game kicks off', () => {
+  const now = Date.parse('2026-12-22T07:00:00Z');
+  const rows = [{ roster_id: 1, matchup_id: null, playoffOpponentPending: true }, { roster_id: 2, matchup_id: 3 }];
+  const upcoming = { HOU: { kickoff: '2026-12-25T01:15:00Z' }, DAL: { kickoff: '2026-12-27T18:00:00Z' } };
+  assert.equal(isPlayoffWeekUndecided(rows, upcoming, now), true);
+  assert.equal(isPlayoffWeekUndecided(rows, null, now), true);
+  assert.equal(isPlayoffWeekUndecided(rows, upcoming, Date.parse('2026-12-25T01:20:00Z')), false);
+  assert.equal(isPlayoffWeekUndecided([{ roster_id: 1, matchup_id: null }], upcoming, now), false);
+  assert.equal(isPlayoffWeekUndecided(null, upcoming, now), false);
 });

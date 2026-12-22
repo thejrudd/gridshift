@@ -47,7 +47,7 @@ Rule: browser zoom stays native — never app-level DPI detection or whole-page 
   and league season agree; interrupted season switches clear stale rosters/users
   before Matchups can join weekly rows by season-local roster ID.
 - Loads league rosters, users, player database, weekly stats, aggregate season stats, matchups, and scoring settings through Sleeper.
-- Owns the shared live Sleeper `/state/nfl` snapshot and refreshes it on selected-league load, window focus, and a five-minute interval; `currentFantasyWeek` is the season-aware current-week authority consumed by fantasy surfaces.
+- Owns the shared live Sleeper `/state/nfl` snapshot and refreshes it on selected-league load, window focus, and a five-minute interval; `currentFantasyWeek` is the season-aware current-week authority consumed by fantasy surfaces. Fantasy Matchups alone opens on `getFantasyDisplayWeek()` (Sleeper's `display_week`), which stays on the finished week after the last game; a playoff week also waits until every opponent is decided or its first game kicks off (`isPlayoffWeekUndecided()`).
 - Owns a coalesced live current-week player-stat refresh for the selected Sleeper league. Heatmap and Fantasy Live trigger it when their existing live-game checks are active; the resulting weekly rows update the shared stats map used across fantasy surfaces.
 - Live state wins for the active Sleeper season; historical seasons and a missing/unusable live snapshot fall back to the selected league snapshot. `last_scored_leg` remains a completed-data boundary, not the app-wide current-week source.
 - Re-derives scoring settings from the selected league on startup, so newly supported scoring fields are picked up without re-selecting the league.

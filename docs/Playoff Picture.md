@@ -26,13 +26,13 @@ Marks are safe: a mark appears only when no remaining result can undo it. A mark
 
 - Division race: when 9 or fewer remaining games involve the division's clubs, every win, loss, and tie outcome is tried. Ties between clubs use the steps that depend only on those clubs' own games (head-to-head, division, common games, conference); when those cannot separate the clubs, every tied club stays possible. Above 9 games, a club clinches when no rival can catch it, and is out when a rival is certain to finish ahead; a single possible tie is decided by the fixed scenario in which it happens.
 - Playoff berth: in each division, the clubs that can reach this club's lowest finish contribute at most size − 1 wild cards ahead; fewer than 3 in total clinches.
-- Elimination: no division title, and at least 3 non-division-winners are certain to finish ahead.
+- Elimination: no division title, and at least 3 non-division-winners are certain to finish ahead. When the club can only finish level with some of them, the engine lets it win out, tries every result that decides who else finishes level, and settles each tie with the steps that depend only on the tied clubs' own games (head-to-head, conference, common games). The club is out only when it misses in all of them. When those steps cannot separate the clubs, or the search passes `MAX_ELIMINATION_SEARCH_NODES`, the club stays unmarked.
 - Top seed: division clinched and no club from another division can catch it (or the only club that can tie it loses the tiebreak).
 - Seed lock (`lockedSeed`): a division winner's seed locks when, in every other division, each club that can still win it is certain to finish ahead or certain to finish behind. A wild card's seed locks when the clubs ahead are certain wild cards certain to finish ahead, and every other club that could be a wild card is certain to finish behind. Equal records never lock a seed. A Wild Card game is `set` when both seeds are locked.
 - After the last game, marks and seeds come from the final seeds.
 - No marks when the schedule is incomplete (every club needs the same game count).
 
-`tests/unit/nflPlayoffPicture.test.mjs` finishes seasons many ways from many mid-season states and checks that every mark holds.
+`tests/unit/nflPlayoffPicture.test.mjs` finishes seasons many ways from many mid-season states and checks that every mark holds. It also steers seasons into last-wild-card ties, and compares all marks through Week 15 of 2026 with the official ones (`tests/fixtures/nflResults2026Week15.json`).
 
 ## Display rules
 

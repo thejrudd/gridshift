@@ -370,7 +370,7 @@ test('Fantasy Matchups cold load follows the live Sleeper leg instead of last_sc
     season_type: 'regular',
     week: 2,
     leg: 2,
-    display_week: 1,
+    display_week: 2,
     league_season: TEST_SEASON,
   };
   const matchupWeeksRequested = [];

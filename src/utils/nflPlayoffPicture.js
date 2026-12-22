@@ -46,6 +46,11 @@ const EPS = 1e-9;
 // that involves a division team; above this count the safe bounds apply alone.
 const MAX_ENUMERATED_DIVISION_GAMES = 9;
 const LIMITED_TIEBREAK_STEPS = 4;
+// Wild-card steps that depend only on the tied clubs' own games.
+const LIMITED_WILD_CARD_STEPS = 3;
+// Upper limit on the search in canReachPlayoffsWinningOut(). Past it the club
+// stays unmarked, which is always safe.
+const MAX_ELIMINATION_SEARCH_NODES = 2000;
 
 function normalizeTeamId(value) {
   if (typeof value !== 'string') return null;
@@ -673,6 +678,162 @@ function divisionStatusByBounds(ledger, members, minPoints, maxPoints) {
   return { possible, clinched };
 }
 
+/**
+ * Every club that could win a tie among `group`, using only the steps that
+ * depend on those clubs' own games. When the steps cannot separate clubs, all
+ * of them stay possible, so the result can be too wide but never too narrow.
+ */
+function possibleTieWinners(ctx, group, mode) {
+  if (group.length === 1) return new Set(group);
+  if (mode === 'division') {
+    return new Set(pickBest(ctx, group, 'division', { maxSteps: LIMITED_TIEBREAK_STEPS }).candidates);
+  }
+
+  // A wild-card tie first keeps the top club of each division. Try every club
+  // that could be that top club.
+  const byDivision = new Map();
+  for (const id of group) {
+    const division = ctx.info.get(id)?.division ?? id;
+    byDivision.set(division, [...(byDivision.get(division) ?? []), id]);
+  }
+  let pools = [[]];
+  for (const members of byDivision.values()) {
+    const tops = [...possibleTieWinners(ctx, members, 'division')];
+    pools = pools.flatMap((pool) => tops.map((id) => [...pool, id]));
+  }
+  const winners = new Set();
+  for (const pool of pools) {
+    const { candidates } = pickBest(ctx, pool, 'wildcard', { maxSteps: LIMITED_WILD_CARD_STEPS });
+    candidates.forEach((id) => winners.add(id));
+  }
+  return winners;
+}
+
+/** True when `focus` could take one of `slots` wild cards from a tied group. */
+function canTakeWildCard(ctx, group, focus, slots) {
+  if (slots <= 0) return false;
+  if (group.length <= slots) return true;
+  const winners = possibleTieWinners(ctx, group, 'wildcard');
+  if (winners.has(focus)) return true;
+  return [...winners].some((winner) => (
+    canTakeWildCard(ctx, group.filter((id) => id !== winner), focus, slots - 1)
+  ));
+}
+
+/**
+ * Can `focus`, already out of its division race, still earn a wild card by
+ * winning every remaining game? Searches the results of the other games that
+ * decide who finishes level with it, and settles each tie with the tiebreaks.
+ * Returns true when a way in exists, or when the search is too large to finish.
+ *
+ * Only call this when enough clubs are certain to finish level with or ahead of
+ * `focus`: any result short of winning out then leaves it behind all of them.
+ */
+function canReachPlayoffsWinningOut(ledger, ctx, focus, divisions, minPoints, maxPoints) {
+  const target = maxPoints.get(focus);
+  const confIds = [...divisions.values()].flat();
+  const low = new Map(confIds.map((id) => [id, minPoints.get(id)]));
+  const high = new Map(confIds.map((id) => [id, maxPoints.get(id)]));
+  const results = [];
+  const open = [];
+
+  const apply = (game, resultA) => {
+    const pointsA = resultA * 2;
+    for (const [id, points] of [[game.a, pointsA], [game.b, 2 - pointsA]]) {
+      if (!low.has(id)) continue;
+      low.set(id, low.get(id) + points);
+      high.set(id, high.get(id) - (2 - points));
+    }
+    results.push({ a: game.a, b: game.b, resultA });
+  };
+  const undo = (game, resultA) => {
+    const pointsA = resultA * 2;
+    for (const [id, points] of [[game.a, pointsA], [game.b, 2 - pointsA]]) {
+      if (!low.has(id)) continue;
+      low.set(id, low.get(id) - points);
+      high.set(id, high.get(id) + (2 - points));
+    }
+    results.pop();
+  };
+
+  for (const game of ledger.remaining) {
+    if (game.a === focus) apply(game, 1);
+    else if (game.b === focus) apply(game, 0);
+    else open.push(game);
+  }
+
+  const wildCardsAhead = () => {
+    let count = 0;
+    for (const members of divisions.values()) {
+      count += Math.max(0, members.filter((id) => low.get(id) > target).length - 1);
+    }
+    return count;
+  };
+  // A club is undecided while its remaining games can still move it across the
+  // focus club's record. Every game of a club that ends level is then known.
+  const isUndecided = (id) => low.has(id) && low.get(id) <= target && high.get(id) >= target;
+
+  const settle = () => {
+    const scenarioCtx = createContext(ledger.info, [
+      ...ledger.played.map((game) => ({ ...game, scoreA: null, scoreB: null })),
+      ...results,
+    ], confIds);
+    const level = confIds.filter((id) => low.get(id) === target && high.get(id) === target);
+    let slots = WILD_CARD_COUNT;
+    // Divisions with nobody ahead are won by a level club. Each possible
+    // winner leaves a different wild-card group.
+    let groups = [level];
+    for (const members of divisions.values()) {
+      const ahead = members.filter((id) => low.get(id) > target).length;
+      if (ahead) {
+        slots -= ahead - 1;
+        continue;
+      }
+      const tied = members.filter((id) => level.includes(id));
+      // The focus club is out of its division race, so it never wins here.
+      const winners = tied.length
+        ? [...possibleTieWinners(scenarioCtx, tied, 'division')].filter((id) => id !== focus)
+        : [];
+      if (winners.length) groups = groups.flatMap((group) => winners.map((winner) => group.filter((id) => id !== winner)));
+    }
+    return groups.some((group) => canTakeWildCard(scenarioCtx, group, focus, slots));
+  };
+
+  let nodes = 0;
+  const search = () => {
+    nodes += 1;
+    if (nodes > MAX_ELIMINATION_SEARCH_NODES) return true;
+    if (wildCardsAhead() >= WILD_CARD_COUNT) return false;
+    // Take the game whose clubs are nearest to passing the focus club first:
+    // most of its results end the search at once.
+    let next = -1;
+    let nearest = -Infinity;
+    open.forEach((game, index) => {
+      if (!game) return;
+      const reach = Math.max(
+        isUndecided(game.a) ? low.get(game.a) : -Infinity,
+        isUndecided(game.b) ? low.get(game.b) : -Infinity,
+      );
+      if (reach > nearest) {
+        nearest = reach;
+        next = index;
+      }
+    });
+    if (next < 0) return settle();
+    const game = open[next];
+    open[next] = null;
+    for (const resultA of [1, 0, 0.5]) {
+      apply(game, resultA);
+      const alive = search();
+      undo(game, resultA);
+      if (alive) return true;
+    }
+    open[next] = game;
+    return false;
+  };
+  return search();
+}
+
 // After the last game the seeds are final, so every club gets its mark.
 function finalSeasonStatus(ledger, field) {
   const status = new Map();
@@ -753,11 +914,23 @@ function computeStatus(ledger, ctx, field) {
       // are certain to finish ahead. In each division, at most one of the clubs
       // certain to finish ahead can be its winner.
       let certainWildCardsAhead = 0;
+      let certainWildCardsLevelOrAhead = 0;
       for (const [, members] of divisions) {
-        const ahead = members.filter((other) => other !== id && minPoints.get(other) > maxPoints.get(id)).length;
+        const others = members.filter((other) => other !== id);
+        const ahead = others.filter((other) => minPoints.get(other) > maxPoints.get(id)).length;
+        const levelOrAhead = others.filter((other) => minPoints.get(other) >= maxPoints.get(id)).length;
         certainWildCardsAhead += Math.max(0, ahead - 1);
+        certainWildCardsLevelOrAhead += Math.max(0, levelOrAhead - 1);
       }
-      const eliminated = eliminatedDivision.has(id) && certainWildCardsAhead >= WILD_CARD_COUNT;
+      // When the club can only finish level with some of them, the tiebreaks
+      // decide: it is out when they fail it in every way that can happen.
+      const eliminated = eliminatedDivision.has(id) && (
+        certainWildCardsAhead >= WILD_CARD_COUNT
+        || (
+          certainWildCardsLevelOrAhead >= WILD_CARD_COUNT
+          && !canReachPlayoffsWinningOut(ledger, ctx, id, divisions, minPoints, maxPoints)
+        )
+      );
 
       // Top seed: division clinched, and no club from another division can
       // catch it, or the only club that can tie it loses the tiebreak.

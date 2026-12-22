@@ -85,6 +85,27 @@ export function getFantasyCurrentWeek({ state = null, league = null, season = nu
   return getSleeperCurrentWeek(state, season) ?? getFantasyLeagueCurrentWeek(league);
 }
 
+/**
+ * Resolve the week Fantasy Matchups opens on. Sleeper moves `week` and `leg`
+ * forward as soon as the last game ends, but keeps `display_week` on the
+ * finished week while people still look at its results.
+ */
+export function getFantasyDisplayWeek({ state = null, currentWeek = null, season = null } = {}) {
+  const current = positiveInteger(currentWeek);
+  if (current == null || getSleeperCurrentWeek(state, season) !== current) return current;
+  const display = positiveInteger(state?.display_week);
+  return display != null && display < current ? display : current;
+}
+
+/**
+ * True while a playoff week should wait behind the finished week: Sleeper has
+ * not decided every opponent, and none of the week's games has kicked off.
+ */
+export function isPlayoffWeekUndecided(rows, weekSchedule = null, nowMs = Date.now()) {
+  if (!(rows ?? []).some((row) => row?.playoffOpponentPending === true)) return false;
+  return !Object.values(weekSchedule ?? {}).some((entry) => Date.parse(entry?.kickoff ?? '') <= nowMs);
+}
+
 export function getFantasyLeagueMaxWeek(league) {
   const seasonWeekCount = getNflSeasonWeekCount(league);
   if (!league) return seasonWeekCount;

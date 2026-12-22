@@ -15,6 +15,9 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Fantasy Matchups froze the app on a playoff week whose opponent was not decided yet, or on a playoff bye, before that week's games started. | v9.8.3 |
+| Fantasy Matchups opened on the next week as soon as the last game of the week ended. It now stays on the finished week until Sleeper moves its display week and, in the playoffs, has decided every opponent. | v9.8.3 |
+| Statistics Standings and Playoff Picture kept a team in the hunt when it could only tie for the last wild card and would lose every tiebreak, such as the Texans, Jets, and Raiders after Week 15. | v9.8.3 |
 | A tap on empty space in a dialog or sheet, or outside an open menu, pressed the whole surface like a button. Only the control under the tap should show press feedback. | v9.8.1 |
 | The expanded desktop sidebar could clip lower utility options and the version on shorter laptop screens. At the Large display size, a 1024x768 window scrolled by 8 px. | v9.8.0 |
 | When a quarterback caught their own deflected pass, GridShift scored only the passing stats. The catch, its yards, and its first down were missing from the play feed and the fantasy points. | v9.7.3 |

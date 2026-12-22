@@ -55,6 +55,7 @@ tests/e2e/*
 !tests/e2e/tooltip-timing.spec.js
 !tests/e2e/tradeTestHarness.js
 !tests/e2e/whats-new-tour.spec.js
+!tests/e2e/fantasy-matchup-playoff-week.spec.js
 !tests/unit/
 tests/unit/*
 !tests/unit/*.test.mjs
@@ -63,6 +64,7 @@ tests/fixtures/*
 !tests/fixtures/tradeFixtures.js
 !tests/fixtures/nflLateralPlay.js
 !tests/fixtures/playoffFixtures.js
+!tests/fixtures/nflResults2026Week15.json
 !tests/drilldown/
 
 # Local docs drafts
