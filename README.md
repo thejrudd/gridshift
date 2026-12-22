@@ -47,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8.3 — Playoff Week Fixes.** Fantasy Matchups no longer freezes on a playoff week with no opponent, and it stays on the finishing week until Sleeper decides the next one. The Playoff Picture now marks teams that cannot win a tiebreak as eliminated. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.4 — Standings Freeze for the Playoffs.** League Standings stop changing when the regular season ends. During the playoffs, the bracket shows at the top of the page and the regular season table moves to the bottom. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

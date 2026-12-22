@@ -189,6 +189,11 @@ test('historical Standings shows postseason-only final placement for the full le
 
   await page.goto('/league/standings');
   await expect(page.getByRole('heading', { name: 'Final placement' })).toBeVisible();
+  // The bracket leads a finished season; the regular-season table is last.
+  const regularSeason = page.getByRole('heading', { name: 'Regular season' });
+  await expect(regularSeason).toBeVisible();
+  expect((await page.getByRole('heading', { name: 'Championship playoff' }).boundingBox()).y)
+    .toBeLessThan((await regularSeason.boundingBox()).y);
   await expect(page.getByText('3-team postseason finish')).toBeVisible();
   const placements = page.getByTestId('league-final-placements');
   await expect(placements.locator('.league-final-placement')).toHaveCount(3);

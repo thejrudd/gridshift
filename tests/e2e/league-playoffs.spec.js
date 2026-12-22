@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installTradeFixtures } from './tradeTestHarness.js';
-import { playoffFixtureOverrides } from '../fixtures/playoffFixtures.js';
+import { playoffFixtureOverrides, playoffRosters, playoffSeeds, playoffUsers } from '../fixtures/playoffFixtures.js';
 
 // 10 teams, two divisions, 14-week regular season, 6-team bracket. Higher
 // roster ids score more, so the race settles early and predictably.
@@ -74,4 +74,39 @@ test('A round fills the next round once its NFL games are final', async ({ page 
   await expect(semifinals).toHaveCount(2);
   await expect(semifinals.filter({ hasText: 'Awaiting result' })).toHaveCount(0);
   await expect(page.locator('[data-bracket-round="3"] .league-bracket-matchup')).toContainText('Awaiting result');
+});
+
+test('Standings freeze at the end of the regular season and move below the bracket', async ({ page }) => {
+  // Week 15, the first playoff week, is scored.
+  await installTradeFixtures(page, playoffFixtureOverrides({ lastScored: 15, nflWeek: 16, bracket: true }));
+  await mockNflWeek(page, { completed: false });
+  await openStandings(page);
+  const bracket = page.getByRole('heading', { name: 'Championship bracket' });
+  const regularSeason = page.getByRole('heading', { name: 'Regular season' });
+  await expect(bracket).toBeVisible();
+  await expect(regularSeason).toBeVisible();
+  await expect(page.getByText('Through Week 14')).toBeVisible();
+  expect((await bracket.boundingBox()).y).toBeLessThan((await regularSeason.boundingBox()).y);
+
+  // Playoff games add nothing to a record, and the seeds stay as they were.
+  const rows = await page.locator('.league-standings-table tr:has(.league-standing-record)').evaluateAll((entries) => entries.map((row) => ({
+    seed: Number.parseInt(row.querySelector('.league-seed').textContent, 10),
+    team: row.querySelector('.league-standing-team strong').getAttribute('title'),
+    games: row.querySelector('.league-standing-record').textContent.split('-').reduce((sum, value) => sum + Number(value), 0),
+  })));
+  expect(rows.map((row) => row.games)).toEqual(Array(10).fill(14));
+  const names = new Map(playoffRosters().map((roster) => [
+    roster.roster_id,
+    playoffUsers().find((user) => user.user_id === roster.owner_id).metadata.team_name,
+  ]));
+  expect(rows.sort((left, right) => left.seed - right.seed).map((row) => row.team)).toEqual(playoffSeeds().map((id) => names.get(id)));
+});
+
+test('Standings stay above the projected bracket before the playoffs', async ({ page }) => {
+  await installTradeFixtures(page, playoffFixtureOverrides({ lastScored: 12 }));
+  await openStandings(page);
+  const bracket = page.getByRole('heading', { name: 'Projected bracket' });
+  await expect(bracket).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Regular season' })).toHaveCount(0);
+  expect((await page.locator('.league-standings-table').boundingBox()).y).toBeLessThan((await bracket.boundingBox()).y);
 });

@@ -10,6 +10,7 @@ import { FANTASY_PLAYOFF_MARKS } from '../../utils/fantasyPlayoffPicture.js';
 import { Bracket, LockGlyph } from './LeagueBracket.jsx';
 import LeaguePlayoffPicture from './LeaguePlayoffPicture.jsx';
 import { formatScore, losersBracketPresentation, ordinal } from '../../utils/leagueBracketFormat.js';
+import { getFantasyPlayoffFormat } from '../../utils/fantasyPlayoffFormat.js';
 
 function formatGamesBack(value) {
   if (value == null || value <= 0) return '—';
@@ -170,47 +171,59 @@ export default function CompanionStandings({ onOpenRoster = null, onOpenMatchup 
     if (picture?.phase !== 'race') return null;
     return new Map(picture.outside.map((row) => [row.participantId, row.gamesBack]));
   }, [picture]);
-  const standings = useMemo(() => snapshot ? buildSeasonStandings(snapshot, { historical }) : null, [snapshot, historical]);
+  // Always the regular-season table: playoff weeks never change it.
+  const standings = useMemo(() => snapshot ? buildSeasonStandings(snapshot, { historical: true }) : null, [snapshot]);
   const brackets = useMemo(() => snapshot ? normalizeSeasonBrackets(snapshot) : null, [snapshot]);
   const finalPlacements = useMemo(
     () => historical && snapshot ? buildFinalPlacements(snapshot, brackets) : null,
     [brackets, historical, snapshot],
   );
   const hasStandings = Boolean(standings?.rows?.length && standings.throughWeek > 0);
-  const state = <LeagueHistoryState loading={history.loading} error={history.error} empty={!hasStandings} noun="Standings" season={history.season} priorSeasonCount={Math.max(0, history.eligibleLeagueHistory.length - 1)} onRetry={history.retry} />;
-  if (history.loading || history.error || !hasStandings) {
+  const format = useMemo(() => getFantasyPlayoffFormat(snapshot?.league), [snapshot]);
+  const regularSeasonFinal = historical || Boolean(format && standings?.throughWeek >= format.regularSeasonWeeks);
+  // Once the playoffs begin, the brackets lead and the table moves below them.
+  const playoffsFirst = historical
+    ? Boolean(brackets?.hasChampionship)
+    : Boolean(format && playoffs.enabled && (regularSeasonFinal || Number(playoffs.currentWeek) >= format.playoffStart));
+  // Wait for the bracket, so the table does not jump down when it arrives.
+  const loading = history.loading || (!historical && playoffsFirst && playoffs.loading);
+  const state = <LeagueHistoryState loading={loading} error={history.error} empty={!hasStandings} noun="Standings" season={history.season} priorSeasonCount={Math.max(0, history.eligibleLeagueHistory.length - 1)} onRetry={history.retry} />;
+  if (loading || history.error || !hasStandings) {
     return <div className="league-history-page league-history-page--state" data-tour="league-standings-content">{state}</div>;
   }
   const playoffTeamCount = standings.playoffTeamCount || Math.min(4, standings.rows.length);
   const losersBracket = losersBracketPresentation(brackets?.losersBracketType);
+  const standingsTable = (
+    <>
+      <StandingsLegend
+        historical={regularSeasonFinal}
+        showDivisionLeader={standings.divisions.length > 1}
+        latestMedian={standings.leagueMedianEnabled ? standings.latestMedian : null}
+      />
+      <StandingsTable
+        divisions={standings.divisions}
+        historical={regularSeasonFinal}
+        playoffTeamCount={playoffTeamCount}
+        leagueMedianEnabled={Boolean(standings.leagueMedianEnabled)}
+        onOpenRoster={historical ? null : onOpenRoster}
+        race={picture?.race ?? null}
+        gamesBackById={gamesBackById}
+      />
+    </>
+  );
   return (
     <div className="league-history-page league-standings-page" data-tour="league-standings-content">
       <PageHeader
-        eyebrow={historical ? 'Final table' : 'Frozen live table'}
+        eyebrow={playoffsFirst ? 'Playoffs' : historical ? 'Final table' : 'Frozen live table'}
         title={`${history.season} Standings`}
-        description={(
+        description={playoffsFirst ? null : (
           <>
             Results through completed <strong>Week {standings.throughWeek}</strong>.
             {standings.leagueMedianEnabled ? ' Includes extra weekly matchup vs. league median.' : ''} In-progress scoring never changes this order.
           </>
         )}
       />
-      <div>
-        <StandingsLegend
-          historical={historical}
-          showDivisionLeader={standings.divisions.length > 1}
-          latestMedian={standings.leagueMedianEnabled ? standings.latestMedian : null}
-        />
-        <StandingsTable
-          divisions={standings.divisions}
-          historical={historical}
-          playoffTeamCount={playoffTeamCount}
-          leagueMedianEnabled={Boolean(standings.leagueMedianEnabled)}
-          onOpenRoster={historical ? null : onOpenRoster}
-          race={picture?.race ?? null}
-          gamesBackById={gamesBackById}
-        />
-      </div>
+      {!playoffsFirst && <div>{standingsTable}</div>}
       {!historical && playoffs.enabled && String(history.season) === String(playoffs.snapshot?.season ?? history.season) && (
         <LeaguePlayoffPicture data={playoffs} onOpenRoster={onOpenRoster} onOpenMatchup={onOpenMatchup} />
       )}
@@ -219,6 +232,15 @@ export default function CompanionStandings({ onOpenRoster = null, onOpenMatchup 
       {historical && finalPlacements?.complete && (
         <Section className="league-final-placements-section" headingId="league-final-placements-title" title="Final placement" meta={`${finalPlacements.totalTeams}-team postseason finish`} icon={<LeagueHistoryIcon name="trophy" size="sm" />}>
           <FinalPlacementRows rows={finalPlacements.rows} />
+        </Section>
+      )}
+      {playoffsFirst && (
+        <Section
+          headingId="league-regular-season-title"
+          title="Regular season"
+          meta={`Through Week ${standings.throughWeek}${standings.leagueMedianEnabled ? ' · Includes league median' : ''}`}
+        >
+          {standingsTable}
         </Section>
       )}
     </div>

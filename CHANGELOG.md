@@ -1871,3 +1871,9 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Matchups no longer freezes** - A playoff week with no opponent yet, or a playoff bye, opens normally.
 - **Matchups opens on the finishing week** - The next week opens by default only after Sleeper moves its display week and, in the playoffs, decides every opponent. You can still select a later week.
 - **Eliminations count tiebreaks** - Statistics Standings and Playoff Picture mark a team as eliminated when it can only tie for the last wild card and cannot win the tiebreak.
+
+## v9.8.4 - Standings Freeze for the Playoffs
+*2026-12-22*
+
+- **League Standings stop at the end of the regular season** - Playoff games no longer change records, points, or seeds.
+- **The bracket leads in the playoffs** - Once the playoffs begin, the bracket shows at the top of League Standings and the regular season table moves to the bottom. Finished seasons use the same order.

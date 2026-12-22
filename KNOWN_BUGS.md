@@ -15,6 +15,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| League Standings kept counting playoff games after the regular season, so records, points, and seeds changed during the playoffs. The table now stops at the last regular-season week, and the bracket shows first once the playoffs begin. | v9.8.4 |
 | Fantasy Matchups froze the app on a playoff week whose opponent was not decided yet, or on a playoff bye, before that week's games started. | v9.8.3 |
 | Fantasy Matchups opened on the next week as soon as the last game of the week ended. It now stays on the finished week until Sleeper moves its display week and, in the playoffs, has decided every opponent. | v9.8.3 |
 | Statistics Standings and Playoff Picture kept a team in the hunt when it could only tie for the last wild card and would lose every tiebreak, such as the Texans, Jets, and Raiders after Week 15. | v9.8.3 |
