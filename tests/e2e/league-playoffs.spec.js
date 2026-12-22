@@ -6,12 +6,20 @@ import { playoffFixtureOverrides, playoffRosters, playoffSeeds, playoffUsers } f
 // roster ids score more, so the race settles early and predictably.
 
 // The NFL scoreboard says whether a playoff week's games are all final.
-async function mockNflWeek(page, { completed }) {
+async function mockNflWeek(page, { completed, playing = null }) {
   await page.route('**/api/statistics/scores/espn-week?*', (route) => route.fulfill({
     json: {
       ok: true,
       phase: 'regular',
-      scoreboard: { events: [{ id: '1', competitions: [{ status: { type: { completed } } }] }] },
+      scoreboard: {
+        events: [{
+          id: '1',
+          competitions: [{
+            status: { type: { completed, state: playing ? 'in' : completed ? 'post' : 'pre' } },
+            competitors: (playing ?? []).map((abbreviation) => ({ team: { abbreviation } })),
+          }],
+        }],
+      },
     },
   }));
 }
@@ -51,16 +59,35 @@ test('Race adds marks, locks, games behind, and the projected bracket to Standin
   await expect(key).toContainText('Eliminated');
 });
 
-test('Playoff week shows the Sleeper bracket with live scores', async ({ page }) => {
-  await installTradeFixtures(page, playoffFixtureOverrides({ lastScored: 14, nflWeek: 15, bracket: true }));
-  await mockNflWeek(page, { completed: false });
+// Seed 3 has the Eagles defense; no other roster has a player in the game.
+function withEaglesDefense(overrides) {
+  return {
+    ...overrides,
+    matchupsForWeek: (week) => overrides.matchupsForWeek(week)
+      .map((row) => ({ ...row, players: row.roster_id === playoffSeeds()[2] ? ['PHI'] : [], starters: [] })),
+  };
+}
+
+test('A playoff game shows Live only while one of its rosters is playing', async ({ page }) => {
+  await installTradeFixtures(page, withEaglesDefense(playoffFixtureOverrides({ lastScored: 14, nflWeek: 15, bracket: true })));
+  await mockNflWeek(page, { completed: false, playing: ['PHI', 'WSH'] });
   await openStandings(page);
   await expect(page.getByRole('heading', { name: 'Championship bracket' })).toBeVisible();
   const live = page.locator('.league-bracket-matchup.is-live');
-  await expect(live).toHaveCount(2);
-  await expect(live.first().locator('.league-bracket-matchup__status')).toHaveText('Live');
-  await expect(live.first().locator('.league-bracket-matchup__score').first()).not.toHaveText('—');
+  await expect(live).toHaveCount(1);
+  await expect(live.locator('.league-bracket-matchup__status')).toHaveText('Live');
+  await expect(live.locator('.league-bracket-matchup__score').first()).not.toHaveText('—');
   await expect(page.getByRole('columnheader', { name: 'GB' })).toHaveCount(0);
+});
+
+test('An open playoff week shows scores without Live when no NFL game is on', async ({ page }) => {
+  await installTradeFixtures(page, withEaglesDefense(playoffFixtureOverrides({ lastScored: 14, nflWeek: 15, bracket: true })));
+  const scoreboard = page.waitForResponse('**/api/statistics/scores/espn-week?*');
+  await mockNflWeek(page, { completed: false });
+  await openStandings(page);
+  await scoreboard;
+  await expect(page.locator('.league-bracket-matchup__score').first()).not.toHaveText('—');
+  await expect(page.locator('.league-bracket-matchup.is-live')).toHaveCount(0);
 });
 
 test('A round fills the next round once its NFL games are final', async ({ page }) => {

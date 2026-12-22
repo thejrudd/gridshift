@@ -4,18 +4,55 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getLiveMatchups } from '../../api/sleeperApi.js';
 import { getStatisticsScoresEspnWeek } from '../../api/statisticsScoresApi.js';
+import { useFantasyStats } from '../../context/SleeperContext.jsx';
 import { getFantasyPlayoffPictureFor } from '../../hooks/useFantasyPlayoffPicture.js';
 import { FANTASY_PLAYOFF_MARKS, getPlayoffRoundWeeks } from '../../utils/fantasyPlayoffPicture.js';
 import { losersBracketPresentation } from '../../utils/leagueBracketFormat.js';
+import { normalizeNflTeamAbbr } from '../../utils/draftAssistant/byeWeeks.js';
 import { Bracket, LockGlyph } from './LeagueBracket.jsx';
 
 const LIVE_REFRESH_MS = 60 * 1000;
 const MARK_ORDER = ['bye', 'division', 'berth', 'eliminated'];
+const NO_LIVE_TEAMS = {};
 
 function scoreboardWeekIsFinal(payload) {
   const events = payload?.scoreboard?.events ?? [];
   return events.length > 0 && events.every((event) => event?.competitions?.[0]?.status?.type?.completed === true
     || event?.status?.type?.completed === true);
+}
+
+// NFL teams whose game is in progress, halftime included.
+function scoreboardLiveTeams(payload) {
+  return (payload?.scoreboard?.events ?? []).flatMap((event) => {
+    const competition = event?.competitions?.[0];
+    const state = competition?.status?.type?.state ?? event?.status?.type?.state;
+    if (state !== 'in') return [];
+    return (competition?.competitors ?? []).map((entry) => normalizeNflTeamAbbr(entry?.team?.abbreviation)).filter(Boolean);
+  });
+}
+
+// Roster ids with at least one player in an NFL game that is in progress.
+function findLiveRosterIds(matchupsByWeek, liveTeamsByWeek, players) {
+  const rosterIds = new Set();
+  Object.entries(liveTeamsByWeek).forEach(([week, teams]) => {
+    const liveTeams = new Set(teams);
+    (matchupsByWeek?.[week] ?? []).forEach((row) => {
+      // A team defense uses the team abbreviation as its player id.
+      const playing = (row?.players ?? row?.starters ?? [])
+        .some((id) => liveTeams.has(normalizeNflTeamAbbr(players?.[id]?.team ?? id)));
+      if (playing) rosterIds.add(String(row.roster_id));
+    });
+  });
+  return rosterIds;
+}
+
+// An open game is tagged Live only while one of its rosters is playing.
+function tagLiveRows(rows, liveRosterIds) {
+  return rows.map((row) => (
+    row.status === 'live' && ![row.team1, row.team2].some((team) => liveRosterIds.has(String(team?.rosterId)))
+      ? { ...row, status: null }
+      : row
+  ));
 }
 
 // Playoff weeks that Sleeper has not scored yet. These are the weeks whose
@@ -35,7 +72,7 @@ function openPlayoffWeeks(format, lastScored, week) {
 // snapshot only moves when Sleeper scores a week, so only these weeks are
 // polled, and only while the page is visible.
 function useLivePlayoffWeeks({ snapshot, picture, leagueId, currentWeek }) {
-  const [live, setLive] = useState({ key: null, rowsByWeek: {}, finalWeeks: [] });
+  const [live, setLive] = useState({ key: null, rowsByWeek: {}, finalWeeks: [], liveTeamsByWeek: NO_LIVE_TEAMS });
   const week = Number(currentWeek);
   const lastScored = Number(snapshot?.league?.settings?.last_scored_leg ?? 0);
   const season = snapshot?.season ?? null;
@@ -53,13 +90,14 @@ function useLivePlayoffWeeks({ snapshot, picture, leagueId, currentWeek }) {
       Promise.all(weeks.map((entry) => Promise.all([
         getLiveMatchups(leagueId, entry).catch(() => null),
         getStatisticsScoresEspnWeek({ season, phase: 'regular', week: entry }).catch(() => null),
-      ]).then(([rows, scoreboard]) => ({ week: entry, rows, final: scoreboardWeekIsFinal(scoreboard) }))))
+      ]).then(([rows, scoreboard]) => ({ week: entry, rows, final: scoreboardWeekIsFinal(scoreboard), liveTeams: scoreboardLiveTeams(scoreboard) }))))
         .then((results) => {
           if (cancelled) return;
           setLive({
             key: liveKey,
             rowsByWeek: Object.fromEntries(results.filter((entry) => Array.isArray(entry.rows)).map((entry) => [entry.week, entry.rows])),
             finalWeeks: results.filter((entry) => entry.final).map((entry) => entry.week),
+            liveTeamsByWeek: Object.fromEntries(results.filter((entry) => entry.liveTeams.length).map((entry) => [entry.week, entry.liveTeams])),
           });
         });
     };
@@ -72,10 +110,11 @@ function useLivePlayoffWeeks({ snapshot, picture, leagueId, currentWeek }) {
   }, [leagueId, liveKey, season, weeks]);
 
   return useMemo(() => {
-    if (!liveKey || live.key !== liveKey || !snapshot) return { snapshot, finalWeeks: null };
+    if (!liveKey || live.key !== liveKey || !snapshot) return { snapshot, finalWeeks: null, liveTeamsByWeek: NO_LIVE_TEAMS };
     return {
       snapshot: { ...snapshot, matchupsByWeek: { ...snapshot.matchupsByWeek, ...live.rowsByWeek } },
       finalWeeks: live.finalWeeks.length ? live.finalWeeks : null,
+      liveTeamsByWeek: live.liveTeamsByWeek,
     };
   }, [live, liveKey, snapshot]);
 }
@@ -106,7 +145,7 @@ function Key({ marks, showLock, showSet, showLive, showGamesBack }) {
       {showLive && (
         <li>
           <span className="league-bracket-matchup__status is-live" aria-hidden="true">Live</span>
-          <span>Scores update during the week</span>
+          <span>NFL games in progress</span>
         </li>
       )}
       {showGamesBack && (
@@ -134,6 +173,20 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
       : getFantasyPlayoffPictureFor(live.snapshot, data?.currentWeek, live.finalWeeks)),
     [data?.currentWeek, data?.picture, data?.snapshot, live],
   );
+
+  // The player list is only needed while an NFL game is in progress.
+  const { players, loadPlayers } = useFantasyStats();
+  const anyLive = Object.keys(live.liveTeamsByWeek).length > 0;
+  useEffect(() => {
+    if (anyLive && !players) void loadPlayers().catch(() => {});
+  }, [anyLive, loadPlayers, players]);
+  const { championship, consolation } = useMemo(() => {
+    const liveRosterIds = findLiveRosterIds(live.snapshot?.matchupsByWeek, live.liveTeamsByWeek, players);
+    return {
+      championship: tagLiveRows(picture?.championship ?? [], liveRosterIds),
+      consolation: tagLiveRows(picture?.consolation ?? [], liveRosterIds),
+    };
+  }, [live, picture, players]);
 
   const raceById = picture?.race ?? null;
   const decorate = useMemo(() => (team) => {
@@ -167,7 +220,7 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
   const marks = new Set([...(picture.race?.values() ?? [])].map((entry) => entry.mark).filter(Boolean));
   const projectedRows = picture.projected;
   const showSet = !bracketPhase && projectedRows.some((row) => row.status === 'set');
-  const showLive = bracketPhase && [...picture.championship, ...picture.consolation].some((row) => row.status === 'live');
+  const showLive = bracketPhase && [...championship, ...consolation].some((row) => row.status === 'live');
   const showLock = picture.phase === 'race' && picture.lockedCount > 0;
   const losers = losersBracketPresentation(picture.losersBracketType);
   const bracketMeta = [
@@ -195,7 +248,7 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
       <Bracket
         title={bracketPhase ? 'Championship bracket' : picture.phase === 'seeded' ? 'Playoff bracket' : 'Projected bracket'}
         meta={bracketMeta}
-        rows={bracketPhase ? picture.championship : projectedRows}
+        rows={bracketPhase ? championship : projectedRows}
         champion
         decorate={decorate}
         onOpenTeam={openTeam}
@@ -204,7 +257,7 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
         <Bracket
           title={losers.title}
           meta={losers.liveMeta}
-          rows={picture.consolation}
+          rows={consolation}
           toiletBowl={picture.losersBracketType === 'toilet-bowl'}
           consolation={picture.losersBracketType === 'consolation'}
           onOpenTeam={openTeam}

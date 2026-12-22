@@ -32904,6 +32904,23 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
 .league-standings-page strong.has-mark > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .league-standings-page .league-bracket-matchup__team strong.has-mark { white-space: normal; }
 .league-standings-page .league-bracket-matchup__team strong.has-mark > span { display: -webkit-box; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* Bracket type: Figtree names for reading, Barlow Condensed for scores and labels. */
+.league-standings-page .league-bracket-matchup > div:not(.league-champion-banner) { min-height: 54px; padding: 8px 14px; }
+.league-standings-page .league-bracket-matchup__team strong,
+.league-standings-page .league-bracket-matchup > div.is-winner .league-bracket-matchup__team strong { font-family: 'Figtree', sans-serif; font-size: max(15px, 0.9375rem); font-weight: 650; line-height: 1.25; }
+.league-standings-page .league-bracket-matchup__team small { margin-top: 2px; color: var(--color-text-secondary); font-size: var(--type-meta); line-height: 1.3; }
+.league-standings-page .league-bracket-matchup__score { color: var(--color-label); font-size: max(21px, 1.3125rem); }
+.league-standings-page .league-bracket-matchup.has-result > div:not(.is-winner, .league-champion-banner) .league-bracket-matchup__score { opacity: 1; }
+.league-standings-page .league-bracket-matchup__seed { min-width: 26px; height: 26px; font-size: var(--type-body); }
+.league-standings-page .league-bracket-matchup__cap,
+.league-standings-page .league-bracket-round__label,
+.league-standings-page .league-bracket-placement__label { color: var(--color-text-secondary); font-size: var(--type-meta); letter-spacing: 0.08em; }
+.league-standings-page .league-bracket-matchup__status { font-size: var(--type-meta); letter-spacing: 0.08em; }
+@media (max-width: 767px) {
+  /* Wide enough for a full team name beside its seed, mark, and score. */
+  .league-standings-page .league-bracket-layout, .league-standings-page .league-bracket-stack { --league-bracket-card-width: 290px; }
+  .league-standings-page .league-bracket-matchup__team strong.has-mark > span { -webkit-line-clamp: 3; line-clamp: 3; }
+}
 .league-standings-legend {
   display: flex;
   flex-wrap: wrap;

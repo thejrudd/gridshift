@@ -28,7 +28,7 @@ Sleeper seeds by win percentage, then points for. When every roster has a divisi
 | --- | --- | --- |
 | Playoffs start week (11–17) | `playoff_week_start` | The regular season is every week before it. `0` or missing means the league has no playoffs: no playoff picture shows |
 | Playoff teams (4–8) | `playoff_teams` | Bracket size is the next power of two; the top seeds take the byes (5 teams: 3 byes, 4v5; 6: 2 byes; 7: 1 bye). Standard pairing 1vN, 2v(N-1) |
-| Rounds per week | `playoff_round_type` | 0 one week per round, 1 two-week championship, 2 two weeks per round. A two-week round is decided on the total of both weeks, its label says "Weeks 15–16", and it stays Live through its second week. The bracket meta names the two-week formats |
+| Rounds per week | `playoff_round_type` | 0 one week per round, 1 two-week championship, 2 two weeks per round. A two-week round is decided on the total of both weeks, its label says "Weeks 15–16", and it stays open through its second week. The bracket meta names the two-week formats |
 | Seeding rules | `playoff_seed_type` | 0 fixed paths. 1 re-seed: the projected bracket places only the bye teams in round 2 and marks the other slots "Re-seeded", with no feeder lines. Sleeper's own re-seed bracket has no links between rounds, so the title path is rebuilt from the teams still alive, and round-2 teams that skipped round 1 show as byes |
 | Lower bracket type | `playoff_type` | 0 Toilet Bowl, 1 consolation. Named in the projected bracket's meta; drawn from Sleeper's `losers_bracket` once published |
 
@@ -63,7 +63,7 @@ Each round fills as soon as it is decided (`fillDecidedBracketRounds`):
 - In a re-seed league, a round fills once the round before it is decided: the best remaining seed meets the worst, and so on. The third-place game takes the two semifinal losers.
 - A lower bracket re-seeds the same way. Its title games are the ones that feed its final, plus every first-round game. The losers of a round fill its unlinked placement games, best seed against worst. With an odd number of losers, the best seed sits out that round. Checked against completed Sleeper leagues.
 - After Sleeper scores a week, the page reloads that week and the brackets every five minutes until Sleeper records every result. A stat correction can change a filled winner until then; Sleeper's recorded winner always wins.
-- While a playoff week is open, its Sleeper scores and its NFL scoreboard refresh every 60 seconds while the page is visible. A slot that fills during its own week shows Live.
+- While a playoff week is open, its Sleeper scores and its NFL scoreboard refresh every 60 seconds while the page is visible. A game shows Live only while an NFL game is in progress (halftime included) for a player on either roster, bench included.
 
 ## Display rules
 
