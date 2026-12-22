@@ -335,6 +335,7 @@ test('re-seeded brackets keep round 1 and leave placement games out', () => {
   assert.equal(rounds.get(1), 4, 'two games and two byes');
   assert.equal(live.championship.filter((row) => row.isBye).length, 2);
   assert.ok(!live.championship.some((row) => row.id === '5'), 'the 5th-place game is not on the title path');
+  assert.deepEqual(live.championshipPlacement.map((row) => row.id), ['5'], 'it shows as a placement game');
 });
 
 // Decided rounds fill the bracket before Sleeper records them.
@@ -502,4 +503,54 @@ test('a partly recorded round never seats a team twice', () => {
     ? { ...row, team1: fillTeam(12, 12), team2: fillTeam(13, 13), team1Seed: 12, team2Seed: 13 } : row));
   const filled = playLower(rows, [8, 14, 10, 11], { finalWeeks: new Set([15]) });
   assert.deepEqual([filled['7'], filled['8']], [[12, 13], [9, 15]]);
+});
+
+// Sleeper's championship bracket for each playoff size. Re-seed leagues get
+// no links between rounds, except into the last one.
+function sleeperBracket(size, reseed) {
+  const game = (r, m, t1, t2, extra = {}) => ({ r, m, t1, t2, w: null, l: null, ...extra });
+  const link = (t1, t2) => ({ t1_from: t1, t2_from: t2 });
+  const feed = (t1, t2) => (reseed ? {} : link(t1, t2));
+  const bye = (t2) => (reseed ? {} : { t2_from: t2 });
+  const open = (r, m, extra) => game(r, m, null, null, extra);
+  if (size === 4) return [game(1, 1, 1, 4), game(1, 2, 2, 3), open(2, 3, { p: 1, ...link({ w: 1 }, { w: 2 }) }), open(2, 4, { p: 3, ...link({ l: 1 }, { l: 2 }) })];
+  if (size === 5) return [game(1, 1, 4, 5), game(2, 2, 1, null, bye({ w: 1 })), game(2, 3, 2, 3), open(3, 4, { p: 1, ...link({ w: 2 }, { w: 3 }) }), open(3, 5, { p: 3, ...link({ l: 2 }, { l: 3 }) })];
+  if (size === 6) return [game(1, 1, 4, 5), game(1, 2, 3, 6), game(2, 3, 1, null, bye({ w: 1 })), game(2, 4, 2, null, bye({ w: 2 })), open(2, 5, { p: 5, ...feed({ l: 1 }, { l: 2 }) }), open(3, 6, { p: 1, ...link({ w: 3 }, { w: 4 }) }), open(3, 7, { p: 3, ...link({ l: 3 }, { l: 4 }) })];
+  if (size === 7) return [game(1, 1, 4, 5), game(1, 2, 2, 7), game(1, 3, 3, 6), game(2, 4, 1, null, bye({ w: 1 })), open(2, 5, feed({ w: 2 }, { w: 3 })), open(2, 6, feed({ l: 2 }, { l: 3 })), open(3, 7, { p: 1, ...link({ w: 4 }, { w: 5 }) }), open(3, 8, { p: 3, ...link({ l: 4 }, { l: 5 }) }), open(3, 9, { p: 5, ...link({ l: 1 }, { w: 6 }) })];
+  return [game(1, 1, 1, 8), game(1, 2, 4, 5), game(1, 3, 2, 7), game(1, 4, 3, 6), open(2, 5, feed({ w: 1 }, { w: 2 })), open(2, 6, feed({ w: 3 }, { w: 4 })), open(2, 7, feed({ l: 1 }, { l: 2 })), open(2, 8, feed({ l: 3 }, { l: 4 })), open(3, 9, { p: 1, ...link({ w: 5 }, { w: 6 }) }), open(3, 10, { p: 3, ...link({ l: 5 }, { l: 6 }) }), open(3, 11, { p: 5, ...link({ w: 7 }, { w: 8 }) }), open(3, 12, { p: 7, ...link({ l: 7 }, { l: 8 }) })];
+}
+
+test('every playoff size, round length, and seeding type shows and fills every game', () => {
+  const random = rng(11);
+  for (const size of [4, 5, 6, 7, 8]) for (const roundType of [0, 1, 2]) for (const seedType of [0, 1]) {
+    const label = `${size} teams, round type ${roundType}, seed type ${seedType}`;
+    const teams = Array.from({ length: 12 }, (_, index) => index + 1);
+    const week = (score) => teams.map((id) => ({ roster_id: id, matchup_id: Math.min(id, 13 - id), points: score(id) }));
+    const bracket = sleeperBracket(size, seedType === 1);
+    const matchupsByWeek = {};
+    // Team 1 always scores most in the regular season, so seeds equal ids.
+    for (let entry = 1; entry <= 14; entry += 1) matchupsByWeek[entry] = week((id) => 200 - id);
+    for (let entry = 15; entry <= 20; entry += 1) matchupsByWeek[entry] = week(() => Math.round((80 + random() * 80) * 100) / 100);
+    const snapshot = {
+      season: '2026',
+      league: { total_rosters: 12, settings: { playoff_week_start: 15, playoff_teams: size, playoff_round_type: roundType, playoff_seed_type: seedType, last_scored_leg: 20 } },
+      rosters: teams.map((id) => ({ roster_id: id, owner_id: `u${id}`, settings: {} })),
+      users: teams.map((id) => ({ user_id: `u${id}`, display_name: `Team ${id}` })),
+      matchupsByWeek,
+      winnersBracket: bracket,
+      losersBracket: [],
+    };
+    const picture = buildFantasyPlayoffPicture(snapshot, { currentWeek: 21 });
+    const games = [...picture.championship, ...picture.championshipPlacement].filter((row) => !row.isBye);
+    assert.deepEqual(games.map((row) => row.id).sort(), bracket.map((row) => String(row.m)).sort(), `${label}: every game shows once`);
+    assert.ok(games.every((row) => row.team1 && row.team2 && row.winner), `${label}: every game fills`);
+    for (const round of new Set(games.map((row) => row.round))) {
+      const ids = games.filter((row) => row.round === round).flatMap((row) => [row.team1.id, row.team2.id]);
+      assert.equal(new Set(ids).size, ids.length, `${label}: no team plays twice in round ${round}`);
+    }
+    const third = games.find((row) => row.placement === 3);
+    const final = games.find((row) => row.placement === 1);
+    const semis = games.filter((row) => row.round === final.round - 1 && picture.championship.some((entry) => entry.id === row.id));
+    assert.deepEqual([third.team1.id, third.team2.id].sort(), semis.map((row) => row.loser.id).sort(), `${label}: semifinal losers play for third`);
+  }
 });

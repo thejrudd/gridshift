@@ -29075,6 +29075,8 @@ button.trade-history-asset-card:focus-visible {
   border-bottom-right-radius: 8px;
 }
 .league-bracket-connector.is-single-offset::after { top: calc(var(--rail-target) - 1px); }
+.league-bracket-connector.is-pair-offset::before { top: var(--rail-top); bottom: auto; height: var(--rail-height); }
+.league-bracket-connector.is-pair-offset::after { top: calc(var(--rail-target) - 1px); left: var(--rail-start); }
 .league-champion-banner { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid color-mix(in srgb, var(--color-signature) 55%, var(--color-separator)); background: linear-gradient(165deg, color-mix(in srgb, var(--color-signature) 70%, white), var(--color-signature) 55%, color-mix(in srgb, var(--color-signature) 82%, black)); color: var(--color-signature-fg); }
 .league-champion-banner .league-history-icon.tone-signature { color: var(--color-signature-fg); }
 .league-champion-banner.is-toilet-bowl { border: 0; border-bottom: 1px dashed color-mix(in srgb, var(--color-accent-orange) 72%, var(--color-separator)); background: color-mix(in srgb, var(--color-accent-orange) 14%, var(--color-bg-secondary)); color: var(--color-label); }

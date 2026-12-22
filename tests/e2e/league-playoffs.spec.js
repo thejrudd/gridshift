@@ -172,8 +172,9 @@ function reseedConsolationOverrides() {
       players: [],
     }))),
     winnersBracket: [
-      game(1, 4, 5), game(2, 2, 7), game(3, 3, 6), open(2, 4, { t1: 1 }), open(2, 5),
-      open(3, 7, { p: 1, t1_from: { w: 4 }, t2_from: { w: 5 } }),
+      game(1, 4, 5), game(2, 2, 7), game(3, 3, 6), open(2, 4, { t1: 1 }), open(2, 5), open(2, 6),
+      open(3, 7, { p: 1, t1_from: { w: 4 }, t2_from: { w: 5 } }), open(3, 8, { p: 3, t1_from: { l: 4 }, t2_from: { l: 5 } }),
+      open(3, 9, { p: 5, t1_from: { l: 1 }, t2_from: { w: 6 } }),
     ],
     losersBracket: [
       game(1, 8, 15), game(2, 11, 12), game(3, 10, 13), game(4, 9, 14), open(2, 5), open(2, 6), open(2, 7), open(2, 8),
@@ -224,4 +225,26 @@ test('An open page picks up a stat correction after Sleeper scores the week', as
   await page.clock.fastForward('05:01');
   await expect(semifinal).toContainText('Seed 15');
   await expect(semifinal).not.toContainText('Seed 8');
+});
+
+test('A 7-team championship bracket shows and fills its 5th place games', async ({ page }) => {
+  await installTradeFixtures(page, reseedConsolationOverrides());
+  await mockNflWeek(page, { completed: true });
+  await openStandings(page);
+  const bracket = page.locator('.league-bracket-section')
+    .filter({ has: page.getByRole('heading', { name: 'Championship bracket' }) });
+  const lane = bracket.locator('[data-bracket-lane="placement"]');
+  await expect(lane).toHaveCount(2);
+  // Seeds 5, 6, and 7 lost: the best of them waits for the 5th place game.
+  await expect(bracket.locator('[data-bracket-matchup="6"]')).toContainText('Seed 6');
+  await expect(bracket.locator('[data-bracket-matchup="6"]')).toContainText('Seed 7');
+  await expect(bracket.locator('[data-bracket-matchup="9"]')).toContainText('5th place');
+  await expect(bracket.locator('[data-bracket-matchup="9"]')).toContainText('Seed 5');
+  await expect(bracket.locator('.league-bracket-third')).toContainText('Third place');
+  // The 10th and 14th place games have no line of their own; 12th joins its two games.
+  const consolation = page.locator('.league-bracket-section')
+    .filter({ has: page.getByRole('heading', { name: 'Consolation Bracket' }) });
+  const lines = consolation.locator('.is-placement-lane .league-bracket-connector');
+  await expect(lines).toHaveCount(1);
+  await expect(lines).toHaveAttribute('data-target-matchup', '11');
 });

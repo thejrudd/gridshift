@@ -180,10 +180,11 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
   useEffect(() => {
     if (anyLive && !players) void loadPlayers().catch(() => {});
   }, [anyLive, loadPlayers, players]);
-  const { championship, consolation } = useMemo(() => {
+  const { championship, championshipPlacement, consolation } = useMemo(() => {
     const liveRosterIds = findLiveRosterIds(live.snapshot?.matchupsByWeek, live.liveTeamsByWeek, players);
     return {
       championship: tagLiveRows(picture?.championship ?? [], liveRosterIds),
+      championshipPlacement: tagLiveRows(picture?.championshipPlacement ?? [], liveRosterIds),
       consolation: tagLiveRows(picture?.consolation ?? [], liveRosterIds),
     };
   }, [live, picture, players]);
@@ -220,7 +221,7 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
   const marks = new Set([...(picture.race?.values() ?? [])].map((entry) => entry.mark).filter(Boolean));
   const projectedRows = picture.projected;
   const showSet = !bracketPhase && projectedRows.some((row) => row.status === 'set');
-  const showLive = bracketPhase && [...championship, ...consolation].some((row) => row.status === 'live');
+  const showLive = bracketPhase && [...championship, ...championshipPlacement, ...consolation].some((row) => row.status === 'live');
   const showLock = picture.phase === 'race' && picture.lockedCount > 0;
   const losers = losersBracketPresentation(picture.losersBracketType);
   const bracketMeta = [
@@ -249,6 +250,7 @@ export default function LeaguePlayoffPicture({ data, onOpenRoster = null, onOpen
         title={bracketPhase ? 'Championship bracket' : picture.phase === 'seeded' ? 'Playoff bracket' : 'Projected bracket'}
         meta={bracketMeta}
         rows={bracketPhase ? championship : projectedRows}
+        placementGames={bracketPhase ? championshipPlacement : undefined}
         champion
         decorate={decorate}
         onOpenTeam={openTeam}

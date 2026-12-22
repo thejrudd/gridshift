@@ -61,7 +61,8 @@ Each round fills as soon as it is decided (`fillDecidedBracketRounds`):
 - Live scores come from each team's own weekly row. Sleeper's weekly pairings can differ from the bracket while a playoff week is open.
 - A team moves into its next slot as soon as its own game has a winner. It does not wait for the rest of the round.
 - In a re-seed league, a round fills once the round before it is decided: the best remaining seed meets the worst, and so on. The third-place game takes the two semifinal losers.
-- A lower bracket re-seeds the same way. Its title games are the ones that feed its final, plus every first-round game. The losers of a round fill its unlinked placement games, best seed against worst. With an odd number of losers, the best seed sits out that round. Checked against completed Sleeper leagues.
+- The losers of a round fill its unlinked placement games, best seed against worst. With an odd number of losers, the best seed sits out that round and waits in the next placement game, even when Sleeper's link names another team. Checked against completed Sleeper leagues.
+- A lower bracket re-seeds the same way. Its title games are the ones that feed its final, plus every first-round game.
 - After Sleeper scores a week, the page reloads that week and the brackets every five minutes until Sleeper records every result. A stat correction can change a filled winner until then; Sleeper's recorded winner always wins.
 - While a playoff week is open, its Sleeper scores and its NFL scoreboard refresh every 60 seconds while the page is visible. A game shows Live only while an NFL game is in progress (halftime included) for a player on either roster, bench included.
 
@@ -73,6 +74,7 @@ Each round fills as soon as it is decided (`fillDecidedBracketRounds`):
 - The key lists only the marks in use, plus the lock, Set, Live, and GB when shown. It is the touch answer for hover titles.
 - Bracket team rows are buttons: before the playoffs they open the roster, during the playoffs they open the matchup.
 - Finished seasons keep their final bracket and placements on the same page.
+- Every game that Sleeper lists shows once. The championship bracket shows its title path and third place in the main tree, and its other games (5th and 7th place, and the games that feed them) in a Placement games lane below it.
 - Lower brackets narrow to their final. The games that lead to the final form the main tree; every other game shows in the Placement games lane below it.
 - Lower-bracket placement games show league places, not Sleeper's numbers inside that bracket. A Toilet Bowl counts up from last place; a consolation game numbered `p` decides place `playoff_teams + p`.
 - If the playoff data cannot load, the standings still show and a compact note offers Try again.

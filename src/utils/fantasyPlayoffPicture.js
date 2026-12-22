@@ -411,8 +411,9 @@ function lowerBracketTitleIds(rows, firstRound) {
  * final scores (in a Toilet Bowl Sleeper's winner is the lower score; ties
  * wait for Sleeper). The winner or loser then moves into the slot that its
  * game feeds. In a re-seed league, a round fills once the round before it is
- * decided: the best remaining seed meets the worst, and so on. In a lower
- * bracket the losers of that round pair the same way in its placement games.
+ * decided: the best remaining seed meets the worst, and so on. The losers of
+ * that round pair the same way in its placement games. `titleIds` names the
+ * championship bracket's title games; a lower bracket finds its own.
  */
 export function fillDecidedBracketRounds(rows, {
   format,
@@ -422,6 +423,7 @@ export function fillDecidedBracketRounds(rows, {
   seedOf = () => null,
   lowerScoreWins = false,
   reseed = false,
+  titleIds: givenTitleIds = null,
 } = {}) {
   if (!format || !Array.isArray(rows) || !rows.length) return rows ?? [];
   const filled = rows.map((row) => ({ ...row }));
@@ -435,7 +437,7 @@ export function fillDecidedBracketRounds(rows, {
     row[`team${side}Seed`] = seedOf(team.id);
     row[`team${side}Score`] = sumRoundPoints(matchupsByWeek, getPlayoffRoundWeeks(format, row.round), team.rosterId);
   };
-  const titleIds = lowerBracketTitleIds(filled, rounds[0]);
+  const titleIds = givenTitleIds ?? lowerBracketTitleIds(filled, rounds[0]);
   const titleRows = (round) => filled
     .filter((row) => row.round === round && !row.isBye && (titleIds ? titleIds.has(row.id) : row.placement !== 3))
     .sort((left, right) => String(left.id).localeCompare(String(right.id), undefined, { numeric: true }));
@@ -458,6 +460,10 @@ export function fillDecidedBracketRounds(rows, {
         const source = row[`team${side}Source`];
         if (row[`team${side}`] || !source?.matchupId) return;
         const feeder = byId.get(source.matchupId);
+        // A re-seeded team that sits out a round is the best losing seed, not
+        // always the loser Sleeper names, so wait for that whole round.
+        if (reseed && source.outcome === 'l' && feeder && feeder.round < round - 1
+          && !titleRows(feeder.round).every((entry) => entry.winner)) return;
         const team = source.outcome === 'l' ? feeder?.loser : feeder?.winner;
         if (team) placeTeam(row, side, team);
       });
@@ -493,6 +499,12 @@ export function fillDecidedBracketRounds(rows, {
             [row.team1Score, row.team2Score] = [row.team2Score, row.team1Score];
           }
         }
+        // The third-place game takes the two semifinal losers.
+        const third = filled.find((row) => row.round === round && row.placement === 3);
+        const losers = previousTitle.map((row) => row.loser).filter(Boolean);
+        if (third && !third.team1 && !third.team2 && round === rounds.at(-1) && losers.length === 2) {
+          losers.sort((left, right) => (seedOf(left.id) ?? 99) - (seedOf(right.id) ?? 99)).forEach((team, index) => placeTeam(third, index + 1, team));
+        }
         // Placement games that Sleeper does not link take the losers. With an
         // odd number, the best seed (the worst in a Toilet Bowl) sits out and
         // goes to the later placement game with a slot for it. Sleeper leaves that
@@ -520,12 +532,6 @@ export function fillDecidedBracketRounds(rows, {
             placeTeam(row, 1, waiting[index]);
             placeTeam(row, 2, waiting[waiting.length - 1 - index]);
           });
-        }
-        // The third-place game takes the two semifinal losers.
-        const third = filled.find((row) => row.round === round && row.placement === 3);
-        const losers = previousTitle.map((row) => row.loser).filter(Boolean);
-        if (third && !third.team1 && !third.team2 && round === rounds.at(-1) && losers.length === 2) {
-          losers.sort((left, right) => (seedOf(left.id) ?? 99) - (seedOf(right.id) ?? 99)).forEach((team, index) => placeTeam(third, index + 1, team));
         }
       }
     }
@@ -617,7 +623,7 @@ export function buildFantasyPlayoffPicture(snapshot, { currentWeek = null, final
   const lastScoredWeek = toNumber(league?.settings?.last_scored_leg, 0);
   const finalWeekSet = finalWeeks instanceof Set ? finalWeeks : new Set(finalWeeks ?? []);
   const seedById = new Map(seededRows.map((row) => [row.participantId, row.seed]));
-  const liveRows = (rows, { lowerScoreWins = false, reseed = false } = {}) => {
+  const liveRows = (rows, { lowerScoreWins = false, reseed = false, titleIds = null } = {}) => {
     const cleaned = (rows ?? []).map((row) => cleanBracketRow(row, format, week, lastScoredWeek));
     const filled = fillDecidedBracketRounds(cleaned, {
       format,
@@ -627,10 +633,17 @@ export function buildFantasyPlayoffPicture(snapshot, { currentWeek = null, final
       seedOf: (id) => seedById.get(id) ?? null,
       lowerScoreWins,
       reseed,
+      titleIds,
     });
     // A slot that just filled may be playing this week.
     return filled.map((row) => cleanBracketRow(row, format, week, lastScoredWeek));
   };
+  // Title and placement games feed each other, so they fill together.
+  const placementIds = new Set((brackets?.championshipPlacement ?? []).map((row) => row.id));
+  const championshipRows = liveRows([...(brackets?.championship ?? []), ...(brackets?.championshipPlacement ?? [])], {
+    reseed: format.reseed,
+    titleIds: new Set((brackets?.championship ?? []).filter((row) => !row.isBye && row.placement !== 3).map((row) => row.id)),
+  });
   const projected = phase === 'bracket' ? [] : buildProjectedBracket(seededRows, format, race);
 
   const cutRow = seededRows[format.playoffTeams - 1] ?? null;
@@ -656,7 +669,8 @@ export function buildFantasyPlayoffPicture(snapshot, { currentWeek = null, final
     race,
     lockedCount,
     projected,
-    championship: liveRows(brackets?.championship, { reseed: format.reseed }),
+    championship: championshipRows.filter((row) => !placementIds.has(row.id)),
+    championshipPlacement: championshipRows.filter((row) => placementIds.has(row.id)),
     consolation: liveRows(brackets?.consolation, { lowerScoreWins: brackets?.losersBracketType === 'toilet-bowl', reseed: format.reseed }),
     hasConsolation: Boolean(brackets?.hasConsolation),
     losersBracketType: brackets?.losersBracketType ?? null,

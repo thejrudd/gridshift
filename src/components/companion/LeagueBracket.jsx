@@ -96,6 +96,8 @@ function sortBracketMatchups(matchups, { toiletBowl = false, terminal = false } 
       const leftMain = Number(isToiletBowlFinal(left));
       const rightMain = Number(isToiletBowlFinal(right));
       if (leftMain !== rightMain) return rightMain - leftMain;
+    } else if (terminal && left.placement != null && right.placement != null && left.placement !== right.placement) {
+      return left.placement - right.placement;
     }
     const leftSeed = Math.min(left.team1Seed ?? Number.POSITIVE_INFINITY, left.team2Seed ?? Number.POSITIVE_INFINITY);
     const rightSeed = Math.min(right.team1Seed ?? Number.POSITIVE_INFINITY, right.team2Seed ?? Number.POSITIVE_INFINITY);
@@ -250,24 +252,42 @@ function BracketGrid({ rows, allRounds, gridColumns, finalMatch = null, champion
       const nextMatchups = orderedRounds[roundIndex + 1][1];
       const connectorSpan = Math.max(1, Math.floor(totalRows / Math.max(1, nextMatchups.length)));
       const currentMatchupIds = new Set(matchups.map((matchup) => matchup.id));
+      const drawnPairs = new Set();
       nextMatchups.forEach((matchup, matchupIndex) => {
         const feederMatchupIds = [matchup.team1Source, matchup.team2Source]
           .map((source) => source?.matchupId)
           .filter((matchupId) => matchupId && currentMatchupIds.has(matchupId));
         const feederCount = feederMatchupIds.length;
         if (feederCount === 0) return;
-        const feederIndex = feederCount === 1
-          ? matchups.findIndex((candidate) => candidate.id === feederMatchupIds[0])
-          : -1;
-        const sourceCenter = feederIndex >= 0
-          ? ((feederIndex * matchSpan + matchSpan / 2) / totalRows) * 100
-          : null;
+        // Two games can feed two places (their winners and their losers). Lines
+        // for both would overlap, so only the first place gets them.
+        const feederKey = [...feederMatchupIds].sort().join(',');
+        if (feederCount === 2 && drawnPairs.has(feederKey)) return;
+        drawnPairs.add(feederKey);
+        const feederCenters = feederMatchupIds
+          .map((id) => matchups.findIndex((candidate) => candidate.id === id))
+          .map((index) => ((index * matchSpan + matchSpan / 2) / totalRows) * 100)
+          .sort((left, right) => left - right);
+        const sourceCenter = feederCount === 1 ? feederCenters[0] : null;
         const targetCenter = ((matchupIndex * connectorSpan + connectorSpan / 2) / totalRows) * 100;
         const offsetSingleFeeder = sourceCenter != null && Math.abs(sourceCenter - targetCenter) > 0.01;
+        // The plain pair connector spans the target's own rows with its ends a
+        // quarter in. Rounds of uneven size need the real card positions.
+        const quarter = (connectorSpan / totalRows) * 25;
+        const offsetPair = feederCount === 2 && (Math.abs(feederCenters[0] - (targetCenter - quarter)) > 0.01
+          || Math.abs(feederCenters[1] - (targetCenter + quarter)) > 0.01);
         const connectorClass = offsetSingleFeeder
           ? ` is-single-offset ${sourceCenter < targetCenter ? 'is-source-above' : 'is-source-below'}`
-          : feederCount < 2 ? ' is-straight' : '';
-        const connectorStyle = offsetSingleFeeder
+          : offsetPair ? ' is-pair-offset' : feederCount < 2 ? ' is-straight' : '';
+        const connectorStyle = offsetPair ? {
+          gridColumn: column + 1,
+          gridRow: `2 / span ${totalRows}`,
+          '--rail-top': `${feederCenters[0]}%`,
+          '--rail-height': `${feederCenters[1] - feederCenters[0]}%`,
+          '--rail-target': `${targetCenter}%`,
+          // Level with a feeder, the line starts at that card.
+          '--rail-start': feederCenters.some((center) => Math.abs(center - targetCenter) < 0.01) ? '0%' : '55%',
+        } : offsetSingleFeeder
           ? {
             gridColumn: column + 1,
             gridRow: `2 / span ${totalRows}`,
@@ -308,7 +328,9 @@ function BracketGrid({ rows, allRounds, gridColumns, finalMatch = null, champion
   );
 }
 
-export function Bracket({ title, rows, champion = false, toiletBowl = false, consolation = false, meta = 'Verified Sleeper bracket', decorate = null, onOpenTeam = null, children = null }) {
+// `placementGames` are games outside the title path, such as 5th place in the
+// championship bracket. A lower bracket sorts out its own.
+export function Bracket({ title, rows, placementGames = [], champion = false, toiletBowl = false, consolation = false, meta = 'Verified Sleeper bracket', decorate = null, onOpenTeam = null, children = null }) {
   const viewportRef = useRef(null);
   const thirdPlace = champion ? rows.find((matchup) => matchup.placement === 3) ?? null : null;
   const bracketRows = rows.filter((matchup) => matchup !== thirdPlace);
@@ -338,7 +360,7 @@ export function Bracket({ title, rows, champion = false, toiletBowl = false, con
   // has no links between its rounds.
   if (splitLanes) bracketRows.filter((matchup) => matchup.round === allRounds[0]).forEach((matchup) => mainIds.add(matchup.id));
   const mainRows = bracketRows.filter((matchup) => mainIds.has(matchup.id));
-  const placementRows = splitLanes ? bracketRows.filter((matchup) => !mainIds.has(matchup.id)) : [];
+  const placementRows = splitLanes ? bracketRows.filter((matchup) => !mainIds.has(matchup.id)) : placementGames;
   const gridColumns = allRounds.map((_, index) => (
     index === allRounds.length - 1
       ? 'minmax(var(--league-bracket-card-width), 1.05fr)'
