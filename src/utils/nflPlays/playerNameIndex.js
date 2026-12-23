@@ -9,6 +9,8 @@
 // which does not strip generational suffixes; new callers should take the
 // default.
 
+import { pickNamesake } from './namesakes.js';
+
 /**
  * Lowercase, strip diacritics and generational suffixes, reduce to single
  * spaces. "Adoree' Jackson" and "Nolan Smith Jr." both normalize to the form
@@ -115,7 +117,7 @@ export function buildPlayerNameIndex(entries, { normalize = normalizePlayerName 
  * `name` may be full ("Saquon Barkley") or abbreviated ("S.Barkley") — both
  * normalize onto indexed variants.
  */
-export function lookupPlayerByName(nameIndex, name, { team = null, normalize = normalizePlayerName, prefer = null } = {}) {
+export function lookupPlayerByName(nameIndex, name, { team = null, normalize = normalizePlayerName, prefer = null, credit = null } = {}) {
   if (!nameIndex?.index) return null;
   const normalized = normalize(name);
   if (!normalized) return null;
@@ -178,15 +180,14 @@ export function lookupPlayerByName(nameIndex, name, { team = null, normalize = n
           || normalizedFirstToken.startsWith(candidateFirstToken);
       });
     }
-    if (records.length === 1) return records[0];
-    // Two teammates still share the key ("D.Williams": Dorian, a linebacker,
-    // and Daryl, a tackle). `prefer` names the one the role fits, when only
-    // one does.
+    // Two teammates can still share the key ("D.Williams": Dorian, a
+    // linebacker, and Daryl, a tackle). `prefer` keeps the ones the role fits,
+    // then the game's own evidence settles the rest (`namesakes.js`).
     if (records.length > 1 && prefer) {
       const preferred = records.filter(prefer);
       if (preferred.length === 1) return preferred[0];
     }
-    return null;
+    return records.length ? pickNamesake(nameIndex, records, name, { credit, prefer }) : null;
   }
   return null;
 }

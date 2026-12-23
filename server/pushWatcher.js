@@ -172,7 +172,7 @@ export function createPushWatcher({
       byRoster,
       starterRoster,
       starterTeams: new Set(rows.map((row) => getTeamAbbr(row.player.team)).filter(Boolean)),
-      nameIndex: buildStarterNameIndex(rows),
+      nameIndex: buildStarterNameIndex(rows, { players }),
       positionsById: new Map(rows.map((row) => [row.id, String(row.player.position ?? '').toUpperCase()])),
       players,
     });

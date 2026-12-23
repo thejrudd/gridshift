@@ -41,12 +41,16 @@ export function buildPlayPointsBreakdown(event, scoringSettings) {
   const scoringPosition = event?.offPositionDefense ? null : event?.position ?? null;
   const stats = pricedStats(event, scoringSettings);
   const defensiveStats = {};
-  if (event?.returnTackle) {
-    for (const key of ['idp_tkl', 'idp_tkl_solo', 'idp_tkl_ast']) {
-      if (stats[key] != null) { defensiveStats[key] = stats[key]; delete stats[key]; }
-    }
+  // An offensive player's tackle and forced fumble on a turnover's return are
+  // priced outside his position (`estimatePlayPoints`).
+  const offPositionKeys = [
+    ...(event?.returnTackle ? ['idp_tkl', 'idp_tkl_solo', 'idp_tkl_ast'] : []),
+    ...(event?.returnForce ? ['idp_ff'] : []),
+  ];
+  for (const key of offPositionKeys) {
+    if (stats[key] != null) { defensiveStats[key] = stats[key]; delete stats[key]; }
   }
-  const defensive = event?.returnTackle
+  const defensive = offPositionKeys.length
     ? buildFantasyScoringBreakdown(defensiveStats, scoringSettings, null, { preferRawStats: true })
     : { rows: [], total: 0 };
   const { rows } = buildFantasyScoringBreakdown(stats, scoringSettings, scoringPosition, {

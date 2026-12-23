@@ -730,6 +730,7 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     team: player?.team,
     opponent: enrichedPlayer?.oppTeam,
     scoringSettings: scoring,
+    weeklyStats,
   });
   // Coalesced reveal: the header opens at once, and the body waits for the play
   // timeline (live and final) so the game flow chart enters on the same beat as

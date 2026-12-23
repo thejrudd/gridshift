@@ -14,6 +14,7 @@
 // See docs/Play-By-Play Normalization.md ("Actor attribution").
 
 import { PLAY_ROLES, parseFumbleCredit, parseTacklers } from '../nflPlays/playNarrative.js';
+import { belongsToNamesake } from '../nflPlays/namesakes.js';
 import { lookupPlayerByName, normalizePlayerName } from '../nflPlays/playerNameIndex.js';
 import { isKickReturnPlay } from './normalizePlay.js';
 
@@ -129,7 +130,8 @@ export function getIndexedPlayerId(nameIndex, record) {
 export function lookupActor(nameIndex, actor, team, { normalize = normalizePlayerName, surnameFallback = false, prefer = null } = {}) {
   const name = typeof actor === 'string' ? actor : actor?.name;
   if (!name) return null;
-  const record = lookupPlayerByName(nameIndex, name, { team: team || null, normalize, prefer });
+  const credit = DEFENSIVE_CREDIT_ROLES.has(actor?.role) ? 'defense' : OFFENSIVE_ACTOR_ROLES.has(actor?.role) ? 'offense' : null;
+  const record = lookupPlayerByName(nameIndex, name, { team: team || null, normalize, prefer, credit });
   // The gamebook abbreviates a defender's legal first name, which a roster may
   // not carry: "T.Woolen" is Riq Woolen, "A.Phillips" Dru Phillips, "A.Gardner"
   // Sauce Gardner, "B.Okoye" C.J. Okoye. A defensive credit that resolves to
@@ -138,13 +140,16 @@ export function lookupActor(nameIndex, actor, team, { normalize = normalizePlaye
   // Sleeper's.
   if (!record && surnameFallback && actor?.abbreviated && DEFENSIVE_CREDIT_ROLES.has(actor?.role)) {
     const alias = teammateBySurname(nameIndex, String(name).split('.').slice(1).join('.').trim(), team, normalize);
-    if (alias && DEFENSIVE_POSITIONS.has(String(alias.position ?? '').toUpperCase())) return alias;
+    // One who shares the initial was already looked up and turned down.
+    const sameInitial = String(alias?.normalizedName ?? '')[0] === normalize(name)[0];
+    if (alias && !sameInitial && !belongsToNamesake(nameIndex, alias, name) && DEFENSIVE_POSITIONS.has(String(alias.position ?? '').toUpperCase())) return alias;
   }
   if (record || !surnameFallback || actor?.abbreviated) return record;
   const surname = surnameOf(name);
   const fallback = surname
     ? lookupPlayerByName(nameIndex, surname, { team: team || null, normalize, prefer }) ?? teammateBySurname(nameIndex, surname, team, normalize)
     : null;
+  if (fallback && belongsToNamesake(nameIndex, fallback, name)) return null;
   // A nickname is the same player under another first name, never a defender
   // standing in for a ball carrier: "Kendre Miller" (a running back no longer
   // on the roster) fell back to NO defensive tackle Christen Miller, who was

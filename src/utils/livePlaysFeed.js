@@ -6,9 +6,10 @@
 // play payload shapes have not been captured in this repo yet, so every read
 // tolerates alternates.
 
-import { getTeamAbbr, normalizeName } from './liveScoringFeed.js';
-import { authoritativeText, collectPlayNames, PLAY_ROLES, parseFumbleCredit, parseTacklers } from './nflPlays/playNarrative.js';
+import { getTeamAbbr, isFinalGame, normalizeName } from './liveScoringFeed.js';
+import { authoritativeText, collectPlayNames, PLAY_ROLES, parseFumbleCredit, parseTackleShares, parseTurnoverChain } from './nflPlays/playNarrative.js';
 import { possessionTextToPercent } from './nflPlays/fieldSpots.js';
+import { findNamesakes, groupBySurname, pickNamesake, withNamesakeEvidence } from './nflPlays/namesakes.js';
 import { buildPlayerNameIndex, lookupPlayerByName } from './nflPlays/playerNameIndex.js';
 import { enrichPlaySequenceContext } from './nflPlays/playSequenceContext.js';
 import {
@@ -31,6 +32,7 @@ import {
   isSpecialTeamsPlay,
   isOffenseTakeawayPlay,
   isTeamDefenseScoringPlay,
+  isWipedOut,
 } from './playByPlay/playStatDelta.js';
 import { calcPoints } from './scoringEngine.js';
 
@@ -176,16 +178,22 @@ function getGameTeamAbbr(team) {
  *
  * Thin adapter over the shared buildPlayerNameIndex — see
  * `nflPlays/playerNameIndex.js` for the variant and ambiguity rules.
+ *
+ * `players` is the league-wide player map (id → player). With it, a teammate
+ * the gamebook could write the same way as a starter is known, so his plays
+ * can be kept off the starter (`nflPlays/namesakes.js`).
  */
-export function buildStarterNameIndex(rows) {
-  const entries = (rows ?? [])
-    .filter(({ player }) => player)
-    .map(({ id, player }) => ({
-      id,
-      name: player.full_name || `${player.first_name ?? ''} ${player.last_name ?? ''}`,
-      team: getTeamAbbr(player.team),
-      position: String(player.position ?? '').toUpperCase(),
-    }));
+export function buildStarterNameIndex(rows, { players = null } = {}) {
+  const toEntry = ({ id, player }) => ({
+    id,
+    name: player.full_name || `${player.first_name ?? ''} ${player.last_name ?? ''}`,
+    team: getTeamAbbr(player.team),
+    position: String(player.position ?? '').toUpperCase(),
+  });
+  const entries = (rows ?? []).filter(({ player }) => player).map(toEntry);
+  const others = players && Object.entries(players)
+    .filter(([, player]) => player?.team && !isTeamDefensePosition(String(player.position ?? '').toUpperCase()))
+    .map(([id, player]) => toEntry({ id, player }));
 
   // normalizeStarterName rather than the shared default: Fantasy Live matches
   // against play text normalized the same way (periods deleted, so "K.Pitts"
@@ -198,9 +206,11 @@ export function buildStarterNameIndex(rows) {
     // teammate apart from the actual named player when a full first name is
     // given (see its "fullFirstNameGiven" check).
     meta: new Map([...meta].map(([id, record]) => (
-      [id, { name: record.name, team: record.team, position: record.position, normalizedName: record.normalizedName }]
+      [id, { id, name: record.name, team: record.team, position: record.position, normalizedName: record.normalizedName }]
     ))),
     teamDefenseIds,
+    namesakes: others ? findNamesakes(entries, others) : null,
+    sameSurname: others ? groupBySurname(entries, others) : null,
   };
 }
 
@@ -361,8 +371,10 @@ function matchNarrativeActors(play, nameIndex) {
       }
       // A kicker or punter who brings down the returner of their own kick
       // keeps the kick and earns the special-teams tackle.
-      if (actor.role === PLAY_ROLES.TACKLER && ['kicker', 'punter'].includes(existing.role) && isSpecialTeamsPlay(play)) {
-        existing.specialTeamsTackle = true;
+      if (['kicker', 'punter'].includes(existing.role) && isSpecialTeamsPlay(play)) {
+        if (actor.role === PLAY_ROLES.TACKLER) existing.specialTeamsTackle = true;
+        // And the forced fumble (W10 JAX at TEN: J.Slye).
+        if (actor.role === PLAY_ROLES.FORCER) existing.specialTeamsForce = true;
       }
       return;
     }
@@ -426,7 +438,7 @@ function lookupFumbler(nameIndex, name, team, matches) {
     const kept = owners.filter((id) => matched.has(id));
     if (kept.length) index.set(key, kept);
   });
-  return lookupPlayerByName({ ...nameIndex, index }, name, options);
+  return lookupPlayerByName({ ...nameIndex, index, namesakes: null }, name, options);
 }
 
 function withFumbleCredit(matches, play, nameIndex) {
@@ -498,23 +510,63 @@ function withSnapFumbleCredit(matches, play, nameIndex) {
   });
 }
 
-// A player can both throw the pass and stop the subsequent fumble return.
-// Only names in the recovery return's tackle clause qualify; the forcer or
-// pre-fumble tackle must not be mistaken for the return tackle.
-function withFumbleReturnTackles(matches, play, nameIndex) {
-  const text = String(play?.raw?.text ?? '');
+// After an interception or a lost fumble the offense chases the ball: any of
+// its players can make the stop or knock the ball loose, and Sleeper credits
+// them at every position (W13 BUF at NE: J.Allen tackles after his own pick;
+// W12 ATL at MIN: K.Hinton, a guard, after a strip-sack; W14 PIT at JAX:
+// T.Lawrence tackles C.Heyward and forces the fumble). A player with another
+// part in the snap (the passer, the receiver) keeps it and earns the tackle on
+// top. Only the return's own clauses count, never the tackle or the force
+// that came before the ball changed hands.
+function withReturnDefense(matches, play, nameIndex) {
+  if (!play.offenseTeamAbbr || isWipedOut(play)) return matches;
+  const text = authoritativeText(play?.raw?.text ?? '');
+  const { tacklers, forcers } = readReturnDefense(text, play);
+  if (!tacklers.length && !forcers.length) return matches;
+  const playerIdOf = (name) => getIndexedPlayerId(nameIndex, lookupPlayerByName(nameIndex, name, {
+    team: play.offenseTeamAbbr, normalize: normalizeStarterName,
+  }));
+  let next = matches;
+  const credit = (name, role, share) => {
+    const playerId = playerIdOf(name);
+    if (!playerId) return;
+    const existing = next.find((match) => match.playerId === playerId);
+    if (!existing) {
+      next = [...next, {
+        playerId, role: 'defense', textPos: 200, detail: null, attributionRoles: [role], ...(share ? { tackleShare: share } : {}),
+      }];
+    } else if (existing.role === 'defense') {
+      if (existing.attributionRoles?.includes(role)) return;
+      next = next.map((match) => (match === existing
+        ? { ...match, attributionRoles: [...(match.attributionRoles ?? []), role], ...(share && !match.tackleShare ? { tackleShare: share } : {}) }
+        : match));
+    } else {
+      next = next.map((match) => (match === existing
+        ? { ...match, ...(role === PLAY_ROLES.TACKLER ? { returnTackle: true, ...(share ? { tackleShare: share } : {}) } : { returnForce: true }) }
+        : match));
+    }
+  };
+  tacklers.forEach(({ name, share }) => credit(name, PLAY_ROLES.TACKLER, share));
+  forcers.forEach((name) => credit(name, PLAY_ROLES.FORCER, null));
+  return next;
+}
+
+function readReturnDefense(text, play) {
+  const none = { tacklers: [], forcers: [] };
+  if (isSpecialTeamsPlay(play) || /blocked/.test(String(play.type ?? '')) || /\bBLOCKED\b/.test(text)) return none;
+  const chain = parseTurnoverChain(text);
+  if (chain?.kick) return none;
+  if (chain?.complete) {
+    return {
+      tacklers: chain.events.filter((event) => event.tacklerSide === 'offense').flatMap((event) => event.tackleShares),
+      forcers: chain.events.filter((event) => event.type === 'fumble' && event.forcerSide === 'offense').flatMap((event) => event.forcedBy),
+    };
+  }
+  // A clause the chain does not know: the recovery return's own tackle group.
   const fumble = parseFumbleCredit(text);
-  if (!fumble?.recoveredByTeam || !play.offenseTeamAbbr || fumble.recoveredByTeam === play.offenseTeamAbbr) return matches;
-  const recoveryIndex = text.search(/\bRECOVERED by\b/i);
-  if (recoveryIndex < 0) return matches;
-  const tacklerIds = new Set(parseTacklers(text.slice(recoveryIndex)).map((name) => {
-    const record = lookupPlayerByName(nameIndex, name, { team: play.offenseTeamAbbr, normalize: normalizeStarterName });
-    return getIndexedPlayerId(nameIndex, record);
-  }).filter(Boolean));
-  return matches.map((match) => (
-    match.role !== 'defense' && tacklerIds.has(match.playerId)
-      ? { ...match, returnTackle: true } : match
-  ));
+  const recoveryAt = text.search(/\bRECOVERED by\b/);
+  if (!fumble?.recoveredByTeam || fumble.recoveredByTeam === play.offenseTeamAbbr || recoveryAt < 0) return none;
+  return { tacklers: parseTackleShares(text.slice(recoveryAt)), forcers: [] };
 }
 
 // A completed pass followed by laterals has one reception, but each carrier
@@ -522,7 +574,9 @@ function withFumbleReturnTackles(matches, play, nameIndex) {
 // includes a fumble lost behind the last carrier's spot; use the remainder for
 // that carrier instead of assigning the entire snap to every named receiver.
 function withPassLateralCredit(matches, play, nameIndex) {
-  const text = String(play?.raw?.text ?? '');
+  // The version that stands: replay can take the lateral away and leave the
+  // catch (W14 IND at PHI, A.Richardson to L.Treadwell).
+  const text = authoritativeText(play?.raw?.text ?? '');
   if (!/\blateral to\b/i.test(text)) return matches;
   if (!/\bpass\b/i.test(text.slice(0, text.search(/\blateral to\b/i)))) return matches;
   // The lateral credit below owns every receiving line, the catcher's
@@ -593,7 +647,7 @@ function withPassLateralCredit(matches, play, nameIndex) {
  */
 export function matchPlayToStarters(play, nameIndex) {
   const narrativeMatches = matchNarrativeActors(play, nameIndex);
-  if (play?.narrative?.confident && narrativeMatches) return withSnapFumbleCredit(withFumbleReturnTackles(withFumbleCredit(withPassLateralCredit(narrativeMatches, play, nameIndex), play, nameIndex), play, nameIndex), play, nameIndex);
+  if (play?.narrative?.confident && narrativeMatches) return withSnapFumbleCredit(withReturnDefense(withFumbleCredit(withPassLateralCredit(narrativeMatches, play, nameIndex), play, nameIndex), play, nameIndex), play, nameIndex);
 
   const { index, meta, teamDefenseIds } = nameIndex;
   // A touchdown row can carry its two-point try. That try's players are not
@@ -639,7 +693,7 @@ export function matchPlayToStarters(play, nameIndex) {
   index.forEach((owners, variant) => {
     const at = normalizedDesc.indexOf(` ${variant} `);
     if (at < 0) return;
-    owners.forEach((playerId) => {
+    const eligible = owners.filter((playerId) => {
       const playerMeta = meta.get(playerId);
       // Every non-defensive fallback candidate is checked against the team its
       // eventual role implies: non-kicking returners belong to the resolved
@@ -650,14 +704,23 @@ export function matchPlayToStarters(play, nameIndex) {
       // is not, by itself, evidence that they made the recovery or tackle.
       // Those credits require the parser's explicit defensive actor; otherwise
       // leave the play unattributed instead of manufacturing an IDP event.
-      if (isDefensivePosition(playerMeta?.position)) return;
+      if (isDefensivePosition(playerMeta?.position)) return false;
       // A rostered player's team is positive attribution evidence, not a hint.
       // When the provider row lacks enough game context to resolve the team
       // implied by the candidate's role, fail closed. This prevents a same-name
       // defender from another game from surviving an ambiguous fallback scan.
-      if (playerMeta?.team && (!expectedTeam || playerMeta.team !== expectedTeam)) {
-        return;
-      }
+      return !playerMeta?.team || playerMeta.team === expectedTeam;
+    });
+    // "brobinson" names one of the teammates who share it, not each of them.
+    const short = /^([a-z]) ?(.+)$/.exec(variant);
+    const named = short && eligible.every((playerId) => {
+      const tokens = String(meta.get(playerId)?.normalizedName ?? '').split(' ');
+      return tokens.length > 1 && [`${tokens[0][0]} ${tokens.at(-1)}`, `${tokens[0][0]}${tokens.at(-1)}`].includes(variant);
+    });
+    const credited = named && eligible.length
+      ? [pickNamesake(nameIndex, eligible.map((playerId) => meta.get(playerId)), `${short[1]}.${short[2]}`)?.id].filter((id) => id != null)
+      : eligible;
+    credited.forEach((playerId) => {
       const existing = matches.get(playerId);
       if (existing == null || (typeof existing === 'number' && at < existing)) matches.set(playerId, at);
     });
@@ -666,7 +729,7 @@ export function matchPlayToStarters(play, nameIndex) {
   const isSack = /sack/i.test(play.description);
   const isBlockedKick = /blocked/.test(String(type).toLowerCase());
 
-  return withSnapFumbleCredit(withFumbleReturnTackles(withFumbleCredit(withPassLateralCredit([...matches.entries()]
+  return withSnapFumbleCredit(withReturnDefense(withFumbleCredit(withPassLateralCredit([...matches.entries()]
     .sort((left, right) => {
       const leftPos = typeof left[1] === 'number' ? left[1] : left[1].textPos;
       const rightPos = typeof right[1] === 'number' ? right[1] : right[1].textPos;
@@ -912,7 +975,10 @@ function describeLivePassFumble(play) {
   return play?.narrative?.fumble ? null : describePassFumble(play?.raw);
 }
 
-export function buildPlayEvents(playsByGame, nameIndex, scoringSettings, positionsById, gamesById, { playerNumbers = null } = {}) {
+// `appearanceOf(playerId)` is what the week's official stats show the player
+// did (`readAppearance`); in a final game it tells namesakes apart
+// (`nflPlays/namesakes.js`).
+export function buildPlayEvents(playsByGame, starterIndex, scoringSettings, positionsById, gamesById, { playerNumbers = null, appearanceOf = null } = {}) {
   const events = [];
   const milestoneTotals = new Map();
   const gameIds = Object.keys(playsByGame ?? {}).sort((leftId, rightId) => {
@@ -944,6 +1010,11 @@ export function buildPlayEvents(playsByGame, nameIndex, scoringSettings, positio
     // Full names the game's compact texts spell out, for sentences built from
     // the abbreviated official description (an interception's thrower).
     const nameHints = collectPlayNames(rawPlays ?? []);
+    const nameIndex = withNamesakeEvidence(starterIndex, {
+      texts: (rawPlays ?? []).map((raw) => raw?.text),
+      teams: [context.awayTeam, context.homeTeam],
+      appearanceOf: isFinalGame(game) ? appearanceOf : null,
+    });
     const normalized = (rawPlays ?? [])
       .map((raw, rawIndex) => {
         const play = normalizePlay(raw, gameId, { nameHints, playerNumbers });
@@ -983,7 +1054,7 @@ export function buildPlayEvents(playsByGame, nameIndex, scoringSettings, positio
       // Some pass-lateral fumbles retain a pass slug even though `team` is
       // the recovery side. A uniquely matched fumbler supplies the missing
       // offense, without guessing from the side of the field.
-      if (/\blateral to\b/i.test(play.raw?.text ?? '')) {
+      if (/\blateral to\b/i.test(authoritativeText(play.raw?.text ?? ''))) {
         const fumble = parseFumbleCredit(play.raw?.text);
         const player = fumble?.fumbledBy && lookupPlayerByName(nameIndex, fumble.fumbledBy, { normalize: normalizeStarterName });
         if (player?.team && fumble.recoveredByTeam && player.team !== fumble.recoveredByTeam
@@ -995,9 +1066,9 @@ export function buildPlayEvents(playsByGame, nameIndex, scoringSettings, positio
       }
       play.defenseTeamAbbr = defenseTeam;
       play.offenseTeamAbbr = offenseTeam;
-      matchPlayToStarters(play, nameIndex).forEach(({ playerId, role, detail, attributionRoles, conversion, fumble, lateral, returnTackle, selfCatch, snapRun, specialTeamsTackle, tackleShare }) => {
+      matchPlayToStarters(play, nameIndex).forEach(({ playerId, role, detail, attributionRoles, conversion, fumble, lateral, returnForce, returnTackle, selfCatch, snapRun, specialTeamsForce, specialTeamsTackle, tackleShare }) => {
         const position = positionsById.get(playerId) ?? 'FLEX';
-        const credit = { conversion, fumble, lateral, returnTackle, selfCatch, snapRun, specialTeamsTackle, tackleShare };
+        const credit = { conversion, fumble, lateral, returnForce, returnTackle, selfCatch, snapRun, specialTeamsForce, specialTeamsTackle, tackleShare };
         const statDelta = buildPlayStatDelta(play, role, detail, attributionRoles, credit);
         // An offensive player can make a real tackle after an interception.
         // Price this explicit defensive action without opening IDP scoring for
@@ -1035,9 +1106,10 @@ export function buildPlayEvents(playsByGame, nameIndex, scoringSettings, positio
           role,
           offPositionDefense: role === 'defense' && !isDefensivePosition(position),
           returnTackle: Boolean(returnTackle),
+          returnForce: Boolean(returnForce),
           tackleShare: tackleShare ?? null,
           ...classification,
-          desc: `${describePlayForRole(play, role, nameIndex.meta.get(playerId)?.name)}${returnTackle ? ` ${nameIndex.meta.get(playerId)?.name} made the tackle.` : ''}`,
+          desc: `${describePlayForRole(play, role, nameIndex.meta.get(playerId)?.name)}${returnTackle || returnForce ? ` ${nameIndex.meta.get(playerId)?.name} ${[returnTackle && 'made the tackle', returnForce && 'forced a fumble'].filter(Boolean).join(' and ')}.` : ''}`,
           pts,
           stats: statDelta,
           at: play.wallclock ?? Date.now(),
@@ -1192,6 +1264,7 @@ export function groupSharedPlayEvents(events = [], sideKeyOf) {
         role: event.role,
         offPositionDefense: event.offPositionDefense,
         returnTackle: event.returnTackle,
+        returnForce: event.returnForce,
         tackleShare: event.tackleShare,
         desc: event.desc,
         kind: event.kind,

@@ -39,4 +39,10 @@ mismatches; 595 → 293 without the solo/assisted tackle split), team defense
 their evidence are in [[Play-By-Play Normalization]] ("First downs",
 "Penalties and reversals", "Edge cases checked against Sleeper").
 
+v9.8.6 (weeks 1–15 of 2026): player mismatches 817 → 589, team defense
+206 → 97. The rules are in [[Play-By-Play Normalization]] ("Audit fixes, weeks
+1–15 of 2026" and "Teammates the gamebook writes the same way"). The audit now
+passes Sleeper's own lines to the namesake rule, as the app does, so a namesake
+line is not independent evidence that the parser is right.
+
 A weekly scheduled run audits the latest completed week every Wednesday morning and publishes a report. It changes no code: clear causes come with a proposed fix, and unclear ones are written up for a decision.

@@ -15,6 +15,7 @@ import { PLAY_ROLES, authoritativeText, parseTurnoverChain } from '../nflPlays/p
 import {
   isInterceptionSummaryRow, isKickFiledUnderFumble, isKickPlay, isKickPossessionPlay, kickingTeamRecovered,
 } from '../nflPlays/fieldGeometry.js';
+import { canonicalTeam, FIELD_SPOT_PATTERN, possessionTextToPercent } from '../nflPlays/fieldSpots.js';
 
 // A kickoff or punt: its defensive credits are special-teams stats in Sleeper's
 // lines (`st_tkl_solo`, `st_ff`, `st_fum_rec`, `st_td`), not IDP ones. A blocked
@@ -147,6 +148,10 @@ export function estimatePlayPoints(
     const tackle = { idp_tkl: delta.idp_tkl };
     points += calcPoints(tackle, scoringSettings, tacklePosition) - calcPoints(tackle, scoringSettings, position);
   }
+  // Likewise a fumble the passer or receiver forced on the return.
+  if (credit?.returnForce) {
+    points += calcPoints({ idp_ff: 1 }, scoringSettings, null) - calcPoints({ idp_ff: 1 }, scoringSettings, position);
+  }
   if (tackleKey) points += calcPoints({ [tackleKey]: 1 }, scoringSettings, tacklePosition);
   return Math.round(points * 100) / 100;
 }
@@ -185,6 +190,11 @@ function countTacklers(play) {
 // A run or catch the stop left behind the line.
 function isStopForLoss(play) {
   const carried = firstFinite(play.narrative?.creditedYards);
+  // A loose snap the offense kept is a carry for no gain, but the defender who
+  // stops the recovery behind the line has a tackle for loss (W15 SEA at PHI,
+  // "T.McKee to SEA 39 for -3 yards (C.O'Toole)").
+  if (play.narrative?.playKind === 'aborted-snap' && !play.narrative.turnover
+    && firstFinite(play.raw?.stat_yardage, play.statYardage) < 0) return true;
   return carried != null && carried < 0 && play.narrative?.playKind !== 'incompletion';
 }
 
@@ -203,7 +213,8 @@ function hasSoloStopForLoss(play, sack) {
   const sackers = actors.filter((actor) => actor.role === PLAY_ROLES.SACKER).length;
   if (sack) return sackers === 1 && sackLossYards(play) > 0;
   if (!isStopForLoss(play)) return false;
-  const tacklers = actors.filter((actor) => actor.role === PLAY_ROLES.TACKLER);
+  // The offense's stop on a turnover's return is not the defense's.
+  const tacklers = actors.filter((actor) => actor.role === PLAY_ROLES.TACKLER && actor.side !== 'offense');
   return tacklers.length === 1 || tacklers.some((actor) => actor.share === 'solo');
 }
 
@@ -221,6 +232,51 @@ function isSackQuarterbackHit(play) {
   return !/\bsacked\b[\s\S]*\bFUMBLES\b/.test(text);
 }
 
+// Yards from the offense's own goal line to a gamebook spot.
+function yardsFromOwnGoal(spot, offenseTeam) {
+  const percent = possessionTextToPercent(spot, { homeTeam: offenseTeam });
+  return percent == null ? null : 100 - percent;
+}
+
+const STRIP_SACK = new RegExp(`\\bsacked (?:ob )?at ${FIELD_SPOT_PATTERN} for (-?\\d+) yards?[^]*?\\bFUMBLES\\b([^]*)`);
+const LOOSE_BALL = new RegExp(`\\b(touched|recovered by ([A-Z]{2,3})-\\S+(?: [A-Z][A-Za-z'’-]+)?|and recovers|ball out of bounds) at ${FIELD_SPOT_PATTERN}`, 'gi');
+
+/**
+ * A strip-sack's team yards, or null for any other sack. Sleeper measures from
+ * the line of scrimmage to the first spot the loose ball was touched or
+ * recovered, not to the end of the return the provider's yardage holds (W11
+ * TEN at DAL: 13 yards, not 70). Two exceptions:
+ * - The offense's own recovery counts as the play it is, any run after it
+ *   included, unless a defender touched the ball before a teammate got to it.
+ * - A ball that rolls forward out of bounds counts to the sack's own spot.
+ */
+function getStripSackYards(play) {
+  const match = STRIP_SACK.exec(authoritativeText(playText(play)));
+  if (!match) return null;
+  const [, sackSpot, loss, afterFumble] = match;
+  const offenseTeam = play.offenseTeamAbbr ?? play.offenseTeam;
+  const sackYards = Math.abs(Number(loss));
+  const from = offenseTeam ? yardsFromOwnGoal(sackSpot, offenseTeam) : null;
+  const events = [...afterFumble.matchAll(LOOSE_BALL)].map(([, how, recoveredBy, spot]) => ({
+    kind: /^touched/i.test(how) ? 'touched' : /bounds/i.test(how) ? 'out' : 'recovered',
+    byFumbler: /^and recovers/i.test(how),
+    byOffense: /^and recovers/i.test(how) || (recoveredBy != null && canonicalTeam(recoveredBy) === canonicalTeam(offenseTeam)),
+    spot,
+  }));
+  const [first] = events;
+  if (from == null || !first) return sackYards;
+
+  const recovery = events.find(event => event.kind === 'recovered');
+  const net = firstFinite(play.raw?.stat_yardage, play.statYardage);
+  if (net != null && !play.narrative?.turnover && !play.narrative?.penalty
+    && recovery?.byOffense && (first === recovery || recovery.byFumbler)) return Math.max(0, -net);
+
+  // A ball loose in the end zone is measured to the goal line.
+  const to = yardsFromOwnGoal(first.spot, offenseTeam);
+  if (to == null || (first.kind === 'out' && to > from)) return sackYards;
+  return Math.max(0, sackYards + from - Math.max(0, to));
+}
+
 function getSackYards(play, description) {
   const providerYards = firstFinite(play.raw?.stat_yardage);
   if (providerYards != null) return Math.abs(providerYards);
@@ -236,6 +292,13 @@ function scoringText(play) {
   return [play?.description, play?.raw?.text].filter(Boolean).join(' ');
 }
 
+// A blocked kick's scoring summary may say only "54 Yd Return of Blocked Field
+// Goal"; the play type names the touchdown (W15 SF at LAC, D.Jackson).
+function isBlockedKickTouchdown(play) {
+  const type = String(play?.type ?? play?.typeSlug ?? play?.raw?.type_slug ?? '').toLowerCase();
+  return /blocked/.test(type) && /touchdown/.test(type);
+}
+
 function buildAttributedDefensiveDelta(play, attributionRoles, tackleShare = null) {
   const roles = new Set(attributionRoles ?? []);
   const delta = {};
@@ -243,7 +306,7 @@ function buildAttributedDefensiveDelta(play, attributionRoles, tackleShare = nul
   // Returning a blocked kick is a special-teams score in Sleeper's lines
   // (`st_td`), not a fumble recovery; the blocker keeps `idp_blk_kick`.
   if (/blocked/.test(String(play.type ?? '').toLowerCase()) && roles.has(PLAY_ROLES.RECOVERER)) {
-    if (play.scoring && /touchdown/i.test(scoringText(play))) delta.st_td = 1;
+    if (play.scoring && (/touchdown/i.test(scoringText(play)) || isBlockedKickTouchdown(play))) delta.st_td = 1;
     if (roles.has(PLAY_ROLES.KICK_BLOCKER)) delta.idp_blk_kick = 1;
     return delta;
   }
@@ -373,8 +436,15 @@ export function buildPlayStatDelta(play, role, roleDetail = null, attributionRol
   }
   // The kicker's own tackle on the return (see `buildSpecialTeamsDelta`).
   if (credit?.specialTeamsTackle && countTacklers(play) === 1) delta.st_tkl_solo = 1;
+  if (credit?.specialTeamsForce && !isWipedOut(play)) {
+    delta.idp_ff = 1;
+    delta.st_ff = 1;
+  }
   if (credit?.returnTackle && !isWipedOut(play)) {
     delta.idp_tkl = 1;
+  }
+  if (credit?.returnForce && !isWipedOut(play)) {
+    delta.idp_ff = 1;
   }
   if (role === 'passer' && credit?.lateral?.passingYards != null) {
     delta.pass_yd = credit.lateral.passingYards;
@@ -477,7 +547,10 @@ function buildInvolvementDelta(play, role, roleDetail, attributionRoles, fumble,
   if (negated) return delta;
 
   if (role === 'kicker') {
-    const missedExtraPoint = /(?:extra point|\bPAT\b).*?(?:fail|miss|no good)|(?:fail|miss|no good).*?(?:extra point|\bPAT\b)/i.test(kickContext);
+    const missedExtraPoint = /(?:extra point|\bPAT\b).*?(?:fail|miss|no good)|(?:fail|miss|no good).*?(?:extra point|\bPAT\b)/i.test(kickContext)
+      // Whatever the defense then did with it ("DEFENSIVE TWO-POINT ATTEMPT …
+      // ATTEMPT SUCCEEDS": W14 TB at BAL, C.McLaughlin).
+      || /\bextra point is Blocked\b/i.test(kickContext);
     const madeExtraPoint = /extra point good|extra point.*?is good|\bPAT\b.*?good/i.test(kickContext)
       || /extra point good/i.test(String(roleDetail ?? ''));
     if (missedExtraPoint) delta.xpmiss = 1;
@@ -550,6 +623,9 @@ function buildInvolvementDelta(play, role, roleDetail, attributionRoles, fumble,
     }
     if (!Object.keys(delta).length) delta.idp_tkl = 1;
   } else if (role === 'passer') {
+    // A passer charged with a fumble dropped the snap or was stripped; he
+    // keeps the charge however the play ended (W13 SF at NYG: B.Purdy).
+    if (!twoPoint) addFumble(delta, fumble);
     if (twoPoint) {
       delta.pass_2pt = 1;
     } else if (/intercept/i.test(description)) {
@@ -560,7 +636,6 @@ function buildInvolvementDelta(play, role, roleDetail, attributionRoles, fumble,
       if (play.scoring && /touchdown/i.test(scoringText(play))) delta.pass_int_td = 1;
     } else if (/sack/i.test(description)) {
       delta.pass_sack = 1;
-      addFumble(delta, fumble);
     } else if (incomplete) {
       delta.pass_att = 1;
       delta.pass_inc = 1;
@@ -677,8 +752,18 @@ function isReturnTouchdown(play) {
 function getKickReturnYards(play) {
   const yards = firstFinite(play?.narrative?.returnYards);
   if (yards == null) return yards;
-  const laterals = [...authoritativeText(playText(play)).matchAll(/\bLateral to .+? for (-?\d+) yards?/g)];
-  return laterals.reduce((sum, match) => sum + Number(match[1]), yards);
+  const text = authoritativeText(playText(play));
+  const laterals = [...text.matchAll(/\bLateral to .+? for (-?\d+) yards?/g)];
+  const total = laterals.reduce((sum, match) => sum + Number(match[1]), yards);
+  // A foul on the return ends it at the spot of the foul. The summary's figure
+  // already says so for one carrier, never for a lateral (W15 DEN at LV:
+  // caught at LV 4, foul at LV 14, 10 yards of the 20).
+  const penalty = play?.narrative?.penalty;
+  if (!laterals.length || !penalty || penalty.declined || !penalty.enforcedAt) return total;
+  const caught = new RegExp(`\\b(?:kicks|punts) \\d+ yards?(?: from ${FIELD_SPOT_PATTERN})? to ${FIELD_SPOT_PATTERN}`).exec(text)?.[2];
+  const start = yardsFromOwnGoal(caught, penalty.team);
+  const foul = yardsFromOwnGoal(penalty.enforcedAt, penalty.team);
+  return start == null || foul == null || foul < start ? total : Math.min(total, foul - start);
 }
 
 function isPuntPlay(play) {
@@ -734,7 +819,7 @@ export function buildTeamDefensePlayDelta(play, detail = null) {
       || (fumble && /\bRECOVERED by\b/.test(String(play.raw?.text ?? '')));
   // A scoring summary that is only the return ("Jaden Dugger 35 Yd
   // Interception Return (Eddy Pineiro Kick)") never says touchdown.
-  const touchdown = play.scoring && (/touchdown/i.test(scoringText(play)) || isInterceptionSummaryRow(play)) && defenseScored;
+  const touchdown = play.scoring && (/touchdown/i.test(scoringText(play)) || isInterceptionSummaryRow(play) || isBlockedKickTouchdown(play)) && defenseScored;
   // A blocked kick returned for a score is a special-teams touchdown in
   // Sleeper's lines (`def_st_td`, plus `blk_kick_ret_td`), not `def_td`.
   const blockedKickScore = touchdown && /blocked/.test(type);
@@ -742,7 +827,7 @@ export function buildTeamDefensePlayDelta(play, detail = null) {
 
   if (sack) {
     delta.sack = 1;
-    delta.sack_yd = Math.abs(play.yards || extractYardsFromText(description) || 0);
+    delta.sack_yd = getStripSackYards(play) ?? Math.abs(play.yards || extractYardsFromText(description) || 0);
   }
   if (/blocked/.test(type) || /\bBLOCKED\b/.test(String(play.raw?.text ?? ''))) delta.blk_kick = 1;
   // A blocked try after the offense's touchdown is the defense's blocked kick
@@ -767,7 +852,16 @@ export function buildTeamDefensePlayDelta(play, detail = null) {
       && !isKickPlay({ typeSlug: type, rawText: playText(play) })
       && (chain ? chain.finalSide === 'defense' : interception || (/fumble/.test(type) && /opp/.test(type)))) delta.def_4_and_stop = 1;
   }
-  if (chain) Object.assign(delta, chainTakeaways(chain, 'defense'));
+  if (chain) {
+    Object.assign(delta, chainTakeaways(chain, 'defense'));
+    // A foul by the returning side ends the official return where it happened;
+    // the summary carries that figure (W15 NYJ at ARI, G.Williams: a 19-yard
+    // run counts 3).
+    const official = play.narrative?.penalty && !play.narrative.penalty.declined && chain.events.length === 1
+      ? /(-?\d+) Yd Interception Return\b/.exec(String(play.raw?.short_text ?? play.shortText ?? ''))?.[1]
+      : null;
+    if (official != null && delta.int) delta.int_ret_yd = Number(official);
+  }
   else if (interception) delta.int = 1;
   if (/safety/i.test(description)) delta.safe = 1;
   // Sleeper's team pass defensed is its defenders' own: each one the gamebook

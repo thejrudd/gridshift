@@ -1,5 +1,6 @@
 import { canonicalTeam } from './nflPlays/fieldGeometry.js';
 import { PLAY_ROLES, parseInterception } from './nflPlays/playNarrative.js';
+import { withNamesakeEvidence } from './nflPlays/namesakes.js';
 import { buildPlayerNameIndex, lookupPlayerByName } from './nflPlays/playerNameIndex.js';
 import { attributePlayActors, collectPlayActors } from './playByPlay/attributePlayActors.js';
 import { readPlayNarrative, resolveOffenseDefenseTeams } from './playByPlay/normalizePlay.js';
@@ -74,19 +75,25 @@ function periodLabel(period) {
   return period <= 4 ? `Q${period}` : period === 5 ? 'OT' : `OT${period - 4}`;
 }
 
-function buildPlayerIndex(players) {
+function buildPlayerIndex(players, plays) {
   return indexRosterRows(players.map((row) => ({
     key: getStatisticsPlayerKey(row),
     name: playerName(row),
     team: canonicalTeam(playerTeam(row)),
-  })));
+  })), plays);
 }
 
 // The shared name index (`nflPlays/playerNameIndex.js`), keyed by box-score
 // row key. Matching itself is `playByPlay/attributePlayActors.js`, the same
 // rule Fantasy Live credits starters with.
-function indexRosterRows(rows) {
-  return buildPlayerNameIndex(rows.map((row) => ({ id: row.key, name: row.name, team: row.team })));
+function indexRosterRows(rows, plays) {
+  return withNamesakeEvidence(
+    buildPlayerNameIndex(rows.map((row) => ({ id: row.key, name: row.name, team: row.team }))),
+    {
+      texts: plays.map((play) => play?.rawText ?? play?.description),
+      teams: [...new Set(rows.map((row) => row.team))],
+    },
+  );
 }
 
 function matchName(index, name, team) {
@@ -460,7 +467,7 @@ export function buildPlayerQuarterStats({
   quarterLabels = [],
 } = {}) {
   const context = { homeTeam, awayTeam };
-  const index = buildPlayerIndex(players);
+  const index = buildPlayerIndex(players, plays);
   const store = new Map();
   const periods = new Set(
     quarterLabels.map(periodNumber).filter(Boolean),
@@ -520,7 +527,7 @@ export function buildPlayerQuarterStats({
  */
 export function attributePlays({ plays = [], roster = [], homeTeam = null, awayTeam = null } = {}) {
   const context = { homeTeam, awayTeam };
-  const index = indexRosterRows(roster.map((row) => ({ ...row, team: canonicalTeam(row.team) })));
+  const index = indexRosterRows(roster.map((row) => ({ ...row, team: canonicalTeam(row.team) })), plays);
   const entries = plays.map((play) => {
     const narrative = readPlayNarrative(play);
     const intercepted = isInterception(play, narrative);

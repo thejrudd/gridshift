@@ -259,7 +259,9 @@ export function getOffenseTeam(play, { homeTeam, awayTeam } = {}) {
   // A safety's scoring-summary row ("Team Safety", "Demetrius Knight Jr.
   // Safety") is filed under the team that scored it, the defense (weeks 2 and
   // 8 of 2026: Sleeper credits LV and CIN with the safety).
-  if (isSafetySummaryRow(play)) return team === homeTeam ? awayTeam : homeTeam;
+  // So is a safety on a sack, with its full text ("J.Goff sacked in End Zone
+  // for -7 yards, SAFETY (Z.Smith)": W11 and W13 of 2026).
+  if (isSafetySummaryRow(play) || isSackSafetyRow(play)) return team === homeTeam ? awayTeam : homeTeam;
   // So is an interception return's summary filed under another slug ("Jaden
   // Dugger 35 Yd Interception Return (Eddy Pineiro Kick)" under
   // `fumble-recovery-own`, W9 LV at SF: Sleeper credits SF the pick and the
@@ -285,6 +287,12 @@ export function isInterceptionSummaryRow(play) {
 export function isSafetySummaryRow(play) {
   const text = String(play?.rawText ?? play?.raw?.text ?? play?.description ?? '').trim();
   return play?.scoring === true && /^(?:Team|[A-Z][A-Za-z.'’ -]*?)\s+Safety$/.test(text);
+}
+
+function isSackSafetyRow(play) {
+  const text = authoritativeText(play?.rawText ?? play?.raw?.text ?? play?.description ?? '');
+  return play?.scoring === true && String(play?.typeSlug ?? '').toLowerCase() === 'safety'
+    && /\bsacked in End Zone\b[^]*\bSAFETY\b(?! NULLIFIED)/.test(text);
 }
 
 /**

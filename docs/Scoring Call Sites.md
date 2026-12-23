@@ -206,9 +206,16 @@ scoring engine when adding or changing a stat key:
 - A blocked try after the offense's touchdown ("extra point is Blocked
   (J.Carter)", summary "PAT blocked)") is the defense's `blk_kick` and the
   blocker's `idp_blk_kick` (weeks 1, 3 and 7: 4 of 4 team lines).
-- Team `sack_yd` stays the provider's yardage: Sleeper's strip-sack yards
-  follow neither it nor the sack clause (week 2 NE: C.Barmore 11, clause 9,
-  provider 19), and the clause made 4 more team lines wrong than right.
+- Team `sack_yd` on a strip-sack is `getStripSackYards()` (v9.8.6): the
+  provider's yardage holds the return, so the yards run to the first spot the
+  loose ball was touched or recovered (week 2 NE: C.Barmore 11, clause 9,
+  provider 19). Other sacks keep the provider's yardage. The exceptions are in
+  [[Play-By-Play Normalization]] ("Audit fixes, weeks 1–15 of 2026").
+- Credits that depend on the match carry a flag from
+  `livePlaysFeed.buildPlayEvents` to both `buildPlayStatDelta` and
+  `estimatePlayPoints`: `returnTackle` and `returnForce` (an offensive player on
+  a turnover's return) and `specialTeamsForce` (a kicker or punter who strips
+  the returner).
 - The team's `def_pass_def` is the number of defenders the gamebook credits
   with a pass defensed on the snap (breakups, tips, interceptions), not every
   incompletion. An interception is also the intercepter's `idp_pd`.
@@ -261,7 +268,7 @@ tests in addition to the focused Fantasy Live suite.
 | File | Function | What to check |
 |---|---|---|
 | `server/pushWatcher.js` | league context | `importLeagueScoring(league.scoring_settings)` per Sleeper league; `positionsById` comes from Sleeper players so position-aware scoring holds |
-| `server/pushWatcher.js` | play alerts | `buildPlayEvents(...)` from `src/utils/livePlaysFeed.js` with the same name index, scoring, and positions inputs as Fantasy Live, so a starter alert's "+N pts" matches the Live feed |
+| `server/pushWatcher.js` | play alerts | `buildPlayEvents(...)` from `src/utils/livePlaysFeed.js` with the same name index, scoring, and positions inputs as Fantasy Live, so a starter alert's "+N pts" matches the Live feed. It has no weekly stat lines, so two teammates with one gamebook name are told apart by spelling only |
 | `server/pushWatcher.js` | window results | Uses Sleeper's official matchup `points`, not recomputed points |
 
 Any change to `buildPlayEvents` or `estimatePlayPoints` also changes push alert points. See [[Push Notifications]].

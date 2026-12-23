@@ -20,6 +20,7 @@ import { buildPlayStatDelta } from '../playByPlay/playStatDelta.js';
 import { resolveOffenseDefenseTeams } from '../playByPlay/normalizePlay.js';
 import { getElapsedSeconds } from '../playByPlay/gameClock.js';
 import { sortPlaysChronologically } from '../playByPlay/playOrder.js';
+import { withNamesakeEvidence } from '../nflPlays/namesakes.js';
 import { PLAY_ROLES } from '../nflPlays/playNarrative.js';
 import { getTeamAbbr, normalizeName } from '../liveScoringFeed.js';
 import { positionGroup } from '../playerMetrics.js';
@@ -170,10 +171,16 @@ export function buildPlayerGame(detail, subject) {
     teamStats[getTeamAbbr(stat.team?.abbreviation) === team ? 'me' : 'opp'] = numericFields(stat);
   }
 
-  const nameIndex = buildStarterNameIndex([{
+  // Teammates in the box score who share the subject's gamebook name are told
+  // apart by how this game spells them (`nflPlays/namesakes.js`).
+  const subjectName = withoutSuffix(row ? bdlName(row.player) : subject.name);
+  const teammates = Object.fromEntries(Object.entries(people)
+    .filter(([id, person]) => person.t === team && String(id) !== String(row?.player?.id) && normalizeName(withoutSuffix(person.n)) !== normalizeName(subjectName))
+    .map(([id, person]) => [id, { full_name: person.n, team: person.t, position: person.pos }]));
+  const nameIndex = withNamesakeEvidence(buildStarterNameIndex([{
     id: 'subject',
-    player: { full_name: withoutSuffix(row ? bdlName(row.player) : subject.name), team, position: subject.position },
-  }]);
+    player: { full_name: subjectName, team, position: subject.position },
+  }], { players: teammates }), { texts: (detail.plays ?? []).map((raw) => raw?.text), teams: [home, away] });
 
   // Shared order (`playByPlay/playOrder.js`): game clock, wallclock, arrival.
   const ordered = sortPlaysChronologically(detail.plays ?? []);
@@ -264,7 +271,7 @@ export function buildPlayerGame(detail, subject) {
       s: (match ? describePlayForRole(play, match.role) : play.description) || text,
       raw: text,
       r: role,
-      fs: match ? buildPlayStatDelta(play, match.role, match.detail, match.attributionRoles, { conversion: match.conversion, fumble: match.fumble, selfCatch: match.selfCatch }) : {},
+      fs: match ? buildPlayStatDelta(play, match.role, match.detail, match.attributionRoles, match) : {},
       sg: /Shotgun/.test(text) ? 1 : 0,
       nh: /No Huddle/i.test(text) ? 1 : 0,
     };

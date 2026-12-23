@@ -47,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8.5 — Consolation Bracket Results.** Consolation and Toilet Bowl brackets in League Standings now fill the next round when the week's last NFL game ends. Stat corrections still update the bracket until Sleeper records the results. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.6 — Play Feed Credit Fixes.** The play feed now tells apart teammates who share a last name, and it credits unusual plays more accurately. These include tackles after turnovers, sacks in the end zone, dropped snaps, and blocked kicks. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

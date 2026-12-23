@@ -15,6 +15,8 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| The Fantasy Live play feed missed or misplaced credit on unusual plays: tackles after turnovers, sacks in the end zone, dropped snaps, blocked kicks, returns cut short by a penalty, and team sack yards on fumbles. | v9.8.6 |
+| The Fantasy Live play feed mixed up teammates who share a surname. A player could miss his own plays, or a starter could get a teammate's plays. | v9.8.6 |
 | League Standings consolation and Toilet Bowl brackets did not fill the next round after the games finished in leagues that re-seed each round, and showed first-round games under Placement games. Any playoff bracket could also miss scores and results while Sleeper's weekly pairings differed from the bracket. | v9.8.5 |
 | An open League Standings page did not pick up stat corrections or Sleeper's recorded playoff results until a reload. | v9.8.5 |
 | The game-week export counted playoff games in its season standings, so records, points, and seeds changed during the playoffs. | v9.8.5 |

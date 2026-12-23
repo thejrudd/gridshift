@@ -226,6 +226,37 @@ tallies are unchanged: the old league-wide fallback had been papering over the
 wrong team choices. The pinned cases are in
 `tests/unit/playByPlayAttributeActors.test.mjs`.
 
+### Teammates the gamebook writes the same way (v9.8.6)
+
+`nflPlays/namesakes.js` owns this. The gamebook shortens a first name to the
+letters that set the player apart from the teammates dressed that day:
+"Bi.Robinson" and "Br.Robinson" while both play, "B.Robinson" once one is out.
+A bare initial that fits two teammates is settled by, in order:
+
+1. The role: a defensive credit belongs to a defender (`preferDefender`).
+2. The week's stat lines (`readAppearance`): who took the field, and last, who
+   has a stat of the credit's kind. Only once the game is final: during a game
+   a line can trail the play. Fantasy Live, the player matchup timeline and the
+   audit pass them as `appearanceOf`; push alerts and the Statistics pages use
+   the spelling alone.
+3. The spelling: a player this game writes "Av.Terrell" is not its "A.Terrell".
+   A longer form that also fits an opponent is ignored.
+
+With no evidence the name stays uncredited. Depth charts and roster statuses
+are not used: both credited players who did not play.
+
+Fantasy Live, push alerts and the season pages index only the players they
+care about. `buildStarterNameIndex(rows, { players })` also carries each one's
+same-surname teammates (`nameIndex.namesakes`). They are never credited. They
+stop a starter from taking a teammate's plays, for a shared initial and for the
+surname fallbacks ("M.Jones" went to the only Jones in the matchup; Justin
+Herbert's passes went to Patrick Herbert).
+
+Weeks 1–15 of 2026: 39 player lines corrected, none broken. Indexing each
+namesake alone as a starter, lines with credit he did not earn fell from 160 to
+5. Left open: the Terrells in week 10, where Sleeper credits both and ESPN only
+A.J.
+
 ## Game clock and ordering
 
 `sortPlaysChronologically(plays)` orders by game clock (period and time left,
@@ -585,8 +616,8 @@ and no completed game has a duplicate id (27,752 rows).
 
 Checked, ambiguous (left): a bare initial shared by two defenders on one
 team ("A.Johnson" for JAX's Antonio and Austin Johnson, "A.Terrell" for
-ATL's A.J. and Avieon Terrell) means only one was active, which the matcher
-cannot see; a muffed punt's kicking-team recovery credits; QB hits on "No
+ATL's A.J. and Avieon Terrell) usually means only one was active (settled since
+v9.8.6, see "Teammates the gamebook writes the same way"); a muffed punt's kicking-team recovery credits; QB hits on "No
 Play" snaps (see Penalties).
 
 ## Kicks filed under fumble slugs (v9.5 parser pass)
@@ -655,8 +686,38 @@ row, so left unchanged), and blocked field goals (out of scope).
   (`isSafetySummaryRow`).
 - **Blocked tries** on a touchdown row name the blocker in "extra point is
   Blocked (X)"; `parseDefensiveActors` reads it as `KICK_BLOCKER`.
-- **Unchanged, by evidence:** team `sack_yd` (see Scoring Call Sites), and the
-  rest listed in the audit report.
+- **Unchanged, by evidence:** the rest listed in the audit report.
+
+## Audit fixes, weeks 1–15 of 2026 (v9.8.6)
+
+Each rule has its real play in `tests/unit/playFeedStatFixes.test.mjs`.
+
+- **Sacks in the end zone** ("sacked in End Zone … SAFETY (X)", "Sacked by X in
+  the endzone for Safety") are sacks, and the safety is the defense's.
+- **Tackles on a turnover** (`readReturnDefense`): the runner's tacklers before
+  FUMBLES and the offense's tacklers on the return all count, and an offensive
+  player who strips the returner earns `idp_ff`. The tackle that ends the
+  offense's own fumble recovery counts for the defense.
+- **Loose snaps**: "reported in as eligible" and "Direct snap to X" notes are
+  skipped. A passer who drops the snap keeps the fumble however the play ends.
+  A recovery stopped with lost yards is a team `tkl_loss`.
+- **Team `sack_yd` on a strip-sack** (`getStripSackYards`) counts to the first
+  spot the loose ball was touched or recovered. The offense's own recovery
+  counts as the whole play, run included, unless a defender touched the ball
+  before a teammate got to it. A ball in the end zone counts to the goal line.
+- **Returns cut by a foul**: an interception uses the summary's return yards; a
+  kick return with a lateral stops at the spot of the foul.
+- **Illegal forward pass after a run**: the run stands, the throw does not.
+- **Teammate recoveries**: falling on a teammate's fumble is no carry and no
+  `idp_fr`, even for a two-way player.
+- **Tries**: a kick written twice is one kick, a stray period around it is
+  ignored, and an extra point the defense returns is a miss.
+- **Names**: surnames with a particle ("J.van den Berg"), flags with no player,
+  and flags under another first name no longer drop the play. Laterals are read
+  only from the ruling that stood.
+
+Known differences left: Nakobe Dean's tackle in week 2 (LV at LAC) and one
+loose-snap tackle for loss in week 9 (DEN at CAR) follow the text, not Sleeper.
 
 ## Game context, penalties, and the remaining shapes (v9.3.8, second pass)
 
@@ -706,4 +767,6 @@ Over weeks 6–9 of 2026 every one of 7,939 rows now parses.
 | Game status classifier and its wrappers | `tests/unit/nflGameStatus.test.mjs` | `node --test tests/unit/nflGameStatus.test.mjs` |
 | Possession correction itself | `tests/unit/nflFieldGeometry.test.mjs` | `node --test tests/unit/nflFieldGeometry.test.mjs` |
 | Compound fumbles, no-gain returns and picks, sacker-less sacks, kick recoveries, both-sides shared rows, several turnovers on one snap (completed-week regressions) | `tests/unit/playNormalizationFumbles.test.mjs` | `node --test tests/unit/playNormalizationFumbles.test.mjs` |
+| Weeks 1–15 audit fixes, one real play each | `tests/unit/playFeedStatFixes.test.mjs` | `node --test tests/unit/playFeedStatFixes.test.mjs` |
+| Teammates with the same initial or surname | `tests/unit/nflNamesakes.test.mjs` | `node --test tests/unit/nflNamesakes.test.mjs` |
 | First downs, laterals, penalties, aborted snaps and the other phase-2 rules, each from a completed-week row with Sleeper's values | `tests/unit/playParserSleeperParity.test.mjs` | `node --test tests/unit/playParserSleeperParity.test.mjs` |

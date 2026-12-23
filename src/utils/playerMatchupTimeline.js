@@ -1,6 +1,7 @@
 import { getLiveStatus, startLiveSession, getLiveGames, getLiveGamePlays } from '../api/liveApi.js';
 import { buildPlayEvents, buildStarterNameIndex } from './livePlaysFeed.js';
 import { getTeamAbbr } from './liveScoringFeed.js';
+import { readAppearance } from './nflPlays/namesakes.js';
 
 export function findPlayerTimelineGame(games, { season, week, team, opponent }) {
   const playerTeam = getTeamAbbr(team);
@@ -20,7 +21,8 @@ export function findPlayerTimelineGame(games, { season, week, team, opponent }) 
 
 // Index the whole NFL game, not only the selected player: ambiguous initials
 // must remain unmatched rather than crediting the selected player by default.
-export function buildPlayerTimelineEvents({ game, plays, playerId, players, team, scoringSettings }) {
+// `weeklyStats` (id → week entries) tells apart teammates who share one.
+export function buildPlayerTimelineEvents({ game, plays, playerId, players, team, scoringSettings, week = null, weeklyStats = null }) {
   if (!game || !players?.[playerId]) return [];
   const id = String(playerId);
   const teams = new Set([getTeamAbbr(game.home_team), getTeamAbbr(game.visitor_team)]);
@@ -33,6 +35,11 @@ export function buildPlayerTimelineEvents({ game, plays, playerId, players, team
     { [String(game.id)]: Array.isArray(plays) ? plays : [] },
     buildStarterNameIndex(roster), scoringSettings, positions,
     new Map([[String(game.id), game]]),
+    {
+      appearanceOf: weeklyStats && week != null
+        ? (rosterId) => readAppearance(weeklyStats[rosterId]?.find((entry) => Number(entry.week) === Number(week)))
+        : null,
+    },
   );
   const seen = new Set();
   return events.filter((event) => {
@@ -46,7 +53,7 @@ const defaultApi = { getLiveStatus, startLiveSession, getLiveGames, getLiveGameP
 const unavailable = (message) => ({ status: 'unavailable', message, events: [], stale: false });
 
 export async function loadPlayerMatchupTimeline(options, api = defaultApi) {
-  const { leagueId, season, week, playerId, players, team, opponent, scoringSettings, signal } = options;
+  const { leagueId, season, week, playerId, players, team, opponent, scoringSettings, weeklyStats, signal } = options;
   const checkAbort = () => {
     if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
   };
@@ -75,7 +82,7 @@ export async function loadPlayerMatchupTimeline(options, api = defaultApi) {
   const payload = await api.getLiveGamePlays(String(game.id), { signal });
   checkAbort();
   if (!Array.isArray(payload.data)) throw new Error('The play timeline response was incomplete.');
-  const events = buildPlayerTimelineEvents({ game, plays: payload.data, playerId, players, team, scoringSettings });
+  const events = buildPlayerTimelineEvents({ game, plays: payload.data, playerId, players, team, scoringSettings, week, weeklyStats });
   return {
     status: events.length ? 'ready' : 'empty', events,
     stale: payload.cache?.stale === true || payload.freshness?.stale === true,

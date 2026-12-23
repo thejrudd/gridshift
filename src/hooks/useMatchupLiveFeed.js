@@ -67,6 +67,7 @@ import {
 } from '../utils/livePlaysFeed.js';
 import { buildPlayerNumbers } from '../utils/nflPlays/playNarrative.js';
 import { canonicalTeam } from '../utils/nflPlays/fieldSpots.js';
+import { readAppearance } from '../utils/nflPlays/namesakes.js';
 import { createReconciliationState, reconcileLivePlays } from '../utils/liveReconciliation.js';
 import {
   buildPaceSeries,
@@ -1397,8 +1398,21 @@ export default function useMatchupLiveFeed({
   }, [starterPlayersById]);
 
   const starterNameIndex = useMemo(() => (
-    buildStarterNameIndex([...starterPlayersById].map(([id, player]) => ({ id, player })))
-  ), [starterPlayersById]);
+    buildStarterNameIndex([...starterPlayersById].map(([id, player]) => ({ id, player })), { players })
+  ), [players, starterPlayersById]);
+
+  // Which players who share a gamebook name the week's stat lines show, and
+  // on which side of the ball. Compared by value: the lines refresh every few
+  // seconds, and the play feed is rebuilt only when this answer changes.
+  const namesakeAppearancesKey = useMemo(() => JSON.stringify(
+    [...new Set([...starterNameIndex.namesakes ?? []].flatMap(([id, others]) => [id, ...others.map((entry) => entry.id)]).map(String))]
+      .sort()
+      .map((id) => [id, readAppearance(sleeperStatsByPlayer?.[id])]),
+  ), [sleeperStatsByPlayer, starterNameIndex]);
+  const appearanceOf = useMemo(() => {
+    const appearances = new Map(JSON.parse(namesakeAppearancesKey));
+    return (id) => appearances.get(String(id)) ?? null;
+  }, [namesakeAppearancesKey]);
 
   const finalGameIds = useMemo(() => (
     liveGames.filter((game) => isFinalGame(game)).map((game) => String(game.id))
@@ -1426,7 +1440,7 @@ export default function useMatchupLiveFeed({
     // never reach the feed, whatever order the requests settle in.
     const currentPlaysByGame = Object.fromEntries(Object.entries(playsByGame).filter(([gameId]) => gamesById.has(String(gameId))));
     const built = traceLiveWork('build play events', () => (
-      buildPlayEvents(currentPlaysByGame, starterNameIndex, activeScoringSettings, positionsById, gamesById, { playerNumbers })
+      buildPlayEvents(currentPlaysByGame, starterNameIndex, activeScoringSettings, positionsById, gamesById, { playerNumbers, appearanceOf })
     ), `${Object.keys(currentPlaysByGame).length} games`);
     if (!sandbox?.replay) return built;
     return built.map((event) => {
@@ -1434,7 +1448,7 @@ export default function useMatchupLiveFeed({
       const at = Number.isFinite(slate) ? sandbox.instantAt(slate) : null;
       return Number.isFinite(at) ? { ...event, at, timelineAt: at, slateProgress: slate } : event;
     });
-  }, [activeScoringSettings, gamesById, playerNumbers, playsByGame, positionsById, sandbox, starterNameIndex]);
+  }, [activeScoringSettings, appearanceOf, gamesById, playerNumbers, playsByGame, positionsById, sandbox, starterNameIndex]);
 
   const observedPlayPoints = useMemo(() => buildObservedPlayerPoints(playEvents), [playEvents]);
 

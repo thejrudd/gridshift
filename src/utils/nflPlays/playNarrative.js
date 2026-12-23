@@ -131,9 +131,13 @@ const GRAMMARS = [
   },
   {
     kind: 'sack',
-    pattern: rx(`(${NAME}) Sacked by (${NAME}) For (\\d+) Yd Loss`),
-    build: ([, passer, sacker, yards]) => ({
-      yards: -Number(yards),
+    // "Daniel Jones Sacked by Will Anderson Jr. For 7 Yd Loss for Safety", or
+    // "Jared Goff Sacked by Za'Darius Smith in the endzone for Safety" (the
+    // yardage is then in the official description).
+    pattern: rx(`(${NAME}) Sacked by (${NAME}) (?:For (\\d+) Yd Loss|in the end ?zone)( for Safety)?`),
+    build: ([, passer, sacker, yards, safety]) => ({
+      yards: yards == null ? null : -Number(yards),
+      safety: Boolean(safety),
       actors: [
         { role: PLAY_ROLES.PASSER, name: passer },
         { role: PLAY_ROLES.SACKER, name: sacker },
@@ -235,7 +239,7 @@ const GRAMMARS = [
   {
     // "Oluwafemi Oladejo 14 Yd return of blocked punt (J.Slye kick)".
     kind: 'blocked-kick-return',
-    pattern: rx(`(${NAME}) (\\d+) Yd return of blocked (punt|field goal|FG|kick)(?: \\([^)]*\\))?`),
+    pattern: rx(`(${NAME}) (\\d+) Yd [Rr]eturn of [Bb]locked ([Pp]unt|[Ff]ield [Gg]oal|FG|[Kk]ick)(?: \\([^)]*\\))?`),
     build: ([, returner, yards, kick]) => ({
       returnYards: Number(yards),
       kick: /punt/i.test(kick) ? 'punt' : 'field goal',
@@ -298,7 +302,9 @@ const SPOT_TEXT = FIELD_SPOT_PATTERN;
 const ABBREV = "[A-Z][A-Za-z.'’-]*\\.[A-Za-z.'’-]+";
 // A surname the gamebook writes with a space ("A.Van Ginkel"), where the name
 // is followed by a known word ("at", a bracket) that ends it.
-const ABBREV_SPACED = `${ABBREV}(?: [A-Z][A-Za-z'’-]+)?`;
+// Small words inside a surname stay lower case ("J.van den Berg").
+const SURNAME_PARTICLE = '(?:van|von|den|der|de|del|della|di|da|dos|du|la|le|ten|ter)';
+const ABBREV_SPACED = `${ABBREV}(?:(?: ${SURNAME_PARTICLE})* [A-Z][A-Za-z'’-]+)?`;
 
 /**
  * The part of the description that actually stands.
@@ -709,7 +715,7 @@ export function parsePassLaterals(rawText) {
 // with a space ("K.Van Noy", "L.Van Ness"). Without the spaced form a group
 // naming one such defender failed whole and dropped every tackler in it
 // (2026 week 3, MIN at TB: Sleeper credits K.Van Noy 5 tackles, the feed 1).
-const TACKLER_PART = /^[A-Z][A-Za-z.'’-]*\.[A-Za-z.'’-]+(?: [A-Z][A-Za-z'’-]+)*$/;
+const TACKLER_PART = new RegExp(`^${ABBREV}(?:(?: ${SURNAME_PARTICLE})* [A-Z][A-Za-z'’-]+)*$`);
 
 /**
  * Tacklers from the official description.
@@ -794,7 +800,7 @@ function cleanDefensiveName(value) {
     .replace(/^\d+-/, '')
     .replace(/[.,;:]+$/, '')
     .trim();
-  return DEFENSIVE_NAME.test(name) ? name : null;
+  return DEFENSIVE_NAME.test(name) || TACKLER_PART.test(name) ? name : null;
 }
 
 /**
@@ -807,7 +813,7 @@ function cleanDefensiveName(value) {
  * in an unfamiliar sentence is not returned.
  */
 export function parseDefensiveActors(rawText, { typeSlug = null } = {}) {
-  const text = authoritativeText(rawText);
+  const text = withoutThrowPastLine(authoritativeText(rawText));
   if (!text.trim()) return [];
 
   const actors = [];
@@ -850,7 +856,9 @@ export function parseDefensiveActors(rawText, { typeSlug = null } = {}) {
   // Several turnovers on one snap: each clause's forcer, recoverer, and the
   // tacklers of each return, with the side of the snap each one is on — a
   // tight end who strips the interception returner is the offense.
-  const compound = !kick && isCompoundTurnover(chain) && !/\blateral to\b/i.test(text);
+  const chained = !kick && Boolean(chain?.complete) && chain.events.some((event) => event.type === 'fumble')
+    && !/\blateral to\b/i.test(text);
+  const compound = chained && isCompoundTurnover(chain);
   if (compound) {
     chain.events.forEach((event) => {
       if (event.type !== 'fumble') return;
@@ -891,7 +899,7 @@ export function parseDefensiveActors(rawText, { typeSlug = null } = {}) {
     tacklers.forEach((name) => add(PLAY_ROLES.PASS_DEFENDER, name));
   } else if (sack) {
     const byClause = /\bsacked by (.+?)(?:\s+for\b|\s+at\b|[.,]|$)/i.exec(text)?.[1] ?? null;
-    const subjectClause = /^(?:\([^)]*\)\s*)?(.+?)\s+sacked\s+(?!at\b|for\b|ob\b)/i.exec(text)?.[1] ?? null;
+    const subjectClause = /^(?:\([^)]*\)\s*)?(.+?)\s+sacked\s+(?!at\b|for\b|ob\b|in\b)/i.exec(text)?.[1] ?? null;
     const explicit = cleanDefensiveName(byClause) ?? cleanDefensiveName(subjectClause);
     // "(sack split by Z.Allen and N.Bonitto)": a half sack each.
     // A spaced surname ("sack split by I.Pace and K.Van Noy") is read whole;
@@ -902,10 +910,12 @@ export function parseDefensiveActors(rawText, { typeSlug = null } = {}) {
     // A sack-fumble's last tackle group can be the one that stopped the
     // recovery return; the sack's own is the one before FUMBLES.
     else {
+      // A sack after the quarterback fell on a loose snap follows FUMBLES
+      // (W5 CLE at NYJ: D.Bailey's third sack in Sleeper's line).
       const fumbleAt = text.search(/\bFUMBLES\b/i);
-      (fumbleAt >= 0 ? parseTacklers(text.slice(0, fumbleAt)) : tacklers).forEach((name) => add(PLAY_ROLES.SACKER, name));
+      (fumbleAt >= 0 && text.search(/\bsacked\b/i) < fumbleAt ? parseTacklers(text.slice(0, fumbleAt)) : tacklers).forEach((name) => add(PLAY_ROLES.SACKER, name));
     }
-  } else if (compound) {
+  } else if (chained) {
     chain.baseTackleShares.forEach(({ name, share }) => add(PLAY_ROLES.TACKLER, name, { side: 'defense', share }));
   } else {
     parseTackleShares(text).forEach(({ name, share }) => add(PLAY_ROLES.TACKLER, name, { share }));
@@ -914,8 +924,18 @@ export function parseDefensiveActors(rawText, { typeSlug = null } = {}) {
   // and its own solo or assisted credit: a lone tackler of a return is solo
   // however many defenders the snap's first stop named (week 5 of 2026,
   // CIN at MIA: J.Chase and C.Johnson each a solo tackle in Sleeper's lines).
-  if (compound) {
-    chain.events.forEach((event) => event.tackleShares.forEach(({ name, share }) => add(PLAY_ROLES.TACKLER, name, { side: event.tacklerSide, share })));
+  // So does one lost fumble's return, and the run after the offense fell on
+  // its own: the stop before FUMBLES and the one after it are two tackles
+  // (W15 SF at LAC, "(N.Hobbs; M.Sigle). FUMBLES (N.Hobbs), RECOVERED by
+  // SF-N.Bosa … (J.Herbert)"; W1 GB at MIN, D.Orange after a recovered sack).
+  // On an incomplete pass the last group broke the pass up instead.
+  if (chained && !incomplete) {
+    chain.events.forEach((event) => event.tackleShares.forEach(({ name, share }) => {
+      // In on both stops, once alone: the play keeps one credit, the solo one.
+      const listed = actors.find((actor) => actor.role === PLAY_ROLES.TACKLER && actor.name === name);
+      if (listed && share === 'solo') listed.share = 'solo';
+      add(PLAY_ROLES.TACKLER, name, { side: event.tacklerSide, share });
+    }));
   }
 
   const tackledBy = /\btackled by (.+?)(?:[.,;]|$)/i.exec(text)?.[1] ?? null;
@@ -1004,8 +1024,14 @@ function splitTwoPointClause(shortText) {
   return { base, conversion: { good: null, actors: [] } };
 }
 
+// The summary can write one kick twice: "Cam Skattebo 4 Yd Rush (Ben Sauls
+// Kick) (Ben Sauls Kick)" (W15 CLE at NYG, W7 TB at CAR).
+function collapseRepeatedTry(shortText) {
+  return shortText.replace(/(\s*\([^()]+ (?:Kick|PAT failed|PAT blocked)\))\1+/gi, '$1');
+}
+
 function canonicalizeShortText(shortText) {
-  return shortText
+  return collapseRepeatedTry(shortText)
     // ESPN/BDL replace some defensive-touchdown play descriptions with the
     // scoring-summary form and append the ensuing conversion in parentheses:
     // "Wade Woodaz 80 Yd Interception Return (Ka'imi Fairbairn Kick)".
@@ -1015,7 +1041,9 @@ function canonicalizeShortText(shortText) {
     // Return, No Gain", "Alex Bachman Punt Return, No Gain".
     .replace(/ (Interception|Punt|Kickoff) Return, No Gain\b/gi, (_, kind) => ` 0 Yd ${kind} Return`)
     .replace(/ Rush, Loss of (\d+)(?: Yds?)?\b/i, (_, yards) => ` -${yards} Yd Rush`)
-    .replace(/ Rush, No Gain\b/i, ' 0 Yd Rush')
+    // Every one: a teammate who falls on the ball gets his own empty run after
+    // the carrier's ("Isaiah Davis Rush, No Gain … Geno Smith Rush, No Gain").
+    .replace(/ Rush, No Gain\b/gi, ' 0 Yd Rush')
     .replace(/ for Loss of (\d+) Yds?\b/i, (_, yards) => ` for -${yards} Yds`)
     .replace(/ for No Gain\b/i, ' for 0 Yds')
     .replace(/ for (-?\d+) Yd to /i, (_, yards) => ` for ${yards} Yds to `);
@@ -1065,6 +1093,12 @@ function stripPenaltySuffix(shortText, penalty) {
   // A spaced surname spans two tokens ("Lukas Van Ness": W2 GB at NYJ, the
   // flag swallowed B.Allen's catch).
   const named = Boolean(penalty?.name && /\./.test(penalty.name));
+  // A flag on the team, with no player, adds only its letters: "… to Jameson
+  // Williams TEN 12 Yd Pnlty" (W14 TEN at DET).
+  const last = tokens[tokens.length - 1];
+  if (penalty && !penalty.name && /^[A-Z]{2,3}$/.test(last) && canonicalTeam(last) === penalty.team) {
+    return tokens.slice(0, -1).join(' ');
+  }
 
   // A full name first (two to four words), then a lone surname: "… Antonio
   // Williams Osa Odighizuwa" drops "Osa Odighizuwa", not just "Odighizuwa".
@@ -1080,7 +1114,22 @@ function stripPenaltySuffix(shortText, penalty) {
     // Ramsey 15 Yd Pnlty": W2 PIT at NE); the name itself is the evidence.
     if (named && nameOnly == null && drop > 1) nameOnly = candidate;
   }
-  return nameOnly ?? head.trim();
+  if (nameOnly != null) return nameOnly;
+  // The flag can carry a legal first name the summary does not ("A.Ogletree"
+  // is "Drew Ogletree": W5 IND at PIT). The surname decides when the rest is a
+  // complete play.
+  if (named) {
+    const surname = penalty.name.replace(/^[^.]*\.\s*/, '');
+    const words = surname.split(/\s+/).length;
+    for (const drop of [2, 3, 4]) {
+      if (drop >= tokens.length) continue;
+      const dropped = tokens.slice(tokens.length - drop).filter((token) => !GENERATIONAL.has(letters(token)));
+      if (letters(dropped.slice(-words).join('')) !== letters(surname)) continue;
+      const candidate = tokens.slice(0, tokens.length - drop).join(' ').trim();
+      if (matchGrammar(canonicalizeShortText(candidate))) return candidate;
+    }
+  }
+  return head.trim();
 }
 
 // A flag the compact text writes first ("Talanoa Hufanga 5 Yd Pnlty Trevor
@@ -1177,7 +1226,8 @@ function buildSentence(kind, parsed, { touchdown, tacklerNames, penalty, kneel =
     case 'sack': {
       const sackers = parsed.actors.filter((actor) => actor.role === PLAY_ROLES.SACKER).map((actor) => actor.name);
       const loss = gain < 0 ? ` for a loss of ${yardPhrase(gain)}` : gain === 0 ? ' for no loss' : '';
-      return sackers.length ? `${listNames(sackers)} sacked ${first.name}${loss}.` : `${first.name} was sacked${loss}.`;
+      const safety = parsed.safety ? `${loss ? ' and' : ' for'} a safety` : '';
+      return sackers.length ? `${listNames(sackers)} sacked ${first.name}${loss}${safety}.` : `${first.name} was sacked${loss}${safety}.`;
     }
     case 'aborted-snap':
       return `${first.name} fumbled the snap.`;
@@ -1295,6 +1345,21 @@ const BALL_CARRIER_ROLES = Object.freeze({
   punt: PLAY_ROLES.RETURNER,
   'aborted-snap': PLAY_ROLES.FUMBLER,
 });
+
+// A quarterback who ran past the line and then threw: the throw is the foul
+// and never happened, the run stands ("Trevor Lawrence 2 Yd Rush Trevor
+// Lawrence Incomplete Pass": W1 CLE at JAX, W11 JAX at NYG, W11 LV at DEN;
+// Sleeper has the carry and no attempt).
+const RUN_THEN_THROW = new RegExp(`^((${NAME}) -?\\d+ Yd Rush) \\2 (?:Incomplete Pass|Pass Complete)\\b.*$`);
+const THROW_AFTER_RUN = new RegExp(`(\\b(${ABBREV})\\b[^.]*? (?:to|ran ob at|pushed ob at) ${SPOT_TEXT} for (?:-?\\d+ yards?|no gain)[^.]*\\.)\\s*\\2 pass\\b[^]*?(?=PENALTY on|$)`);
+
+function isThrowPastLine(penalty) {
+  return Boolean(penalty && !penalty.declined && /^Illegal Forward Pass$/i.test(penalty.infraction));
+}
+
+function withoutThrowPastLine(text) {
+  return isThrowPastLine(parsePenaltyClause(text)) && !/\bFUMBLES\b/.test(text) ? text.replace(THROW_AFTER_RUN, '$1 ') : text;
+}
 
 function matchGrammar(text) {
   for (const grammar of GRAMMARS) {
@@ -1464,7 +1529,7 @@ function isSnapFumbleFirst(rawText) {
   if (at < 0) return false;
   const before = text.slice(0, at)
     .replace(/^\s*(?:\([^)]*\)\s*)?/, '')
-    .replace(/^(?:[^.]*\breported in as eligible\.\s*)+/i, '');
+    .replace(new RegExp(`^(?:(?:${ABBREV_SPACED} reported in as eligible|Direct snap to ${ABBREV_SPACED})\\.\\s*)+`, 'i'), '');
   return new RegExp(`^(?:${ABBREV})(?: Aborted\\.\\s*(?:${ABBREV}))?\\s*(?:to ${SPOT_TEXT} for (?:-?\\d+ yards?|no gain)\\.\\s*)?$`).test(before.trim());
 }
 
@@ -1877,8 +1942,12 @@ export function parsePlayNarrative(play) {
   }
 
   // The provider has sent the literal string "null" for a missing compact text.
-  const providedShort = String(play.shortText ?? '').trim().replace(/\s+/g, ' ');
-  const { base: playShortText, conversion } = splitTwoPointClause(/^(?:null|undefined)$/i.test(providedShort) ? '' : providedShort);
+  // Some summaries also carry a stray period around the try: "return of blocked
+  // punt. (Jake Elliott Kick)" (W12 PHI at DAL), "(Andre Szmyt Kick)." (W1 CLE
+  // at JAX, where it made the kicker the receiver).
+  const providedShort = String(play.shortText ?? '').trim().replace(/\s+/g, ' ')
+    .replace(/\.?( \([^()]+ (?:Kick|PAT failed|PAT blocked)\))\.?$/i, '$1');
+  const { base: playShortText, conversion } = splitTwoPointClause(/^(?:null|undefined)$/i.test(providedShort) ? '' : collapseRepeatedTry(providedShort));
   const shortText = playShortText;
   const rawText = String(play.rawText ?? play.description ?? '');
   // The flag that stands: a replay reversal can overturn a "No Play" (W3
@@ -1903,7 +1972,8 @@ export function parsePlayNarrative(play) {
   const stripped = penalty
     ? stripPenaltySuffix(stripDeclinedPenalty(compactPlay), penalty)
     : stripDeclinedPenalty(compactPlay);
-  const base = canonicalizeShortText(stripped);
+  const canonical = canonicalizeShortText(stripped);
+  const base = isThrowPastLine(penalty) ? canonical.replace(RUN_THEN_THROW, '$1') : canonical;
 
   // More than one turnover on the snap, or a defensive score whose summary
   // replaced the play: read through the gamebook's turnover chain.
@@ -1978,7 +2048,9 @@ export function parsePlayNarrative(play) {
       ?? new RegExp(`(${ABBREV}) \\(didn't try to advance\\)`, 'i').exec(standingText)?.[1]
       ?? null;
   }
-  const touchdown = slug.includes('touchdown') || /TOUCHDOWN/.test(rawText);
+  // A flag can take the score away and leave the yards; a "No Play" keeps the
+  // word, so its sentence can say which score was called back.
+  const touchdown = slug.includes('touchdown') || /TOUCHDOWN(?! NULLIFIED)|TOUCHDOWN NULLIFIED[^]*\bNo Play\b/.test(rawText);
   // The compact text spells a kneel-down as an ordinary "-1 Yd Rush"; only the
   // gamebook sentence ("J.Love kneels to GB 34 for -1 yards.") says otherwise.
   const kneel = kind === 'rush' && !touchdown && /\bkneels?\b/i.test(rawText);
@@ -2051,7 +2123,10 @@ export function parsePlayNarrative(play) {
       if (last) parsed.yards = last[2] ? 0 : Number(last[1]);
     }
     if (fumble.recoverer && ![...parsed.actors, ...fumbleActors].some((actor) => actor.name === fumble.recoverer)) {
-      fumbleActors.push({ role: PLAY_ROLES.RECOVERER, name: fumble.recoverer });
+      // Lower-case "recovered by": the ball did not change hands, so nobody
+      // earned a recovery (W15 JAX at HOU, T.Hunter on Q.Ewers' loose snap).
+      const kept = chain?.complete && !chain.kick && chain.changes === 0;
+      fumbleActors.push({ role: PLAY_ROLES.RECOVERER, name: fumble.recoverer, ...(kept ? { ownRecovery: true } : {}) });
     }
   }
   // The compact interception text names only the defender. The thrower is in

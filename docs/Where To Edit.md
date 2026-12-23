@@ -247,6 +247,7 @@ Read first: [[Statistics Scores]] before production data wiring.
 | `src/utils/nflPlays/fieldSpots.js` | Shared NFL gamebook spot grammar, signed end-zone coordinates, and canonical team abbreviations |
 | `src/utils/nflPlays/playNarrative.js` | Play text → sentence + actor list; add play types as grammars, never loosen the `confident: false` fallback |
 | `src/utils/nflPlays/playerNameIndex.js` | Name variants and ambiguity rules (`livePlaysFeed.buildStarterNameIndex` adapts it for Fantasy Live) |
+| `src/utils/nflPlays/namesakes.js` | Teammates the gamebook writes the same way: same-game spellings, the week's stat lines, and namesakes outside a starters-only index |
 | `src/utils/nflPlays/participants.js` | ESPN per-game participant and headshot resolution |
 | `src/utils/nflPlays/fieldGeometry.js` | Field coordinates (`fieldX`), play classification, trajectories, kick helper, `isScoringPlay()`, `playColor()`, `getOffenseTeam()` (single owner of possession correction) |
 | `src/utils/nflPlays/playPresentation.js`, `latestPlayPresentation.js` | Shared outcome tags, compact scorecard projection |

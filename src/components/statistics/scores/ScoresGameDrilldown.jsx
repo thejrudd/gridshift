@@ -17,6 +17,7 @@ import { getNflTeamLogoUrl } from '../../../utils/companionAssetVisuals';
 import { getScoreNetworkLabel } from '../../../utils/statisticsBroadcasts';
 import { formatPlayerMeasurements } from '../../../utils/playerMeasurements.js';
 import { deriveEspnEventId, fetchGameParticipants } from '../../../utils/nflPlays/participants.js';
+import { withNamesakeEvidence } from '../../../utils/nflPlays/namesakes.js';
 import { lookupPlayerByName } from '../../../utils/nflPlays/playerNameIndex.js';
 import { getLatestPlayPresentation } from '../../../utils/nflPlays/latestPlayPresentation.js';
 import { sortPlaysChronologically } from '../../../utils/playByPlay/playOrder.js';
@@ -1034,7 +1035,7 @@ export default function ScoresGameDrilldown({
   // Player photos for the play feed and box score. Best-effort and entirely non-blocking:
   // if ESPN is unreachable or the event id can't be derived, plays still render,
   // just without faces.
-  const [participants, setParticipants] = useState(null);
+  const [resolvedParticipants, setParticipants] = useState(null);
   const providerPlays = visibleDetailState.data?.plays;
   const espnEventId = useMemo(() => deriveEspnEventId(providerPlays ?? []), [providerPlays]);
   useEffect(() => {
@@ -1049,6 +1050,13 @@ export default function ScoresGameDrilldown({
     });
     return () => { cancelled = true; };
   }, [espnEventId, game.away?.id, game.home?.id, game.status]);
+  const participants = useMemo(
+    () => withNamesakeEvidence(resolvedParticipants, {
+      texts: (providerPlays ?? []).map((play) => play?.rawText ?? play?.text),
+      teams: [game.away?.id, game.home?.id],
+    }),
+    [game.away?.id, game.home?.id, providerPlays, resolvedParticipants],
+  );
 
   const detail = useMemo(
     () => fixtureData

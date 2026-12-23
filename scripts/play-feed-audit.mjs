@@ -14,6 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { readAppearance } from '../src/utils/nflPlays/namesakes.js';
 import { buildPlayEvents, buildStarterNameIndex } from '../src/utils/livePlaysFeed.js';
 import { getTeamAbbr } from '../src/utils/liveScoringFeed.js';
 import { canonicalTeam } from '../src/utils/nflPlays/fieldSpots.js';
@@ -242,7 +243,9 @@ export function auditGame({ game, plays, players, sleeperStats, espnLines = null
     .filter(([id, player]) => playedFor.has(String(id)) || teams.has(getTeamAbbr(player?.team)))
     .map(([id, player]) => ({ id: String(id), player: playedFor.has(String(id)) ? { ...player, team: playedFor.get(String(id)) } : player }));
   const positions = new Map(roster.map(({ id, player }) => [id, player.position]));
-  const events = buildPlayEvents({ [String(game.id)]: plays }, buildStarterNameIndex(roster), AUDIT_SCORING, positions, new Map([[String(game.id), game]]));
+  const events = buildPlayEvents({ [String(game.id)]: plays }, buildStarterNameIndex(roster), AUDIT_SCORING, positions, new Map([[String(game.id), game]]), {
+    appearanceOf: (id) => readAppearance(sleeperStats?.[id]),
+  });
 
   const lines = new Map();
   for (const event of events) {

@@ -1885,3 +1885,14 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Bracket scores show in every open week** - Scores and results no longer go missing when Sleeper's weekly pairings differ from the bracket.
 - **Stat corrections reach the bracket** - An open League Standings page keeps checking a scored week until Sleeper records every result.
 - **Game-week export standings stop at the regular season** - Playoff games no longer change records, points, or seeds in the export.
+
+## v9.8.6 - Play Feed Credit Fixes
+*2026-12-23*
+
+- **Teammates who share a last name keep their own plays** - The play feed tells apart teammates such as A.J. and Avieon Terrell. A starter no longer gets a teammate's plays. When a finished game does not show who made the play, neither teammate gets credit.
+- **Tackles after a turnover count** - A quarterback or other offensive player who tackles or strips the returner gets the credit, and so do the defenders on each part of the play.
+- **Sacks in the end zone count as safeties** - The defense gets the sack and the safety.
+- **Dropped snaps are credited correctly** - Notes before a loose snap no longer hide the fumble, and a stop behind the line counts as a tackle for loss.
+- **Team defense yards match more often** - Sack yards on fumbles, and returns cut short by a penalty, now stop at the correct spot.
+- **Kicks are credited correctly** - Blocked field goals returned for a touchdown, extra points the defense returns, and extra points the play text repeats now score as they should.
+- **Forced fumbles show in the points breakdown** - A forced fumble by an offensive player has its own row in the scoring play card.
