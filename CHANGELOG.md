@@ -1896,3 +1896,8 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Team defense yards match more often** - Sack yards on fumbles, and returns cut short by a penalty, now stop at the correct spot.
 - **Kicks are credited correctly** - Blocked field goals returned for a touchdown, extra points the defense returns, and extra points the play text repeats now score as they should.
 - **Forced fumbles show in the points breakdown** - A forced fumble by an offensive player has its own row in the scoring play card.
+
+## v9.8.7 - Defense Tier Bars Fix
+*2026-12-24*
+
+- **Vs defense tier** - The points-per-game bars in the Fantasy Matchups player drilldown show again for quarterbacks, wide receivers, and tight ends. One game without a completed pass had hidden them for the whole league.

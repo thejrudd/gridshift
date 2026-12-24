@@ -292,6 +292,24 @@ describe('defense performance completeness and eligibility boundaries', () => {
     assert.equal(incomplete.overall.games, 3);
   });
 
+  it('counts a game with pass attempts but no completions as zero receiving yards', () => {
+    const weeklyStats = stats();
+    // Sleeper omits zero stats: Tampa Bay went 0-for-3 in Week 8 of 2026.
+    const withWeek2 = line => ({ ...weeklyStats, T4: weeklyStats.T4.map(row => (row.week === 2 ? { week: 2, team: 'T4', gp: 1, rush_yd: 324, ...line } : row)) });
+    const build = line => buildPlayerDefensePerformance({ playerId: 'T1', oppTeam: 'T5', players, weeklyStats: withWeek2(line), scheduleMap: { 1: slate(), 2: slate(), 3: slate() }, scoringSettings: DEFAULT_SCORING }).metrics[0];
+
+    const shutout = build({ pass_att: 3 });
+    assert.equal(shutout.coverageReason, null);
+    assert.equal(shutout.opponent.games, 3);
+    assert.equal(shutout.opponent.perGame, 80 / 3);
+    assert.equal(shutout.buckets.reduce((sum, bucket) => sum + bucket.games, 0), 3);
+
+    // Without proof that no pass was caught, the yards are missing, not zero.
+    for (const line of [{}, { pass_att: 3, pass_cmp: 1 }, { pass_att: 3, pass_yd: 12 }, { pass_att: 3, rec: 1 }]) {
+      assert.ok(build(line).coverageReason, JSON.stringify(line));
+    }
+  });
+
   it('does not count bye rows, string zero games, or unknown schedule opponents', () => {
     const weeklyStats = stats();
     weeklyStats.T0 = [{ week: 1, team: 'T0', rush_yd: 0, gp: '0' }, { week: 2, team: 'BYE', rush_yd: 200 }, { week: 3, team: 'T0', rush_yd: -5, gp: 1 }];

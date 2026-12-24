@@ -185,6 +185,25 @@ export function buildPlayerFormRows({
     .sort((left, right) => left.week - right.week);
 }
 
+/**
+ * Sleeper omits zero stats, so a team that completes no pass has no receiving
+ * yards on any row. Recorded attempts without a completion, reception, or
+ * passing yards prove a true zero; anything less stays missing coverage.
+ */
+function recordPassingEvidence(passingByTeam, team, entry) {
+  const attempted = Number(entry?.pass_att) > 0;
+  const caught = Number(entry?.pass_cmp) > 0 || Number(entry?.rec) > 0 || Boolean(Number(entry?.pass_yd));
+  if (!attempted && !caught) return;
+  if (!passingByTeam.has(team)) passingByTeam.set(team, new Map());
+  const byWeek = passingByTeam.get(team);
+  const week = asWeek(entry.week);
+  const current = byWeek.get(week);
+  byWeek.set(week, {
+    attempted: attempted || Boolean(current?.attempted),
+    caught: caught || Boolean(current?.caught),
+  });
+}
+
 function buildDefenseRows({ metric, completedWeeks, weeklyStats, players, scheduleMap, scoringSettings }) {
   const offenseTable = getCachedOffenseAllowedTable(
     weeklyStats,
@@ -196,13 +215,16 @@ function buildDefenseRows({ metric, completedWeeks, weeklyStats, players, schedu
   const rowsByTeam = new Map();
 
   const observedByTeam = new Map();
+  const passingByTeam = new Map();
   for (const [id, playerWeeks] of Object.entries(weeklyStats)) {
     const player = players[id];
     if (!player || !['QB', 'RB', 'WR', 'TE', 'K'].includes(player.position) || !Array.isArray(playerWeeks)) continue;
     for (const entry of playerWeeks) {
-      const value = entry?.[metric.statMode];
-      if ((entry?.gp != null && Number(entry.gp) === 0) || value == null || value === '' || !Number.isFinite(Number(value))) continue;
+      if (entry?.gp != null && Number(entry.gp) === 0) continue;
       const team = getHeatmapPlayerGameTeam(entry, player, playerWeeks);
+      if (metric.statMode === 'rec_yd') recordPassingEvidence(passingByTeam, team, entry);
+      const value = entry?.[metric.statMode];
+      if (value == null || value === '' || !Number.isFinite(Number(value))) continue;
       if (!observedByTeam.has(team)) observedByTeam.set(team, new Set());
       observedByTeam.get(team).add(asWeek(entry.week));
     }
@@ -214,7 +236,9 @@ function buildDefenseRows({ metric, completedWeeks, weeklyStats, players, schedu
       const defenseTeam = normalizedTeam(rawDefenseTeam);
       const offenseTeam = normalizedTeam(scheduleEntry?.opp);
       if (!defenseTeam || !offenseTeam) continue;
-      const observed = observedByTeam.get(offenseTeam)?.has(week) ?? false;
+      const passing = passingByTeam.get(offenseTeam)?.get(week);
+      const observed = (observedByTeam.get(offenseTeam)?.has(week) ?? false)
+        || Boolean(passing?.attempted && !passing.caught);
       const row = rowsByTeam.get(defenseTeam) ?? {
         team: defenseTeam,
         games: 0,

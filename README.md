@@ -47,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8.6 — Play Feed Credit Fixes.** The play feed now tells apart teammates who share a last name, and it credits unusual plays more accurately. These include tackles after turnovers, sacks in the end zone, dropped snaps, and blocked kicks. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.7 — Defense Tier Bars Fix.** The Vs defense tier bars in the Fantasy Matchups player drilldown show again for quarterbacks, wide receivers, and tight ends. A game in which a team completes no passes no longer hides them for the whole league. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 
