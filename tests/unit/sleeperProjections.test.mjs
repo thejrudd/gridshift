@@ -59,3 +59,15 @@ test('maps Sleeper projections by player ID and ignores unknown players', () => 
   assert.equal(mapped.size, 1);
   assert.equal(mapped.get('13377').projected, 5);
 });
+
+test('team defense punt return yards come from the field that matches real games', () => {
+  const stats = { def_kr_yd: 72, def_pr_yd: 87, pr_yd: 15 };
+  const scoring = { ...DEFAULT_SCORING, def_kr_yd: 0.1, def_pr_yd: 0.1, pr_yd: 0.1 };
+  const defense = buildSleeperProjection({ player_id: 'HOU', stats, player: { position: 'DEF' } }, scoring);
+  assert.equal(defense.projected, 8.7);
+  assert.equal(defense.projectedStats.def_pr_yd, 15);
+  assert.equal(defense.projectedStats.pr_yd, undefined);
+  // The provider row is left alone, and a player keeps his own return yards.
+  assert.equal(stats.def_pr_yd, 87);
+  assert.equal(buildSleeperProjection({ player_id: '1', stats: { pr_yd: 20 }, player: { position: 'WR' } }, scoring).projected, 2);
+});

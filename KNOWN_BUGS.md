@@ -15,6 +15,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Projected points for a team defense were too high in leagues that score punt return yards, when the projection came from Sleeper. This also raised the projected team total in Fantasy Matchups. | v9.8.8 |
 | The Fantasy Matchups player drilldown hid the Vs defense tier bars for every quarterback, wide receiver, and tight end after one NFL team finished a game without a completed pass. | v9.8.7 |
 | The Fantasy Live play feed missed or misplaced credit on unusual plays: tackles after turnovers, sacks in the end zone, dropped snaps, blocked kicks, returns cut short by a penalty, and team sack yards on fumbles. | v9.8.6 |
 | The Fantasy Live play feed mixed up teammates who share a surname. A player could miss his own plays, or a starter could get a teammate's plays. | v9.8.6 |

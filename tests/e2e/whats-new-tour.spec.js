@@ -175,11 +175,14 @@ test(HISTORICAL_TOUR_TEST, async ({ page }) => {
   // "Browse Every Linked Season" step shows; otherwise the step's anchor never
   // appears and the tour skips it after its 10s anchor timeout. Accept either.
   const isDraftCopy = (text) => text?.includes('2025 Historical Draft Results') || text?.includes('Review 2025 Draft History');
+  // Keep the text the poll accepted: the tooltip can redraw while the season
+  // loads, so a second read could miss the step and never click past it.
+  let shownText = '';
   await expect.poll(async () => {
-    const text = await tour.textContent();
-    return isDraftCopy(text) || text?.includes('Browse Every Linked Season');
+    shownText = (await tour.textContent()) ?? '';
+    return isDraftCopy(shownText) || shownText.includes('Browse Every Linked Season');
   }, { timeout: 25_000 }).toBe(true);
-  if ((await tour.textContent())?.includes('Browse Every Linked Season')) {
+  if (shownText.includes('Browse Every Linked Season')) {
     await tour.getByRole('button', { name: 'Next' }).click();
   }
   await expect.poll(async () => isDraftCopy(await tour.textContent()), { timeout: 25_000 }).toBe(true);

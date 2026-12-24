@@ -146,6 +146,7 @@ The live layer inside Fantasy Matchups (the separate Live tab was retired; `/fan
 | `src/components/companion/matchup/MatchupPlayerHoverCard.jsx` | Desktop starter hover card (season / live / final) |
 | `src/components/companion/TeamScoringDrilldown.jsx` / `.css` | Team scoring drilldown from a team scorecard (Projection board / Scoreboard / Beat or missed) |
 | `src/components/companion/matchup/MatchupPointSourcesCard.jsx`, `src/utils/matchupPointSources.js` | Scorecard hover card: points by position (projected pregame, scored so far live, official vs projection final), summing to the masthead total |
+| `src/utils/defensiveScoringMatchup.js`, `src/components/companion/drilldown/DefensiveMatchup.jsx` | Player drilldown for team defenses and IDP: scoring groups, week breakdown, opponent ranks and tiers |
 | `src/utils/teamScoringDrilldownModel.js` | Team drilldown model: lineup spots, grouped projected/actual categories, totals matching the masthead |
 | `src/utils/livePlaysFeed.js` | Starter roles over the shared actor matcher, feed events, play → 0..1 game progress (`getPlayProgress()`); play normalization, actor matching, ordering, clock maths, and stat deltas come from `playByPlay/` |
 | `scripts/play-feed-audit.mjs` (`npm run audit:plays`) | Rebuilds completed weeks' stat lines from the play feed and diffs them against official stats; read [[Play Feed Audit]] before changing play parsing or pricing |

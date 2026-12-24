@@ -142,3 +142,46 @@ export function buildFixture({ phase = 'pregame', source = 'balldontlie', bench 
     },
   };
 }
+
+export const DEFENDER_SCORING = {
+  // A league that scores only special teams for its team defenses.
+  returns: { def_kr_yd: 1 / 12, def_pr_yd: 1 / 15, def_st_td: 6, def_st_ff: 3, def_st_fum_rec: 3, def_st_tkl_solo: 0.5 },
+  dst: { sack: 1, int: 2, fum_rec: 2, def_td: 6, pts_allow_0: 10, pts_allow_1_6: 7, pts_allow_7_13: 4, pts_allow_14_20: 1, pts_allow_28_34: -1, pts_allow_35p: -4, blk_kick: 2 },
+  lb: { idp_tkl_solo: 1.4, idp_tkl_ast: 0.8, idp_tkl_loss: 2.2, idp_sack: 4.4, idp_sack_yd: 0.2, idp_qbhit: 1, idp_pd: 5, idp_int: 6.5, idp_ff: 4.5, bonus_tkl_10p: 0.5 },
+};
+
+/** Turns the featured player into a team defense or linebacker, with a full league of peers. */
+export function applyDefender(fixture, kind, { opener = false } = {}) {
+  const rand = random(11);
+  const count = (max, chance = 1) => (rand() < chance ? Math.round(rand() * max) : 0);
+  const { players, scheduleMap } = fixture.sleeper;
+  const { playerId } = fixture.props;
+  const position = kind === 'lb' ? 'LB' : 'DEF';
+  const lines = {
+    returns: () => ({ def_kr_yd: 40 + count(120), def_pr_yd: count(50), def_st_tkl_solo: 1 + count(4) }),
+    dst: () => {
+      const allowed = count(42);
+      const bracket = [[0, '0'], [6, '1_6'], [13, '7_13'], [20, '14_20'], [27, '21_27'], [34, '28_34'], [Infinity, '35p']].find(([limit]) => allowed <= limit)[1];
+      return { sack: 1 + count(4), int: count(2), fum_rec: count(1), pts_allow: allowed, [`pts_allow_${bracket}`]: 1, blk_kick: count(1, 0.2) };
+    },
+    lb: () => {
+      const sacks = count(1);
+      return { idp_tkl_solo: 2 + count(6), idp_tkl_ast: 1 + count(4), idp_tkl_loss: count(2), idp_sack: sacks, idp_sack_yd: sacks * 7, idp_qbhit: sacks + count(1), idp_pd: count(2), idp_int: count(1, 0.2), idp_ff: count(1, 0.3) };
+    },
+  }[kind];
+  const entry = (team, week) => ({ week, team, opp: scheduleMap[week][team].opp, gp: 1, ...Object.fromEntries(Object.entries(lines()).filter(([, value]) => value)) });
+  const played = opener ? 0 : fixture.props.enrichedPlayer.gameStarted ? WEEK : WEEK - 1;
+  const add = (id, team, player) => {
+    players[id] = { ...player, position, team };
+    fixture.sleeper.weeklyStats[id] = Array.from({ length: played }, (unused, index) => entry(team, index + 1));
+  };
+  TEAMS.filter(team => team !== 'CIN').forEach(team => add(`${team}-defender`, team, { full_name: `${team} Defender` }));
+  add(playerId, 'CIN', position === 'DEF' ? { first_name: 'Cincinnati', last_name: 'Bengals' } : { full_name: 'Test Linebacker' });
+  fixture.sleeper.activeScoringSettings = DEFENDER_SCORING[kind];
+  fixture.timeline.events = [];
+  fixture.props.benchComparison = null;
+  const projectedStats = { returns: { def_kr_yd: 90, def_pr_yd: 20, def_st_tkl_solo: 2 }, dst: { sack: 2.5, int: 1, fum_rec: 0.5 }, lb: { idp_tkl_solo: 5, idp_tkl_ast: 3, idp_sack: 0.4 } }[kind];
+  const projected = Math.round(Object.entries(projectedStats).reduce((sum, [key, value]) => sum + value * DEFENDER_SCORING[kind][key], 0) * 10) / 10;
+  fixture.props.projection = { projected, min: opener ? null : projected * 0.6, max: opener ? null : projected * 1.5, projectedStats, factors: { source: 'sleeper' } };
+  fixture.props.enrichedPlayer = { ...fixture.props.enrichedPlayer, opponentFantasyContext: null, rank: { rank: 7, posCount: 32, posLabel: position } };
+}

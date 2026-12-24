@@ -20,6 +20,7 @@ import {
   matchupNumber,
   resolvePlayerDisplayProjection,
 } from '../../utils/playerMatchupPresentation.js';
+import { buildDefensiveMatchup, groupDefensiveRows } from '../../utils/defensiveScoringMatchup.js';
 import { buildPlayerDefensePerformance } from '../../utils/playerDefensePerformance.js';
 import { computeWeeklyPositionalRanks } from '../../utils/projectionEngine.js';
 import { buildPlayerMatchupBenchOption } from '../../utils/playerMatchupBenchOption.js';
@@ -39,6 +40,7 @@ import {
 import { getLiveGameProgress } from '../../utils/matchupReplay.js';
 import { getSleeperPlayerName } from '../../utils/liveScoringFeed.js';
 import { BridgeChart, CategoryShiftChart, OutlookChart, PaceChart, RankStrip, Ring, StatLineBars, TierChart, WeekColumns } from './drilldown/DrilldownCharts.jsx';
+import { DefensiveGroupRanks, DefensiveWeekBreakdown } from './drilldown/DefensiveMatchup.jsx';
 import { fmt, sgn, statTone } from './drilldown/drilldownChartUtils.js';
 import { usePlayerMatchupTimeline } from '../../hooks/usePlayerMatchupTimeline.js';
 import { useCoalescedReveal } from '../../hooks/useCoalescedReveal.js';
@@ -349,6 +351,24 @@ function Section({ title, meta, proposed = false, span = false, slot, children, 
 
 function Legend({ items }) {
   return <div className="pdd-lg">{items.filter(Boolean).map(item => <span key={item.label}><i className={item.kind} style={item.style} />{item.label}</span>)}</div>;
+}
+
+/** Tier averages as TierChart columns, with each game listed in the tooltip. */
+function buildTierBuckets(tiers, noun) {
+  return tiers.map((tier) => {
+    const games = tier.gameRows ?? [];
+    const name = `${tier.label} ${noun}`;
+    return {
+      id: tier.id,
+      label: tier.label,
+      ppg: tier.ppg,
+      games: tier.games,
+      tipTitle: `${name} · ${tier.games} ${tier.games === 1 ? 'game' : 'games'}`,
+      tipValue: tier.ppg == null ? null : `${formatNumber(tier.ppg)} pts per game`,
+      lines: games.map(row => `W${row.week} ${matchupLabel(row.opponent, row.isHome)} · ${formatNumber(row.points)} pts`),
+      ariaLabel: `${name}: ${tier.ppg == null ? 'no games' : `${formatNumber(tier.ppg)} points per game`}${games.length ? `. ${games.map(row => `Week ${row.week} ${matchupLabel(row.opponent, row.isHome)} ${formatNumber(row.points)}`).join(', ')}` : ''}`,
+    };
+  });
 }
 
 function PlayList({ events }) {
@@ -783,6 +803,18 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     current: settledPoints == null ? null : { points: settledPoints, rows: breakdown, entry: weekEntry, opponent: enrichedPlayer?.oppTeam ?? null, isHome: enrichedPlayer?.isHome ?? null },
     tierByWeek,
   }), [peerModel, weeklyStats, playerId, scoring, position, week, settledPoints, breakdown, weekEntry, enrichedPlayer?.oppTeam, enrichedPlayer?.isHome, tierByWeek]);
+  // Team defenses and IDP players: points by scoring group and what opponents
+  // allow in each. Null for every other position.
+  const defensive = useMemo(() => buildDefensiveMatchup({
+    position,
+    oppTeam: enrichedPlayer?.oppTeam ?? null,
+    playerWeeks: weeks.prior,
+    weeklyStats,
+    players,
+    scheduleMap,
+    scoringSettings: scoring,
+    currentWeek: week,
+  }), [position, enrichedPlayer?.oppTeam, weeks, weeklyStats, players, scheduleMap, scoring, week]);
   const recent = useMemo(() => weeks.prior.slice(-(DRILLDOWN_FORM_WEEKS - 1)), [weeks]);
   const currentRows = weeks.current?.rows ?? breakdown;
   const projectedRows = projectedBreakdown?.rows;
@@ -893,10 +925,14 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
   const columnsSource = isPregame ? recent : phase === 'final' ? [...recent, ...(weeks.current ? [weeks.current] : [])] : [];
   const selectedWeek = link.week ?? Number(week);
   const metricFor = row => (link.use === 'snaps' ? row.snapShare : getStatLinePoints(lineByWeek.get(row.week), link.stat));
+  // A stat filter shows that stat alone, so only the unfiltered columns stack.
+  const stacked = Boolean(defensive && !link.stat && !link.use);
+  const defensiveGroups = row => groupDefensiveRows(row.rows, defensive.pool, row.points);
   const columns = columnsSource.map(row => ({
     week: row.week,
     opp: row.opponent,
-    value: metricFor(row),
+    value: stacked ? row.points : metricFor(row),
+    segments: stacked ? defensiveGroups(row).map(group => ({ id: group.id, value: group.pts, color: group.color })) : null,
     current: phase === 'final' && row.week === Number(week),
     ariaLabel: `Week ${row.week} ${matchupLabel(row.opponent, row.isHome)}${phase === 'final' && row.week === Number(week) ? ', this week' : ''}`,
   }));
@@ -909,6 +945,8 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
       ariaLabel: `Week ${week} ${matchupLabel(enrichedPlayer?.oppTeam, enrichedPlayer?.isHome)}, projected`,
     });
   }
+  // This week can score in a group that no earlier week did.
+  const stackedLegend = stacked ? [...new Map([...defensive.groups, ...columnsSource.flatMap(defensiveGroups)].map(group => [group.id, group])).values()] : [];
   const columnAverage = link.use === 'snaps'
     ? mean(weeks.prior.map(row => row.snapShare))
     : mean(weeks.prior.map(row => getStatLinePoints(lineByWeek.get(row.week), link.stat)));
@@ -925,7 +963,12 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     referenceLine?.total ?? 0,
     1,
   );
-  const selectWeek = weekNumber => setLink(current => ({ ...current, week: weekNumber, source: 'form' }));
+  // A defender's week also opens its breakdown, so picking it again closes it.
+  const selectWeek = weekNumber => setLink(current => (
+    defensive && current.source === 'form' && current.week === weekNumber
+      ? { ...current, week: null, source: null }
+      : { ...current, week: weekNumber, source: 'form' }
+  ));
   // Likely outcome games toggle: picking the selected game again returns to this week.
   const pickGame = source => weekNumber => setLink(current => (
     current.week === weekNumber ? { ...current, week: null, source: null } : { ...current, week: weekNumber, source }
@@ -1070,7 +1113,7 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
   const weekShift = pastRow && link.source === 'form' ? buildWeekCategoryShift({ week: pastRow, priorWeeks: weeks.prior }) : null;
   if (weekShift) {
     const column = `W${pastRow.week}`;
-    buildSection = <Section key="build" title={`Week ${pastRow.week} build`} meta={`season avg → ${column} pts`}>
+    buildSection = <Section key="build" slot="build" span={Boolean(defensive && !defensive.tiers)} title={`Week ${pastRow.week} build`} meta={`season avg → ${column} pts`}>
       <CategoryShiftChart
         categories={weekShift.categories}
         average={weekShift.average}
@@ -1089,7 +1132,7 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     </Section>;
   } else if (isPregame && bridge) {
     buildSection = (bridge.kind === 'provider' && bridge.categories?.length
-      ? <Section key="build" title="Projection build" meta="season avg → projected pts">
+      ? <Section key="build" slot="build" span={Boolean(defensive && !defensive.tiers)} title="Projection build" meta="season avg → projected pts">
         <CategoryShiftChart
           categories={bridge.categories}
           average={bridge.average}
@@ -1105,31 +1148,37 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
           { label: 'Projected lower', kind: 'dot', style: { background: 'var(--color-accent-red)' } },
         ]} />
       </Section>
-      : <Section key="build" title="Projection build" meta={bridge.kind === 'provider' ? null : bridge.sourceLabel}>
+      : <Section key="build" slot="build" span={Boolean(defensive && !defensive.tiers)} title="Projection build" meta={bridge.kind === 'provider' ? null : bridge.sourceLabel}>
         <BridgeChart steps={bridge.steps} ariaLabel={bridge.steps.map(step => `${step.label} ${step.kind ? formatNumber(step.value) : signed(step.value)}`).join(', ')} />
       </Section>);
   }
   // Tiers with no games in any of them would draw three empty columns.
   const tiersAvailable = Boolean(tierMetric && !tierMetric.coverageReason && tierMetric.buckets?.some(bucket => bucket.games > 0));
   let tierSection = null;
-  if (isPregame && (tiersAvailable || opponentContext?.rank != null)) {
+  const defensiveTeam = pastRow ? pastRow.opponent : enrichedPlayer?.oppTeam ?? null;
+  const defensiveRank = defensive?.ranks.get(defensiveTeam) ?? null;
+  if (isPregame && defensive?.tiers) {
+    tierSection = <Section key="tiers" title="Vs opponent tier" meta="pts per game">
+      <TierChart
+        buckets={buildTierBuckets(defensive.tiers, 'opponents')}
+        highlight={defensive.tierOf(defensiveTeam)}
+        highlightTeam={defensiveTeam}
+        ariaLabel={defensive.tiers.map(tier => `${tier.label} opponents ${tier.ppg == null ? 'no games' : formatNumber(tier.ppg)}`).join(', ')}
+      />
+      {defensiveRank != null && <RankStrip
+        rank={defensiveRank}
+        teamCount={defensive.teamCount}
+        low="Stingiest"
+        high="Most generous"
+        caption={`${defensiveTeam} ${formatOrdinal(defensiveRank)} of ${defensive.teamCount} vs D/ST`}
+        ariaLabel={`${defensiveTeam} ranks ${defensiveRank} of ${defensive.teamCount} by fantasy points allowed to team defenses, fewest first.`}
+      />}
+    </Section>;
+  } else if (isPregame && !defensive && (tiersAvailable || opponentContext?.rank != null)) {
     const opponentName = enrichedPlayer?.oppTeam ?? 'Opponent';
     tierSection = (<Section key="tiers" title="Vs defense tier" meta={tiersAvailable ? `pts per game · ${tierMetric.label.toLowerCase()}` : null}>
       {tiersAvailable && <TierChart
-        buckets={tierMetric.buckets.map((bucket) => {
-          const label = TIER_LABELS[bucket.id] ?? bucket.label;
-          const games = bucket.gameRows ?? [];
-          return {
-            id: bucket.id,
-            label,
-            ppg: bucket.ppg,
-            games: bucket.games,
-            tipTitle: `${label} defenses · ${bucket.games} ${bucket.games === 1 ? 'game' : 'games'}`,
-            tipValue: bucket.ppg == null ? null : `${formatNumber(bucket.ppg)} pts per game`,
-            lines: games.map(row => `W${row.week} ${matchupLabel(row.opponent, row.isHome)} · ${formatNumber(row.points)} pts`),
-            ariaLabel: `${label} defenses: ${bucket.ppg == null ? 'no games' : `${formatNumber(bucket.ppg)} points per game`}${games.length ? `. ${games.map(row => `Week ${row.week} ${matchupLabel(row.opponent, row.isHome)} ${formatNumber(row.points)}`).join(', ')}` : ''}`,
-          };
-        })}
+        buckets={buildTierBuckets(tierMetric.buckets.map(bucket => ({ ...bucket, label: TIER_LABELS[bucket.id] ?? bucket.label })), 'defenses')}
         highlight={pastRow ? pastRow.tier ?? tierByWeek.get(pastRow.week) ?? null : tierMetric.opponent?.bucket}
         highlightTeam={pastRow ? pastRow.opponent : tierMetric.opponent?.team}
         ariaLabel={tierMetric.buckets.map(bucket => `${TIER_LABELS[bucket.id] ?? bucket.label} defenses ${bucket.ppg == null ? 'no games' : formatNumber(bucket.ppg)}`).join(', ')}
@@ -1144,21 +1193,38 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
       </>}
     </Section>);
   }
+  const defensiveSection = isPregame && defensive?.groups.length > 0 && enrichedPlayer?.oppTeam && <Section key="defense" title={`Scoring vs ${enrichedPlayer.oppTeam}`} meta={`avg pts · how much ${enrichedPlayer.oppTeam} allows`}>
+    <DefensiveGroupRanks groups={defensive.groups} teamCount={defensive.teamCount} opponent={enrichedPlayer.oppTeam} poolLabel={defensive.poolLabel} />
+  </Section>;
+  // Closed until a played week is picked in this chart.
+  const openWeek = stacked && link.source === 'form' && !selectedIsProjection ? selectedRow : null;
   // A form chart needs at least one played game; the projected column alone
   // repeats the hero number.
   const formSection = columnsSource.length > 0 && <Section key="form" slot="form" title={isPregame ? 'Recent form' : 'Season trend'} meta={formMeta}>
     <WeekColumns
       columns={columns}
+      stacked={stacked}
       average={columnAverage}
       format={link.use ? (value => `${Math.round(value)}%`) : fmt}
       yMax={link.use ? 100 : null}
-      selectedWeek={selectedWeek}
+      selectedWeek={stacked && link.week == null ? null : selectedWeek}
       onSelect={selectWeek}
       ariaLabel={`${isPregame ? 'Recent games and this week’s projection' : 'Recent games including this week'} against the season average. Select a week to see its stat line.`}
     />
+    {openWeek && <DefensiveWeekBreakdown
+      week={openWeek.week}
+      opponent={openWeek.opponent}
+      points={openWeek.points}
+      groups={defensiveGroups(openWeek)}
+      rank={defensive.rare ? null : defensive.ranks.get(openWeek.opponent) ?? null}
+      teamCount={defensive.teamCount}
+      poolLabel={defensive.poolLabel}
+    />}
     <Legend items={[
-      { label: 'Above avg', kind: 'sw', style: { background: 'var(--color-accent-green)' } },
-      { label: 'Below', kind: 'sw', style: { background: 'var(--color-accent-red)' } },
+      ...(stacked ? stackedLegend.map(group => ({ label: group.label, kind: 'sw', style: { background: group.color } })) : [
+        { label: 'Above avg', kind: 'sw', style: { background: 'var(--color-accent-green)' } },
+        { label: 'Below', kind: 'sw', style: { background: 'var(--color-accent-red)' } },
+      ]),
       isPregame ? { label: 'Projected', kind: 'sw is-ghost' } : { label: 'This week', kind: 'sw is-current' },
       { label: 'Select a week or stat to filter', kind: 'none' },
     ]} />
@@ -1183,7 +1249,16 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     // The projected stat line leads beside the hero number, then the outcome,
     // form and opponent evidence, with the projection build after them.
     heroChart = statSection || null;
-    sections.push(outcomeSection, formSection, tierSection, buildSection);
+    if (defensive) {
+      // An open week makes Recent form tall, so each column stacks on its own
+      // instead of leaving a gap beside it. IDP has no tier chart: its build
+      // section spans both columns.
+      sections.push(
+        (outcomeSection || defensiveSection || (tierSection && buildSection)) && <div className="pdd-col" key="left">{outcomeSection}{defensiveSection}{tierSection && buildSection}</div>,
+        (formSection || tierSection) && <div className="pdd-col" key="right">{formSection}{tierSection}</div>,
+        !tierSection && buildSection,
+      );
+    } else sections.push(outcomeSection, formSection, tierSection, buildSection);
   } else if (phase === 'final') sections.push(statSection, formSection);
   else sections.push(formSection, statSection);
 
@@ -1241,9 +1316,10 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
   const opponentAllowed = matchupNumber(opponentContext?.ptsAllowedPerGame);
   const opponentLeague = matchupNumber(opponentContext?.leagueAveragePtsAllowed);
   const tierEdge = tierMetric?.opponent?.teamCount ? Math.ceil(tierMetric.opponent.teamCount / 4) : null;
-  const opponentMethod = opponentContext || tiersAvailable ? <>
+  const opponentMethod = opponentContext || tiersAvailable || defensive?.teamCount > 0 ? <>
     {opponentContext && <p>{enrichedPlayer?.oppTeam ?? 'Opponent'}, {getOpponentEvidenceLabel(opponentContext).toLowerCase()}.{opponentAllowed != null ? ` ${formatNumber(opponentAllowed)} pts allowed per game to ${position}s${opponentLeague != null ? ` against a ${formatNumber(opponentLeague)} league average` : ''}.` : ''}</p>}
     {tiersAvailable && <p>Tiers split the league into the toughest {tierEdge ?? 'quarter'}, middle {tierEdge ? tierMetric.opponent.teamCount - tierEdge * 2 : 'half'} and easiest {tierEdge ?? 'quarter'} defenses by {tierMetric.label.toLowerCase()}.</p>}
+    {defensive?.teamCount > 0 && <p>Opponent ranks use the points each team has allowed per game to {defensive.poolLabel} in its completed games this season, with your league’s scoring.</p>}
   </> : null;
   const sortedEvents = (timeline.events ?? []).slice().sort((left, right) => (right.order ?? 0) - (left.order ?? 0));
 

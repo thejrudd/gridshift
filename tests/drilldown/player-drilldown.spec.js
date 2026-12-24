@@ -207,7 +207,7 @@ const ENTRANCE_MARKS = {
 async function entranceAnimations(page, marks) {
   return page.evaluate((selectors) => {
     const named = el => getComputedStyle(el).animationName !== 'none';
-    const rows = [...document.querySelectorAll('.pdd-bd > *:not(.pdd-cols), .pdd-cols > *')];
+    const rows = [...document.querySelectorAll('.pdd-bd > *:not(.pdd-cols), .pdd-cols > *:not(.pdd-col), .pdd-col > *')];
     return {
       body: named(document.querySelector('.pmd-body')),
       rows: rows.length,
@@ -726,5 +726,60 @@ test.describe('without BALLDONTLIE', () => {
 test('the header names a team defense', async ({ page }) => {
   await page.goto('/?phase=final&defense=1');
   await expect(page.locator('.pmd-hd__name')).toHaveText('Cincinnati Bengals');
+  expect(await auditLayout(page)).toEqual([]);
+});
+
+// Team defenses and IDP players: Recent form stacks the points by scoring group.
+for (const [defender, group, poolLabel, tiers] of [['returns', 'Kick returns', 'D/STs', 1], ['dst', 'Low score bonus', 'D/STs', 1], ['lb', 'Tackles', 'LBs', 0]]) {
+  test(`${defender}: a played week opens its points by scoring group`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`/?phase=pregame&bdl=0&defender=${defender}`);
+    const form = section(page, 'Recent form');
+    const breakdown = form.locator('.pdd-dw');
+    await expect(form.locator('.pdd-lg')).toContainText(group);
+    await expect(breakdown).toHaveCount(0);
+    // With no week picked, every column shows at full strength.
+    await expect(form.locator('.pdd-pick:not(.is-open)')).toHaveCount(0);
+    await expect(section(page, 'Scoring vs PIT')).toContainText(group);
+    await expect(section(page, 'Vs opponent tier')).toHaveCount(tiers);
+    await expect(section(page, 'Vs defense tier')).toHaveCount(0);
+
+    const week = form.getByRole('button', { name: /^Week 4 / });
+    await week.click();
+    await expect(breakdown).toContainText('Week 4 vs DEN');
+    await expect(breakdown).toContainText(new RegExp(`DEN allows the .*(most|fewest) pts to ${poolLabel}`));
+    // The groups add up to the total beside the opponent, and to the hero.
+    const total = Number(await breakdown.locator('.pdd-dw__t > b').textContent());
+    const groups = (await breakdown.locator('.pdd-dw__v').allTextContents()).map(Number);
+    expect(Math.abs(groups.reduce((sum, value) => sum + value, 0) - total)).toBeLessThan(0.05 * (groups.length + 1));
+    await expect(page.locator('.pmd-big')).toContainText(total.toFixed(1));
+    expect(await auditLayout(page)).toEqual([]);
+
+    // Side by side, an open week leaves no gap under Likely outcome.
+    const boxes = await Promise.all(['Likely outcome', 'Scoring vs PIT', 'Recent form'].map(title => section(page, title).boundingBox()));
+    if (boxes[2].x > boxes[0].x) expect(boxes[1].y - (boxes[0].y + boxes[0].height)).toBeLessThan(60);
+    else expect(boxes[2].y).toBeLessThan(boxes[0].y);
+
+    await week.click();
+    await expect(breakdown).toHaveCount(0);
+    await expect(page.locator('.pmd-big')).not.toContainText(total.toFixed(1));
+    expect(errors).toEqual([]);
+  });
+
+  test(`${defender}: the season trend opens this week's points once settled`, async ({ page }) => {
+    await page.goto(`/?phase=final&bdl=0&defender=${defender}`);
+    const form = section(page, 'Season trend');
+    await expect(form.locator('.pdd-dw')).toHaveCount(0);
+    await form.getByRole('button', { name: /^Week 7 / }).press('Enter');
+    await expect(form.locator('.pdd-dw')).toContainText('Week 7 vs PIT');
+    expect(await auditLayout(page)).toEqual([]);
+  });
+}
+
+test('a defender with no games yet shows no empty columns', async ({ page }) => {
+  await page.goto('/?phase=pregame&bdl=0&defender=lb&opener=1');
+  await expect(section(page, 'Projected stat line')).toHaveCount(1);
+  await expect(page.locator('.pdd-cols, .pdd-col')).toHaveCount(0);
   expect(await auditLayout(page)).toEqual([]);
 });

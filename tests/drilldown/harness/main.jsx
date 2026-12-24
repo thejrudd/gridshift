@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import '../../../src/index.css';
 import PlayerMatchupBreakdown from '../../../src/components/companion/PlayerMatchupBreakdown.jsx';
-import { buildFixture } from './fixtures.js';
+import { applyDefender, buildFixture } from './fixtures.js';
 
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
@@ -20,6 +20,8 @@ if (params.get('defense') === '1') {
   const { playerId } = fixture.props;
   fixture.sleeper.players[playerId] = { first_name: 'Cincinnati', last_name: 'Bengals', position: 'DEF', team: 'CIN' };
 }
+// ?defender=returns|dst|lb plays a full defensive season instead; ?opener=1 has no games yet.
+if (params.get('defender')) applyDefender(fixture, params.get('defender'), { opener: params.get('opener') === '1' });
 fixture.timelineDelay = Number(params.get('timelineDelay')) || 0;
 globalThis.__drilldownHarness = fixture;
 // Callbacks are recorded so the spec can assert they fired.

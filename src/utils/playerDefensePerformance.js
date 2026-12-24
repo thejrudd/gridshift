@@ -51,7 +51,7 @@ function normalizedPosition(value) {
   return position || null;
 }
 
-function getCompletedWeeks(scheduleMap, completedWeeks, currentWeek = null) {
+export function getCompletedWeeks(scheduleMap, completedWeeks, currentWeek = null) {
   if (Array.isArray(completedWeeks)) {
     return [...new Set(completedWeeks.map(asWeek).filter(week => week != null))].sort((a, b) => a - b);
   }

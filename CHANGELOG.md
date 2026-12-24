@@ -1901,3 +1901,11 @@ All notable changes, oldest first. Add new entries at the bottom.
 *2026-12-24*
 
 - **Vs defense tier** - The points-per-game bars in the Fantasy Matchups player drilldown show again for quarterbacks, wide receivers, and tight ends. One game without a completed pass had hidden them for the whole league.
+
+## v9.8.8 - Defensive Player Charts
+*2026-12-24*
+
+- **Recent form for defenses and IDP** - The Fantasy Matchups player drilldown splits each week of a team defense or IDP player into scoring groups that follow your league's rules. Select a week to see the points for each stat and where that opponent ranks in points allowed to the position.
+- **Scoring vs opponent** - Shows the player's average in each scoring group beside where this week's opponent ranks in points allowed there.
+- **Vs opponent tier** - Shows a team defense's points per game against stingy, average, and generous opponents.
+- **Team defense projections** - Projections from Sleeper no longer overstate punt return yards.

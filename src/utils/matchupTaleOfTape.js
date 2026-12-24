@@ -30,7 +30,7 @@ function getRankLabel(rank) {
   return `${rank.posLabel ?? rank.position ?? ''}${rank.rank}`;
 }
 
-function isFinalScheduleEntry(scheduleEntry) {
+export function isFinalScheduleEntry(scheduleEntry) {
   if (scheduleEntry?.completed === true || scheduleEntry?.isFinal === true) return true;
   if (scheduleEntry?.completed === false || scheduleEntry?.isFinal === false) return false;
   const status = [
