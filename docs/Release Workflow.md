@@ -214,6 +214,10 @@ Include a short summary sentence and a Highlights list of major shipped
 changes. Keep the message aligned with the actual diff, CHANGELOG.md, and
 README.md.
 
+Never add AI attribution: no `Co-Authored-By` line for an AI, no session link,
+and no "Generated with" line. This also applies to pull requests, issues,
+comments, and release notes.
+
 ## GitHub release notes
 
 When asked for GitHub release notes, return raw Markdown source:
