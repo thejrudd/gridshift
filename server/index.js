@@ -17,6 +17,7 @@ import { createLiteLeagueRouter } from './liteLeagueHandlers.js';
 import { createStatisticsScoresRouter } from './statisticsScoresHandlers.js';
 import { createFinishedGameDetailStore } from './finishedGameDetails.js';
 import { createPlayerSeasonRouter, createPlayerSeasonService } from './playerSeasonHandlers.js';
+import { createOffensiveLineRouter } from './offensiveLineHandlers.js';
 import { createTeamSeasonRouter, createTeamSeasonService } from './teamSeasonHandlers.js';
 import { createNflTeamStatsRouter } from './nflTeamStatsHandlers.js';
 import { createNflStatsStore, getNflStatsStoreConfig } from './nflStatsStore.js';
@@ -210,6 +211,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/statistics/players', createPlayerSeasonRouter({
   service: playerSeasonService,
 }));
+app.use('/api/statistics/teams', createOffensiveLineRouter({ statsStore: nflStatsStore }));
 app.use('/api/statistics/teams', createTeamSeasonRouter({
   service: teamSeasonService,
 }));

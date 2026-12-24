@@ -11,10 +11,11 @@ import {
 } from '../../../utils/teamSeason/teamDashboardModel.js';
 import { DashboardTipProvider } from '../player/DashboardTip.jsx';
 import { Switch } from '../player/DashboardParts.jsx';
+import { OffensiveLineTab } from './OffensiveLineTab.jsx';
 import { DepthChart, PositionLeaders } from './TeamTop.jsx';
 import { PlayersTab, RanksTab, SeasonTab } from './TeamTabs.jsx';
 
-const TABS = [['season', 'Season'], ['players', 'Players'], ['depth', 'Depth'], ['ranks', 'League']];
+const TABS = [['season', 'Season'], ['players', 'Players'], ['depth', 'Depth'], ['line', 'O-line'], ['ranks', 'League']];
 const TAB_KEY = 'gridshift.statistics.teamTab';
 const FANTASY_KEY = 'gridshift.statistics.teamFantasy';
 const FORMAT_KEY = 'gridshift.statistics.teamFantasyFormat';
@@ -25,7 +26,7 @@ const write = (storage, key, value) => { try { storage.setItem(key, value); } ca
 /**
  * Statistics team page body under the hero (TeamHero.jsx): the season and
  * fantasy toolbar, then Season, Players (position leaders and stat tables),
- * Depth (the current depth chart), and League (unit ranks) tabs.
+ * Depth (the current depth chart), O-line (blocking grades), and League (unit ranks) tabs.
  */
 export default function TeamDashboard({
   team,
@@ -122,6 +123,20 @@ export default function TeamDashboard({
     if (tab === 'depth') {
       if (!(depthUnits?.length > 0)) return <div className="player-dash-state" role="status">No depth chart is available for this team right now.</div>;
       return <div className="player-dash-panel"><DepthChart units={depthUnits} rosterById={rosterById} onOpenPlayer={openPlayer} /></div>;
+    }
+    // Sleeper-only, so it works when the season data below has no provider.
+    if (tab === 'line') {
+      return (
+        <OffensiveLineTab
+          key={`${teamAbbr}-${season}`}
+          team={teamAbbr}
+          teamName={teamName}
+          season={season}
+          current={season === seasonOptions[0]}
+          roster={roster}
+          onOpenPlayer={openPlayer}
+        />
+      );
     }
     if (data.status === 'loading' || data.status === 'idle') return <div className="player-dash-state" role="status">Loading the {season} season…</div>;
     if (data.status === 'error') return <div className="player-dash-state" role="status">{data.error}</div>;

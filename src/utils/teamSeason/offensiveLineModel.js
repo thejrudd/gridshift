@@ -1,0 +1,215 @@
+// offensiveLineModel.js — offensive line grades and usual starters for the
+// Statistics team page, from Sleeper's weekly stat rows (no key needed).
+//
+// Pass blocking = sack rate and QB hit rate per dropback.
+// Run blocking  = rushing yards before contact per carry and the share of
+//                 carries stopped for a loss.
+// These are team results, so the quarterback, backs, and scheme are in them too.
+//
+// Pure: no fetching. See docs/Team Dashboard.md.
+
+import { getTeamAbbr } from '../liveScoringFeed.js';
+import { lastName, nameKey } from './teamDashboardModel.js';
+
+export const MIN_GRADED_GAMES = 4;
+const MIN_GRADED_TEAMS = 8;
+const LINE_POSITIONS = new Set(['OL', 'OT', 'OG', 'C', 'G', 'T']);
+// A lineman "started" a game when he played at least this share of the team's snaps.
+const START_SNAP_SHARE = 0.7;
+const MIN_STARTS = 3;
+const MIN_START_RATE = 0.4;
+const LINE_SIZE = 5;
+const OUT_STATUS = /^(out|injured reserve|ir\b|physically unable|pup|non-football|nfi|suspen|reserve)/i;
+
+export const LINE_METRICS = [
+  { key: 'sackRate', group: 'pass', label: 'Sacked per dropback', dir: -1, dp: 1, suffix: '%' },
+  { key: 'hitRate', group: 'pass', label: 'QB hit per dropback', dir: -1, dp: 1, suffix: '%' },
+  { key: 'beforeContact', group: 'run', label: 'Yards before contact per carry', dir: 1, dp: 1, suffix: '' },
+  { key: 'stuffRate', group: 'run', label: 'Runs stopped for a loss', dir: -1, dp: 1, suffix: '%' },
+];
+
+const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+
+/**
+ * One Sleeper week cut down to what the line needs: each team's blocking totals
+ * and its linemen's snaps. Takes the unfiltered feed; Sleeper's `position[]`
+ * filter drops many linemen.
+ */
+export function compactLineWeek(rows = []) {
+  const teams = [];
+  const linemen = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const stats = row?.stats;
+    const position = row?.player?.position;
+    if (!stats || !row.team) continue;
+    const team = getTeamAbbr(row.team);
+    if (position === 'TEAM') {
+      if (!num(stats.pass_att) && !num(stats.rush_att)) continue;
+      teams.push({
+        team,
+        opp: getTeamAbbr(row.opponent),
+        passAtt: num(stats.pass_att),
+        sacked: num(stats.pass_sack),
+        hitsMade: num(stats.qb_hit), // hits by this team's defense
+        rushAtt: num(stats.rush_att),
+        rushYd: num(stats.rush_yd),
+        // Null, not zero: Sleeper leaves this out when a game was not charted.
+        afterContact: stats.rush_yac == null ? null : num(stats.rush_yac),
+        stuffed: num(stats.rush_tkl_loss),
+      });
+    } else if (LINE_POSITIONS.has(position) && num(stats.off_snp) > 0 && num(stats.tm_off_snp) > 0) {
+      linemen.push({
+        id: String(row.player_id),
+        name: [row.player.first_name, row.player.last_name].filter(Boolean).join(' '),
+        team,
+        share: num(stats.off_snp) / num(stats.tm_off_snp),
+      });
+    }
+  }
+  return { teams, linemen };
+}
+
+const rate = (part, whole, scale = 1) => (whole > 0 ? (scale * part) / whole : null);
+
+function teamTotals(weeks) {
+  const totals = new Map();
+  for (const { teams } of weeks) {
+    const byTeam = new Map(teams.map((row) => [row.team, row]));
+    for (const row of teams) {
+      if (!totals.has(row.team)) {
+        totals.set(row.team, { games: 0, dropbacks: 0, sacked: 0, hits: 0, hitDropbacks: 0, rushAtt: 0, stuffed: 0, before: 0, chartedAtt: 0 });
+      }
+      const sum = totals.get(row.team);
+      const dropbacks = row.passAtt + row.sacked;
+      sum.games += 1;
+      sum.dropbacks += dropbacks;
+      sum.sacked += row.sacked;
+      sum.rushAtt += row.rushAtt;
+      sum.stuffed += row.stuffed;
+      const opponent = byTeam.get(row.opp);
+      if (opponent) {
+        sum.hits += opponent.hitsMade;
+        sum.hitDropbacks += dropbacks;
+      }
+      if (row.afterContact != null) {
+        sum.before += row.rushYd - row.afterContact;
+        sum.chartedAtt += row.rushAtt;
+      }
+    }
+  }
+  return totals;
+}
+
+function rankBy(entries, dir) {
+  const sorted = [...entries].sort((a, b) => dir * (b.v - a.v) || a.id.localeCompare(b.id));
+  let rank = 0;
+  return sorted.map((entry, index) => {
+    if (index === 0 || entry.v !== sorted[index - 1].v) rank = index + 1;
+    return { ...entry, r: rank };
+  });
+}
+
+function standardize(entries) {
+  const mean = entries.reduce((total, entry) => total + entry.v, 0) / entries.length;
+  const sd = Math.sqrt(entries.reduce((total, entry) => total + (entry.v - mean) ** 2, 0) / entries.length);
+  return new Map(entries.map((entry) => [entry.id, sd ? (entry.v - mean) / sd : 0]));
+}
+
+/** Letter for a score in league standard deviations: C is the middle of the league. */
+export function gradeLetter(score) {
+  if (score >= 1) return 'A';
+  if (score >= 0.35) return 'B';
+  if (score > -0.35) return 'C';
+  if (score > -1) return 'D';
+  return 'F';
+}
+
+/**
+ * League ranks for the four stats and the two grades.
+ * @param {Array<{ week: number, teams: object[], linemen: object[] }>} weeks compactLineWeek output
+ */
+export function buildLineGrades(weeks = []) {
+  const totals = teamTotals(weeks);
+  const rows = [...totals].filter(([, sum]) => sum.games >= MIN_GRADED_GAMES).map(([id, sum]) => ({
+    id,
+    sackRate: rate(sum.sacked, sum.dropbacks, 100),
+    hitRate: rate(sum.hits, sum.hitDropbacks, 100),
+    beforeContact: rate(sum.before, sum.chartedAtt),
+    stuffRate: rate(sum.stuffed, sum.rushAtt, 100),
+  })).filter((row) => LINE_METRICS.every(({ key }) => row[key] != null));
+  if (rows.length < MIN_GRADED_TEAMS) return { metrics: [], grades: {} };
+
+  const metrics = LINE_METRICS.map((metric) => ({
+    ...metric,
+    vals: rankBy(rows.map((row) => ({ id: row.id, v: row[metric.key] })), metric.dir),
+  }));
+  const grades = {};
+  for (const group of ['pass', 'run']) {
+    const parts = metrics.filter((metric) => metric.group === group)
+      .map((metric) => ({ dir: metric.dir, scores: standardize(metric.vals) }));
+    const combined = rows.map(({ id }) => ({
+      id,
+      v: parts.reduce((total, part) => total + part.dir * part.scores.get(id), 0) / parts.length,
+    }));
+    // Standardized again so a letter means the same thing for both grades.
+    const scores = standardize(combined);
+    grades[group] = rankBy([...scores].map(([id, v]) => ({ id, v })), 1)
+      .map(({ id, v, r }) => ({ id, r, letter: gradeLetter(v) }));
+  }
+  return { metrics, grades };
+}
+
+/** The team's regular starting linemen this season, most starts first. */
+export function lineStarters(weeks = [], team) {
+  const games = weeks.filter((week) => week.teams.some((row) => row.team === team)).length;
+  const people = new Map();
+  for (const { linemen } of weeks) {
+    for (const man of linemen) {
+      if (man.team !== team) continue;
+      const entry = people.get(man.id) ?? { id: man.id, name: man.name, starts: 0, snaps: 0 };
+      entry.name = man.name;
+      entry.snaps += man.share;
+      if (man.share >= START_SNAP_SHARE) entry.starts += 1;
+      people.set(man.id, entry);
+    }
+  }
+  const needed = Math.max(MIN_STARTS, MIN_START_RATE * games);
+  return {
+    games,
+    starters: [...people.values()]
+      .filter((entry) => entry.starts >= needed)
+      .sort((a, b) => b.starts - a.starts || b.snaps - a.snaps)
+      .map(({ id, name, starts }) => ({ id, name, starts })),
+  };
+}
+
+// Sleeper and ESPN can use different first names for one man (Vega and
+// Olaivavega Ioane). Accept the only lineman with that last name when one first
+// name contains the other; anything looser could link a traded starter to his
+// replacement.
+function nicknameMatch(name, linemen) {
+  const last = nameKey(lastName(name));
+  const first = nameKey(String(name).split(' ')[0]);
+  const sameLast = linemen.filter((player) => nameKey(lastName(player.displayName)) === last);
+  if (sameLast.length !== 1 || !first) return null;
+  const other = nameKey(sameLast[0].displayName.split(' ')[0]);
+  return other && (other.includes(first) || first.includes(other)) ? sameLast[0] : null;
+}
+
+export const isOutStatus = (status) => OUT_STATUS.test(String(status ?? '').trim());
+
+/**
+ * The five usual starters with today's roster status. For the current season a
+ * starter who has left the team makes room for the next one; for a past season
+ * (`current` false) there is no status to show.
+ */
+export function lineStarterStatus(starters = [], roster = [], { current = true } = {}) {
+  const byName = new Map((roster ?? []).map((player) => [nameKey(player.displayName), player]));
+  const linemen = (roster ?? []).filter((player) => LINE_POSITIONS.has(player.position));
+  const linked = starters.map((starter) => {
+    const player = byName.get(nameKey(starter.name)) ?? nicknameMatch(starter.name, linemen);
+    const status = current ? player?.injuryStatus ?? null : null;
+    return { ...starter, player, status, out: isOutStatus(status) };
+  });
+  return (current && byName.size ? linked.filter((starter) => starter.player) : linked).slice(0, LINE_SIZE);
+}

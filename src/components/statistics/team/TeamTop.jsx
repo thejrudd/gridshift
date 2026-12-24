@@ -15,7 +15,7 @@ import { SparkBars } from './TeamCharts.jsx';
 
 const z = (value) => Number(value) || 0;
 
-function Avatar({ espnId, name, size }) {
+export function Avatar({ espnId, name, size }) {
   const [failed, setFailed] = useState(false);
   const initials = String(name ?? '?').split(' ').filter(Boolean).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
   if (!espnId || failed) {

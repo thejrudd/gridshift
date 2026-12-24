@@ -48,6 +48,7 @@ function normalizePlayer(athlete, teamId) {
     positionName: athlete.position?.displayName ?? '',
     experience:  athlete.experience?.years ?? 0,
     status:      athlete.status?.type?.description ?? 'Active',
+    injuryStatus: athlete.injuries?.[0]?.status ?? null,
     teamId,
     height:      formatPlayerHeight(athlete.displayHeight ?? athlete.height),
     weight:      formatPlayerWeight(athlete.displayWeight ?? athlete.weight),
@@ -57,9 +58,10 @@ function normalizePlayer(athlete, teamId) {
 /**
  * Fetch the roster for a team.
  * Returns normalized player array with bio measurements when ESPN supplies them.
+ * Pass a shorter `ttl` where the injury status is shown.
  */
-export async function fetchRoster(teamId) {
-  return cachedFetch(`roster_v4_${teamId}`, async () => {
+export async function fetchRoster(teamId, { ttl = TTL.roster } = {}) {
+  return cachedFetch(`roster_v5_${teamId}`, async () => {
     const url = `${ESPN_BASE}/teams/${toEspnTeamId(teamId)}/roster`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Roster fetch failed: ${res.status}`);
@@ -77,7 +79,7 @@ export async function fetchRoster(teamId) {
       });
     }
     return athletes;
-  }, TTL.roster);
+  }, ttl);
 }
 
 /**

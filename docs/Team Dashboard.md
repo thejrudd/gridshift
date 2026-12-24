@@ -8,7 +8,8 @@ The Statistics team page opens with its hero (`TeamHero.jsx`): logo, name, city,
    - How drives ended, then game-by-game trends.
 2. **Players** — **Position leaders** first: one card per position (QB, RB, three WRs, TE; EDGE, DL, LB, CB, S, plus the interceptions leader; K, P), then the sortable stat tables. Each card is the team's production leader for that role, labeled with his depth-chart standing: "Starter at LDE", or a **Backup** badge with the spot and who is ahead ("2nd at SLB, behind Nwosu"). Receiver cards are tagged and ordered WR1–WR3 by depth-chart spot. The interceptions card reads its player's standing at his own role. Offense, Defense, and Special teams each take a full row on one shared card track, so the rows line up. Cards open the player's Statistics page; a bar in a card's per-game chart opens that game in Scores on Players, at the card's stat table (passing, rushing, receiving, defense, kicking, punting) with that player's quarter split expanded.
 3. **Depth** — ESPN's current depth chart by unit (Offense, Defense, Special teams) as one flat table: Pos, Starter, 2nd, 3rd, 4th. Positions show only their abbreviation (the full name is the hover title). Offense rows sit under Backfield, Receivers, and Offensive line labels; defense under Defensive line, Linebackers, and Secondary; special teams is ungrouped. Starters are marked by a bold name and a team-color ring on the headshot, not a column fill. Hovering a row tints it; hovering a player tints and underlines that player. Sub-package players such as a nickel back appear in their group. Names wrap only between words: columns size to fit each name's longest word, and the table scrolls sideways when four columns can't fit. Phones show last names only.
-4. **League** — 20 unit ranks against all 32 teams.
+4. **O-line** — a Pass blocking and a Run blocking grade (A to F, with league rank), the two stats behind each as rank strips, and the usual starters with games started and, for the current season, injury status ("2 of 5 usual starters out"). See [Offensive line](#offensive-line).
+5. **League** — 20 unit ranks against all 32 teams.
 
 The page offers every play-by-play season from `2022` through the current season (`?season=` synced in URL). The depth chart is always ESPN's current one, so for a past season the cards pair that season's production with today's depth chart.
 
@@ -26,6 +27,17 @@ The payload carries `complete: false` when the league team stats failed or a fin
 **`GET /api/statistics/teams/depth-chart?team`** (same router) fetches ESPN's depth chart server-side and caches it for an hour; ESPN's depth chart endpoint sends no CORS header, so browsers cannot call it directly. `team` is ESPN's lowercase abbreviation (`toEspnTeamId`).
 
 In the browser, `fetchDepthChartUnits` (`src/utils/playerApi.js`) reads that route and keeps ESPN's units, slots, and order. ESPN gives each receiver spot its own slot (`wr1`–`wr3`, each with backups); those are labeled WR1–WR3. Box-score players are linked to ESPN's roster and depth chart by name, ignoring suffixes and punctuation. Card roles follow the defensive front: in a 3-4 the ends and nose are the defensive line and the outside (weakside, strongside) linebackers are edge rushers; in a 4-3 the ends are edge rushers, the tackles are the defensive line, and all three linebackers play off the ball. Without a depth chart a listed defensive end is the edge rusher.
+
+## Offensive line
+
+**`GET /api/statistics/teams/offensive-line?season&team`** (`server/offensiveLineHandlers.js`; math in `src/utils/teamSeason/offensiveLineModel.js`). It reads only Sleeper's weekly stats, so it is the same with or without a BALLDONTLIE key and works when the season route has no provider.
+
+- **Feed:** use the unfiltered week. Sleeper's `position[]` filter drops many linemen (a 2026 week lost about a fifth of their snaps). Finished weeks are stored compacted as `offensive-line-week` snapshots; the week just played is rechecked every 6 hours for stat corrections. Bump `SNAPSHOT_VERSION` when the compact shape changes.
+- **Pass blocking:** sack rate and QB hit rate per dropback (attempts plus sacks). A `TEAM` row's `qb_hit` counts hits its own defense made, so hits allowed come from the opponent's row.
+- **Run blocking:** yards before contact per carry (`rush_yd - rush_yac`) and the share of carries stopped for a loss. A game with no `rush_yac` was not charted and is left out, never read as zero.
+- **Grades:** each stat is standardized against the league, the pair is averaged, and the result is standardized again. A is 1 standard deviation above the league or better, B 0.35, C the middle, D down to -1, F below. Teams need 4 games.
+- **Usual starters:** the five linemen with the most games at 70% or more of the snaps (at least 3 games and 40% of the team's). ESPN's roster supplies the status, matched by name; a starter no longer on the roster drops out. Out, IR, PUP, NFI, and suspended count as out; Questionable and Doubtful do not.
+- **Do not turn this into a projection input.** Over 2,835 team-games (2020–2026), one missing starter moved team skill-player scoring by -0.9 half-PPR points (95% range -2.2 to +0.5), and the grades added under 0.4 points of R² to a player's own average. The stats also carry the quarterback, backs, and scheme.
 
 ## Fantasy points
 
@@ -47,4 +59,5 @@ Offense and kicker leader cards switch to fantasy points; defense and punter car
 
 ## Validation
 
+- `tests/unit/offensiveLine.test.mjs` — grade math, missing charting, usual starters, status and name matching, and week caching without a provider key.
 - `tests/unit/teamSeasonDashboard.test.mjs` — standings, upcoming games, ranks, team game drives and scoring, depth roles and backup labels, fantasy scoring, season totals, and route validation.

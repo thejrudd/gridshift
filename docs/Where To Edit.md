@@ -29,7 +29,7 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Statistics Standings seeds, clinch marks, Playoff Picture tab | [[Playoff Picture]] |
 | ESPN player search, profiles, stat tables | [ESPN Player Data And Profiles](#espn-player-data-and-profiles) |
 | Player page tabs: Overview, position tabs, Every play | [Statistics Player Dashboard](#statistics-player-dashboard) |
-| Team page: Season / Players (position leaders, stat tables) / Depth / League tabs | [Statistics Team Dashboard](#statistics-team-dashboard) |
+| Team page: Season / Players (position leaders, stat tables) / Depth / O-line / League tabs | [Statistics Team Dashboard](#statistics-team-dashboard) |
 | Fantasy point calculation or projections | [Scoring And Projections](#scoring-and-projections) |
 | Compare tab panels | [Compare Tab](#compare-tab) |
 | Trade values, proposals, picks, KTC, IDP | [Trade Value, Picks, And KTC](#trade-value-picks-and-ktc) |
@@ -400,6 +400,7 @@ Read first: [[Team Dashboard]]. It reuses the player dashboard's components and 
 | `src/components/statistics/team/TeamDashboard.jsx` | Season picker, fantasy switch, tabs, name linking, game and player navigation |
 | `src/components/statistics/team/TeamTop.jsx` | Position leader cards and the depth chart (formation and table) |
 | `src/components/statistics/team/TeamTabs.jsx`, `TeamCharts.jsx` | Season, Players, League tabs; results tape, quarter bars and scoring filters, drive bars, trends, spark bars |
+| `server/offensiveLineHandlers.js`, `src/utils/teamSeason/offensiveLineModel.js`, `src/hooks/useOffensiveLine.js`, `src/components/statistics/team/OffensiveLineTab.jsx` | O-line tab: blocking grades and usual starters (Sleeper stats, no key) |
 | `src/index.css` (`.team-dash-*`) | Team dashboard styles |
 
 ## Scoring And Projections

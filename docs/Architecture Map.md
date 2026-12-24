@@ -141,6 +141,7 @@ Deep doc: [[Live Data Server Architecture]].
 | `statisticsScoresHandlers.js` | Public Statistics Scores provider boundary, narrow selected-week live route, detail composition (finished games' box scores read through the finished-games archive), ESPN fallback; projects canonical play snapshots rather than creating a Scores-only play source |
 | `finishedGameDetails.js` | One bounded in-memory copy of each finished game's Scores detail, shared by the Statistics player and team season routes |
 | `teamSeasonHandlers.js` | Statistics team dashboard: one team's finished games from Scores game details, standings, and league unit ranks from all team-game stat lines — see [[Team Dashboard]] |
+| `offensiveLineHandlers.js` | Offensive line grades and usual starters from Sleeper weekly stats, no provider key — see [[Team Dashboard]] |
 | `playerSeasonHandlers.js` | Statistics player dashboard: one player's finished games from Scores game details, and league rank pools from Sleeper's public weekly stats, each cached in process — see [[Player Dashboard]] |
 | `playerDataHandlers.js`, `playerDataStore.js`, `playerDataUpstream.js`, `playerDataConfig.js` | Lazy SQLite cache of ESPN season stats, career stats, and game logs plus nflverse snap-count enrichments behind `/api/players`. ESPN traffic goes through one throttled, circuit-broken upstream client; completed-season payloads are stored once and never refetched — see [[Where To Edit]] (ESPN Player Data And Profiles) |
 

@@ -12926,6 +12926,34 @@ button.team-dash-depth-cell:focus-visible { outline: 2px solid var(--color-accen
 
 @media (pointer: coarse) { .team-dash-depth-cell { min-height: 44px; } }
 
+/* O-line tab: two blocking grades side by side, then the usual starters. */
+.team-dash-line-grade { display: flex; align-items: center; gap: 14px; }
+.team-dash-line-grade__letter {
+  font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 0.9;
+  color: var(--player-dash-me);
+}
+.team-dash-line-grade__rank { font-size: var(--type-body); font-weight: 600; color: var(--color-label-secondary); }
+.team-dash-line-grade__rank b { color: var(--color-label); }
+/* Half-width columns are too narrow for the one-line rank row, so the strip sits under its label. */
+.team-dash-line .player-dash-rank { grid-template-columns: minmax(0, 1fr) auto auto; }
+.team-dash-line .player-dash-rank > :nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+.team-dash-line .player-dash-rank > :nth-child(4) { grid-column: 3; grid-row: 1; }
+
+.team-dash-line-starters { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--color-separator); }
+.team-dash-line-starters li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--color-separator);
+}
+.team-dash-line-starters .team-dash-depth-cell { margin-left: 0; }
+.team-dash-line-starters .is-out .team-dash-depth-cell { color: var(--color-label-secondary); }
+.team-dash-line-starters__games { margin-left: auto; font-size: var(--type-label); color: var(--color-label-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 /* Results tape */
 .team-dash-tape {
   overflow-x: auto;
