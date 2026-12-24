@@ -27,6 +27,8 @@ The payload carries `complete: false` when the league team stats failed or a fin
 
 In the browser, `fetchDepthChartUnits` (`src/utils/playerApi.js`) reads that route and keeps ESPN's units, slots, and order. ESPN gives each receiver spot its own slot (`wr1`–`wr3`, each with backups); those are labeled WR1–WR3. Box-score players are linked to ESPN's roster and depth chart by name, ignoring suffixes and punctuation. Card roles follow the defensive front: in a 3-4 the ends and nose are the defensive line and the outside (weakside, strongside) linebackers are edge rushers; in a 4-3 the ends are edge rushers, the tackles are the defensive line, and all three linebackers play off the ball. Without a depth chart a listed defensive end is the edge rusher.
 
+**`GET /api/statistics/teams/plays?season`** (same router) feeds the Season tab's Play mix and the League tab's Adjusted defense table. See [[Play Types]]. Both are hidden when it is unavailable.
+
 ## Fantasy points
 
 A Fantasy points switch (remembered per browser) scores box lines with `calcPoints` (`src/utils/teamSeason/teamDashboardModel.js`):

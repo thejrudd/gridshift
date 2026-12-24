@@ -20,7 +20,12 @@ import {
   matchupNumber,
   resolvePlayerDisplayProjection,
 } from '../../utils/playerMatchupPresentation.js';
-import { buildDefensiveMatchup, groupDefensiveRows } from '../../utils/defensiveScoringMatchup.js';
+import { buildDefensiveMatchup, describeAllowedRank, groupDefensiveRows } from '../../utils/defensiveScoringMatchup.js';
+import { PROFILE_POSITIONS } from '../../utils/playTypes/playTypeModel.js';
+import { adjustedDefenseFor, buildPlayProfile, buildUsageFacts, describeDefenseRank } from '../../utils/playTypes/playProfile.js';
+import { RECEIVER_ROLE_LABELS, rankAllowedToReceiverRole, receiverRole } from '../../utils/playTypes/receiverRole.js';
+import { usePlayInsights } from '../../hooks/usePlayInsights.js';
+import PlayProfile from './drilldown/PlayProfile.jsx';
 import { buildPlayerDefensePerformance } from '../../utils/playerDefensePerformance.js';
 import { computeWeeklyPositionalRanks } from '../../utils/projectionEngine.js';
 import { buildPlayerMatchupBenchOption } from '../../utils/playerMatchupBenchOption.js';
@@ -815,6 +820,34 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
     scoringSettings: scoring,
     currentWeek: week,
   }), [position, enrichedPlayer?.oppTeam, weeks, weeklyStats, players, scheduleMap, scoring, week]);
+  // What the player does and what this opponent allows on the same plays. Role
+  // and usage come from the league's own stats; play types need the play feed.
+  const hasProfile = isPregame && PROFILE_POSITIONS.includes(position);
+  const oppTeam = enrichedPlayer?.oppTeam ?? null;
+  const insights = usePlayInsights({ season, enabled: hasProfile });
+  const role = receiverRole(player);
+  const playProfile = useMemo(() => (hasProfile && insights
+    ? buildPlayProfile({ insights, name: playerName, team: player?.team, position, opponent: oppTeam, scoring })
+    : null), [hasProfile, insights, playerName, player?.team, position, oppTeam, scoring]);
+  const profileFacts = useMemo(() => {
+    if (!hasProfile) return [];
+    const usage = buildUsageFacts({ playerId, position, weeklyStats, beforeWeek: week });
+    const adjusted = insights ? adjustedDefenseFor(insights, oppTeam, position) : null;
+    // His own role first, then the other one.
+    const roles = oppTeam && role ? [role, role === 'slot' ? 'outside' : 'slot'].map((id) => {
+      const ranks = rankAllowedToReceiverRole({ role: id, weeklyStats, players, scheduleMap, scoring, beforeWeek: week });
+      return { label: `${oppTeam} pts to ${RECEIVER_ROLE_LABELS[id].toLowerCase()} WRs`, value: describeAllowedRank(ranks.get(oppTeam)?.rank, ranks.size) };
+    }) : [];
+    const share = value => (value == null ? null : `${Math.round(value * 100)}%`);
+    return [
+      ...roles,
+      { label: `${oppTeam} ${adjusted?.label}, adjusted`, value: adjusted && describeDefenseRank(adjusted.rank, adjusted.count) },
+      { label: 'Points / expected', value: playProfile?.expected == null ? null : `${playProfile.points.toFixed(1)} / ${playProfile.expected.toFixed(1)}` },
+      { label: 'Snap share', value: share(usage.snapShare) },
+      { label: 'Target share', value: share(usage.targetShare) },
+      { label: 'Red zone chances per game', value: usage.redZone == null ? null : usage.redZone.toFixed(1) },
+    ].filter(fact => fact.value != null).map(fact => ({ ...fact, value: fact.value.replace(/^(most|fewest)$/, word => word[0].toUpperCase() + word.slice(1)) }));
+  }, [hasProfile, insights, playProfile, oppTeam, position, playerId, players, role, scheduleMap, scoring, week, weeklyStats]);
   const recent = useMemo(() => weeks.prior.slice(-(DRILLDOWN_FORM_WEEKS - 1)), [weeks]);
   const currentRows = weeks.current?.rows ?? breakdown;
   const projectedRows = projectedBreakdown?.rows;
@@ -1258,7 +1291,12 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
         (formSection || tierSection) && <div className="pdd-col" key="right">{formSection}{tierSection}</div>,
         !tierSection && buildSection,
       );
-    } else sections.push(outcomeSection, formSection, tierSection, buildSection);
+    } else {
+      sections.push(outcomeSection, formSection, tierSection, buildSection);
+      if (profileFacts.length || playProfile) sections.push(<Section key="profile" slot="profile" span title="Play profile" meta={role ? `${RECEIVER_ROLE_LABELS[role]} receiver` : null}>
+        <PlayProfile facts={profileFacts} profile={playProfile} opponent={oppTeam} position={position} />
+      </Section>);
+    }
   } else if (phase === 'final') sections.push(statSection, formSection);
   else sections.push(formSection, statSection);
 

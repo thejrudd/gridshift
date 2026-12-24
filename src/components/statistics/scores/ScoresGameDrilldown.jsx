@@ -31,6 +31,9 @@ import ScoresOverview, { DetailUnavailable, DrivePanel, SectionHeading } from '.
 import { PlayerSeasonCard, PregameOverview, SeasonGameLog } from './ScoresPregame.jsx';
 import { getTeamSeason } from '../../../api/teamSeasonApi.js';
 import { fetchRoster } from '../../../utils/playerApi.js';
+import { getTeamAbbr } from '../../../utils/liveScoringFeed.js';
+import { buildPlayMix, classifyGame } from '../../../utils/playTypes/playTypeModel.js';
+import PlayMix from '../plays/PlayMix.jsx';
 import { nameKey } from '../../../utils/teamSeason/teamDashboardModel.js';
 import { buildMatchupRanks, buildPlayerSeasonCard, buildRecentForm, buildSeasonLeaders, buildSeasonStatGroups, buildSeasonStatLookup, seasonRecord } from '../../../utils/statisticsScoresSeasonContext.js';
 import { detailCoverageMessage, driveMeta, playClockLabel, quarterLabel } from './scoresDetailFormat.js';
@@ -309,7 +312,7 @@ function TeamStatPlayers({ id, breakdown, detail, roster, participants, awayColo
   );
 }
 
-function TeamStats({ detail, awayTheme, homeTheme, participants = null, onOpenPlayer = null, seasonGroups = null, seasonLookup = null, onOpenGame = null, initialOpenStat = null }) {
+function TeamStats({ detail, awayTheme, homeTheme, participants = null, onOpenPlayer = null, seasonGroups = null, seasonLookup = null, onOpenGame = null, initialOpenStat = null, rawPlays = null }) {
   const [openStat, setOpenStat] = useState(initialOpenStat);
   const played = detail.status !== 'scheduled';
   const roster = useMemo(() => boxScoreRoster(detail), [detail]);
@@ -326,6 +329,12 @@ function TeamStats({ detail, awayTheme, homeTheme, participants = null, onOpenPl
     homeTeam: detail.home.id,
     awayTeam: detail.away.id,
   })) : detail.statGroups), [detail, roster, played]);
+  const mixSides = useMemo(() => {
+    if (!played || !rawPlays?.length) return null;
+    const plays = classifyGame({ game: { home_team: { abbreviation: detail.home.id }, visitor_team: { abbreviation: detail.away.id } }, plays: rawPlays });
+    const sides = [detail.away.id, detail.home.id].map((team) => ({ label: team, mix: buildPlayMix(plays.filter((play) => play.offense === getTeamAbbr(team))) }));
+    return sides.every((side) => side.mix.n > 0) ? sides : null;
+  }, [detail.away.id, detail.home.id, played, rawPlays]);
   const awayColor = awayTheme?.borderColor ?? awayTheme?.color;
   const homeColor = homeTheme?.borderColor ?? homeTheme?.color;
   // Before kickoff the rows are season averages, and a row opens its game log.
@@ -382,6 +391,12 @@ function TeamStats({ detail, awayTheme, homeTheme, participants = null, onOpenPl
           </section>
         ))}
       </div>
+      {mixSides && (
+        <section className="scores-team-stat-group" aria-labelledby="scores-play-mix">
+          <h3 id="scores-play-mix">Play mix</h3>
+          <PlayMix sides={mixSides} />
+        </section>
+      )}
     </div>
   );
 }
@@ -1255,6 +1270,7 @@ export default function ScoresGameDrilldown({
           seasonGroups={seasonContext?.statGroups ?? null}
           seasonLookup={seasonLookup}
           initialOpenStat={initialTeamStat}
+          rawPlays={providerPlays}
           onOpenGame={openSeasonGame}
         />
       )}

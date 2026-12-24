@@ -48,12 +48,12 @@ export function buildFixture({ phase = 'pregame', source = 'balldontlie', bench 
     scheduleMap[week] = games;
   }
 
-  const players = { receiver: { full_name: 'Test Receiver', position: 'WR', team: 'CIN', years_exp: 5 } };
+  const players = { receiver: { full_name: 'Test Receiver', position: 'WR', team: 'CIN', years_exp: 5, depth_chart_position: 'SWR' } };
   const weeklyStats = {};
   TEAMS.forEach((team) => {
     ['WR', 'WR', 'RB', 'TE', 'QB'].forEach((position, index) => {
       const id = `${team}-${position}-${index}`;
-      players[id] = { full_name: `${team} ${position} ${index}`, position, team, depth_chart_order: 1 };
+      players[id] = { full_name: `${team} ${position} ${index}`, position, team, depth_chart_order: 1, depth_chart_position: position === 'WR' ? ['SWR', 'LWR'][index] : position };
       weeklyStats[id] = Array.from({ length: WEEK - 1 }, (unused, offset) => ({
         week: offset + 1,
         team,

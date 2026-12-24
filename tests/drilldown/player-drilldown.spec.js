@@ -722,6 +722,53 @@ test.describe('without BALLDONTLIE', () => {
   });
 });
 
+// The fixture receiver plays the slot; the play feed answers with one league-wide payload.
+const PLAY_CELL = (n, yards) => ({ n, stats: { rec_tgt: n, rec: n / 2, rec_yd: yards } });
+const PLAY_INSIGHTS = {
+  ok: true,
+  available: true,
+  teams: Object.fromEntries(['CIN', 'PIT', 'BAL', 'CLE'].map((team, index) => [team, {
+    defense: { all: index, pass: index * 2 - 3, run: index },
+    allowed: { WR: { shortOutside: PLAY_CELL(80, 300 + index * 50), shortMiddle: PLAY_CELL(40, 200), deep: PLAY_CELL(20, 250 - index * 50) } },
+  }])),
+  players: [{ id: 1, name: 'Test Receiver Jr.', team: 'CIN', position: 'WR', games: 6, n: 50, cells: { shortOutside: PLAY_CELL(30, 240), shortMiddle: PLAY_CELL(10, 90), deep: PLAY_CELL(10, 180) }, expected: { rec_tgt: 50, rec: 24, rec_yd: 420 } }],
+};
+
+test.describe('play profile', () => {
+  const open = async (page, { theme = 'light', json, status = 200 }) => {
+    await page.route('**/api/statistics/teams/plays*', route => route.fulfill({ status, json }));
+    return openDrilldown(page, { phase: 'pregame', theme });
+  };
+
+  for (const theme of THEMES) {
+    test(`${theme}: shows play types beside what the opponent allows`, async ({ page }) => {
+      const errors = await open(page, { theme, json: PLAY_INSIGHTS });
+      const profile = section(page, 'Play profile');
+      await expect(profile).toContainText('Slot receiver');
+      await expect(profile.getByRole('row')).toHaveCount(4);
+      await expect(profile.getByRole('row', { name: /^Short outside/ })).toContainText('60%');
+      await expect(profile).toContainText('PIT pts to slot WRs');
+      await expect(profile).toContainText('PIT pass defense, adjusted');
+      await expect(profile).toContainText('Points / expected');
+      expect(await auditLayout(page)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const [name, answer] of [['reports none', { json: { ok: true, available: false } }], ['fails', { json: { ok: false }, status: 502 }]]) {
+    test(`keeps role and usage when the server ${name}`, async ({ page }) => {
+      const errors = await open(page, answer);
+      const profile = section(page, 'Play profile');
+      await expect(profile).toContainText('PIT pts to slot WRs');
+      await expect(profile).toContainText('Snap share');
+      await expect(profile.getByRole('table')).toHaveCount(0);
+      await expect(profile).not.toContainText(/adjusted|expected/i);
+      expect(await auditLayout(page)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
 // Sleeper lists a team defense with a city and a nickname, and no full_name.
 test('the header names a team defense', async ({ page }) => {
   await page.goto('/?phase=final&defense=1');

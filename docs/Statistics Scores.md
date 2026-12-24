@@ -90,6 +90,10 @@ Yards per play, yards allowed, time of possession, the Drives rows, and points i
 
 `src/utils/statisticsScoresPlayStats.js` adds rows the score feed does not carry, merged into the provider groups (`mergeStatGroups`): **Offense** success rate and passes and runs of 20+ yards; **Situational** goal-to-go touchdowns; a **Drives** group (points and yards per drive, three-and-outs, average start); **Possession** points in the final 2:00 of each half; and a **Special teams** group (field goals, kick and punt return average, net punting). Snaps are classified from the play type and parsed narrative, not matched players, so a team count never depends on box-score name matching. Drive points are the offense's own score change across the possession. Net punting is gross minus the return, less 20 on a touchback; the gross distance is read from the official text because the shared grammar reads "punts 49 yards to CLV 1, … downed by" as zero. A row appears only when the plays support it for at least one team.
 
+### Play Mix
+
+Team Stats ends with what each offense called in this game, counted in the browser from the game's own plays with `classifyGame` and `buildPlayMix` ([[Play Types]]). It is hidden before kickoff and when the game has no plays.
+
 ### NFL Stats Only
 
 The game drilldown shows NFL statistics only: no fantasy points, projections, or roster highlights. Fantasy scoring for a game lives in Fantasy Live.

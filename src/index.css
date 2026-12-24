@@ -18430,6 +18430,9 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   border-bottom: 1px solid var(--color-separator);
 }
 
+/* The adjusted rating is an extra third figure; it takes its own row on a phone. */
+.companion-heatmap-drilldown-stat.is-adjusted { grid-column: 1 / -1; }
+
 .companion-heatmap-drilldown-stat {
   display: grid;
   align-content: start;
@@ -18858,6 +18861,11 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
     grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2.4fr);
     gap: 16px;
   }
+
+  .companion-heatmap-drilldown-stats:has(.companion-heatmap-drilldown-schedule):has(.is-adjusted) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2.2fr);
+  }
+  .companion-heatmap-drilldown-stat.is-adjusted { grid-column: auto; }
 
   .companion-heatmap-drilldown-stat-value { font-size: var(--type-heading-lg); }
 
@@ -33437,3 +33445,33 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   opacity: 0.78;
 }
 
+
+/* ── Play mix (team page, quarterback page, Scores team stats) ── */
+.play-mix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 12px; }
+.play-mix__bars { display: grid; gap: 14px; }
+.play-mix__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: var(--type-body); color: var(--color-label-secondary); }
+.play-mix__head strong { color: var(--color-label); }
+.play-mix__bar { display: flex; gap: 2px; height: 34px; margin-top: 6px; }
+.play-mix__bar > div { display: grid; flex-basis: 0; min-width: 3px; place-items: center; border-radius: 3px; font-size: var(--type-label); font-weight: 700; color: var(--color-bg); }
+.play-mix__scroll { overflow-x: auto; }
+.play-mix table { width: 100%; border-collapse: collapse; font-size: var(--type-body); font-variant-numeric: tabular-nums; color: var(--color-label); }
+.play-mix th,
+.play-mix td { padding: 7px 8px; border-bottom: 1px solid var(--color-separator); text-align: right; white-space: nowrap; }
+.play-mix tr > th:first-child[scope="row"],
+.play-mix thead th[rowspan] { padding-left: 0; text-align: left; vertical-align: bottom; font-weight: 600; }
+.play-mix thead th { border-bottom: 0; font-size: var(--type-label); font-weight: 600; color: var(--color-label-secondary); }
+.play-mix thead tr:last-child th,
+.play-mix thead th[rowspan] { border-bottom: 1px solid var(--color-separator); }
+.play-mix tbody + tbody th,
+.play-mix tbody + tbody td { background: var(--color-fill-tertiary); }
+.play-mix tbody + tbody tr > th:first-child[scope="row"] { padding-left: 8px; }
+.play-mix tbody i { display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 3px; vertical-align: -1px; }
+.play-mix__note { margin: 0; font-size: var(--type-label); color: var(--color-label-secondary); }
+
+.adjusted-defense__abbr { display: none; }
+@media (max-width: 560px) {
+  .adjusted-defense__name { display: none; }
+  .adjusted-defense__abbr { display: inline; }
+  .adjusted-defense td,
+  .adjusted-defense th { padding-inline: 5px; }
+}

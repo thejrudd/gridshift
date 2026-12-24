@@ -47,6 +47,8 @@ Dashboard-only additions in `src/utils/playerSeason/playerSeasonGames.js`:
 - **Pressure** is a sack or a QB hit. A split sack counts as half.
 - Box-score totals (tackles, solo, TFL, sacks) come from the game's stat line; per-play credit can trail them because assisted tackles are not always named.
 
+**Play mix.** A quarterback's Passing tab ends with his team's play mix against the NFL. See [[Play Types]]. It is hidden when that data is unavailable.
+
 ## Ranks and opponents
 
 `src/utils/playerSeason/dashboardModel.js` owns the rank metrics per group, the pool rules, and opponent context.

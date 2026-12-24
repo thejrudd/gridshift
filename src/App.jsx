@@ -875,6 +875,7 @@ function AppInner() {
         teamSort: appRoute.heatmapTeamSort ?? 'alpha',
         useTeamColors: appRoute.heatmapUseTeamColors === '1',
         vegasView: appRoute.heatmapVegasView ?? 'spread',
+        receiverRole: appRoute.heatmapReceiverRole ?? 'all',
     }
     : null;
   const defenseRouteState = appRoute.companionView === 'defenses'
@@ -1054,6 +1055,7 @@ function AppInner() {
       heatmapTeamSort: nextState.teamSort,
       heatmapUseTeamColors: nextState.useTeamColors ? '1' : '0',
       heatmapVegasView: nextState.vegasView,
+      heatmapReceiverRole: nextState.receiverRole,
     };
 
     if (heatmapRouteUpdateTimerRef.current) {

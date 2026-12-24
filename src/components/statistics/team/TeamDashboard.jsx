@@ -9,6 +9,7 @@ import {
   seasonTotals,
   unitOf,
 } from '../../../utils/teamSeason/teamDashboardModel.js';
+import { usePlayInsights } from '../../../hooks/usePlayInsights.js';
 import { DashboardTipProvider } from '../player/DashboardTip.jsx';
 import { Switch } from '../player/DashboardParts.jsx';
 import { DepthChart, PositionLeaders } from './TeamTop.jsx';
@@ -53,6 +54,7 @@ export default function TeamDashboard({
   });
   const teamAbbr = getTeamAbbr(team.id);
   const games = useMemo(() => data.data?.games ?? [], [data.data]);
+  const insights = usePlayInsights({ season, enabled: tab === 'season' || tab === 'ranks' });
 
   // A connected league's scoring is the only option; the preset formats are for users without one.
   const activeFormat = leagueScoring ? 'league' : (format === 'league' ? 'ppr' : format);
@@ -127,7 +129,7 @@ export default function TeamDashboard({
     if (data.status === 'error') return <div className="player-dash-state" role="status">{data.error}</div>;
     if (tab === 'season') {
       if (!games.length) return <div className="player-dash-state" role="status">No finished {season} games yet.</div>;
-      return <SeasonTab data={data.data} team={teamAbbr} teamName={teamName} darkMode={darkMode} onOpenGame={openGame} />;
+      return <SeasonTab data={data.data} team={teamAbbr} teamName={teamName} insights={insights} darkMode={darkMode} onOpenGame={openGame} />;
     }
     if (tab === 'players') {
       if (!games.length) return <div className="player-dash-state" role="status">No {season} box scores yet.</div>;
@@ -140,7 +142,7 @@ export default function TeamDashboard({
         />
       );
     }
-    return <RanksTab data={data.data} team={teamAbbr} teamName={teamName} />;
+    return <RanksTab data={data.data} team={teamAbbr} teamName={teamName} insights={insights} />;
   };
 
   return (

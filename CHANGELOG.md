@@ -1902,9 +1902,13 @@ All notable changes, oldest first. Add new entries at the bottom.
 
 - **Vs defense tier** - The points-per-game bars in the Fantasy Matchups player drilldown show again for quarterbacks, wide receivers, and tight ends. One game without a completed pass had hidden them for the whole league.
 
-## v9.8.8 - Defensive Player Charts
+## v9.8.10 - Matchup Insights
 *2026-12-24*
 
+- **Play profile** - The Fantasy Matchups player drilldown shows how often a quarterback, running back, receiver, or tight end sees each play type, the points he makes on it, and how much this week's opponent allows. It follows your league's scoring. It also shows snap share, target share, red zone chances, and points against expected points.
+- **Slot and outside receivers** - The drilldown shows a receiver's role and how many points the opponent allows to each role. The Heatmap can show only slot or only outside receivers.
+- **Play mix** - Team pages, quarterback pages, and games in Statistics Scores show what an offense calls: short and deep passes, inside and edge runs, shotgun, under center, and no huddle, with a success rate for each.
+- **Adjusted defense** - A new rating of all 32 defenses grades each play against the league average for its situation and corrects for the opponents faced. It is on the team page League tab, in the Heatmap, and in the drilldown.
 - **Recent form for defenses and IDP** - The Fantasy Matchups player drilldown splits each week of a team defense or IDP player into scoring groups that follow your league's rules. Select a week to see the points for each stat and where that opponent ranks in points allowed to the position.
 - **Scoring vs opponent** - Shows the player's average in each scoring group beside where this week's opponent ranks in points allowed there.
 - **Vs opponent tier** - Shows a team defense's points per game against stingy, average, and generous opponents.

@@ -47,6 +47,8 @@ Disclosures are full-width rows with a +/− marker, as in the design. Pregame: 
 
 Blocks the design study specifies but GridShift cannot source — live rank movement, teammate target share, remaining opportunity, route and target share by week, per-week projection history — render as explicitly labelled dashed placeholders only when `VITE_DRILLDOWN_SLOTS=true` in a dev build (`src/utils/drilldownDevSlots.js`). They never ship to users and are never faked with invented values.
 
+**Play profile** (pregame, QB, RB, WR, and TE; full width, last) shows usage facts, then how often the player sees each play type beside what the opponent allows on it. See [[Play Types]]. The facts from Sleeper stay without play data; the play-type rows do not.
+
 ## Weekly outlook and opponent context
 
 `buildPlayerOutlook()` and the headline sentence are no longer rendered by the drilldown; the utilities remain in `playerMatchupPresentation.js` for their tests and any future surface.

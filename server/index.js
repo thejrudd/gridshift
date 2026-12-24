@@ -21,6 +21,7 @@ import { createTeamSeasonRouter, createTeamSeasonService } from './teamSeasonHan
 import { createNflTeamStatsRouter } from './nflTeamStatsHandlers.js';
 import { createNflStatsStore, getNflStatsStoreConfig } from './nflStatsStore.js';
 import { createHistoryRouter } from './historyHandlers.js';
+import { createPlayInsightsService } from './playInsightsService.js';
 import { createSeasonSyncWorker } from './seasonSyncWorker.js';
 import { getDraftSyncConfig } from './draftSyncConfig.js';
 import { createDraftSyncStore } from './draftSyncStore.js';
@@ -182,6 +183,11 @@ const teamSeasonService = createTeamSeasonService({
   statsStore: nflStatsStore,
   gameDetails: finishedGameDetails,
 });
+const playInsights = createPlayInsightsService({
+  gateway: balldontlieGateway,
+  archive: livePlaysArchive,
+  statsStore: nflStatsStore,
+});
 const seasonSyncWorker = createSeasonSyncWorker({
   gateway: balldontlieGateway,
   archive: livePlaysArchive,
@@ -189,6 +195,7 @@ const seasonSyncWorker = createSeasonSyncWorker({
   gameDetails: finishedGameDetails,
   teamSeasonService,
   playerSeasonService,
+  playInsights,
   seasonSchedule,
 });
 app.get('/api/health', (_req, res) => {
@@ -212,6 +219,7 @@ app.use('/api/statistics/players', createPlayerSeasonRouter({
 }));
 app.use('/api/statistics/teams', createTeamSeasonRouter({
   service: teamSeasonService,
+  playInsights,
 }));
 app.use('/api/statistics/history', createHistoryRouter({
   statsStore: nflStatsStore,
