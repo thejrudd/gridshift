@@ -720,6 +720,153 @@ function canTakeWildCard(ctx, group, focus, slots) {
   ));
 }
 
+/** True when `focus` could miss one of `slots` wild cards from a tied group. */
+function canMissWildCard(ctx, group, focus, slots) {
+  if (slots <= 0) return true;
+  if (group.length <= slots) return false;
+  const winners = possibleTieWinners(ctx, group, 'wildcard');
+  if (winners.size === 1 && winners.has(focus)) return false;
+  return [...winners].some((winner) => (
+    winner !== focus && canMissWildCard(ctx, group.filter((id) => id !== winner), focus, slots - 1)
+  ));
+}
+
+/**
+ * Can `focus` still miss the playoffs if it loses every remaining game?
+ * Any scenario where `focus` misses the playoffs after earning more points
+ * also misses when those games flip to losses, so losing out is the exact
+ * worst case. Searches remaining games that decide who can reach `focus`'s
+ * floor and settles ties with the steps that depend only on those clubs' own
+ * games. Returns true when a miss scenario exists or when the search passes
+ * its node limit (always safe).
+ */
+function canMissPlayoffsLosingOut(ledger, focus, divisions, minPoints, maxPoints) {
+  const target = minPoints.get(focus);
+  const confIds = [...divisions.values()].flat();
+  const focusDivision = ledger.info.get(focus).division;
+  const focusDivisionMembers = divisions.get(focusDivision) ?? [];
+  const low = new Map(confIds.map((id) => [id, minPoints.get(id)]));
+  const high = new Map(confIds.map((id) => [id, maxPoints.get(id)]));
+  const results = [];
+  const open = [];
+
+  const apply = (game, resultA) => {
+    const pointsA = resultA * 2;
+    for (const [id, points] of [[game.a, pointsA], [game.b, 2 - pointsA]]) {
+      if (!low.has(id)) continue;
+      low.set(id, low.get(id) + points);
+      high.set(id, high.get(id) - (2 - points));
+    }
+    results.push({ a: game.a, b: game.b, resultA });
+  };
+  const undo = (game, resultA) => {
+    const pointsA = resultA * 2;
+    for (const [id, points] of [[game.a, pointsA], [game.b, 2 - pointsA]]) {
+      if (!low.has(id)) continue;
+      low.set(id, low.get(id) - points);
+      high.set(id, high.get(id) + (2 - points));
+    }
+    results.pop();
+  };
+
+  for (const game of ledger.remaining) {
+    if (game.a === focus) apply(game, 0);
+    else if (game.b === focus) apply(game, 1);
+    else if (low.has(game.a) || low.has(game.b)) open.push(game);
+  }
+
+  const certainMiss = () => {
+    if (!focusDivisionMembers.some((id) => id !== focus && low.get(id) > target)) return false;
+    let count = 0;
+    for (const members of divisions.values()) {
+      count += Math.max(0, members.filter((id) => id !== focus && low.get(id) > target).length - 1);
+    }
+    return count >= WILD_CARD_COUNT;
+  };
+
+  const canStillMiss = () => {
+    if (!focusDivisionMembers.some((id) => id !== focus && high.get(id) >= target)) return false;
+    let count = 0;
+    for (const members of divisions.values()) {
+      count += Math.max(0, members.filter((id) => id !== focus && high.get(id) >= target).length - 1);
+    }
+    return count >= WILD_CARD_COUNT;
+  };
+
+  const isUndecided = (id) => low.has(id) && low.get(id) <= target && high.get(id) >= target;
+
+  const settle = () => {
+    const scenarioCtx = createContext(ledger.info, [
+      ...ledger.played.map((game) => ({ ...game, scoreA: null, scoreB: null })),
+      ...results,
+    ], confIds);
+    const level = confIds.filter((id) => low.get(id) === target && high.get(id) === target);
+    const levelSet = new Set(level);
+    let slots = WILD_CARD_COUNT;
+    let groups = [level];
+    for (const [division, members] of divisions) {
+      const ahead = members.filter((id) => low.get(id) > target).length;
+      if (ahead) {
+        slots -= ahead - 1;
+        continue;
+      }
+      const tied = members.filter((id) => levelSet.has(id));
+      if (!tied.length) continue;
+      let winners = [...possibleTieWinners(scenarioCtx, tied, 'division')];
+      if (division === focusDivision) {
+        winners = winners.filter((id) => id !== focus);
+        if (!winners.length) return false;
+      }
+      groups = groups.flatMap((group) => winners.map((winner) => group.filter((id) => id !== winner)));
+    }
+    if (slots <= 0) return true;
+    return groups.some((group) => canMissWildCard(scenarioCtx, group, focus, slots));
+  };
+
+  let nodes = 0;
+  const search = () => {
+    nodes += 1;
+    if (nodes > MAX_ELIMINATION_SEARCH_NODES) return true;
+    if (certainMiss()) return true;
+    if (!canStillMiss()) return false;
+    // Pick mutual games between undecided clubs first (same division highest)
+    // so mutual-schedule limits prune impossible branches immediately.
+    let next = -1;
+    let bestScore = -Infinity;
+    open.forEach((game, index) => {
+      if (!game) return;
+      const undecidedA = isUndecided(game.a);
+      const undecidedB = isUndecided(game.b);
+      if (!undecidedA && !undecidedB) return;
+      let score = 0;
+      if (undecidedA && undecidedB) {
+        const sameDivision = ledger.info.get(game.a)?.division === ledger.info.get(game.b)?.division;
+        score = (sameDivision ? 2000 : 1000) - Math.min(high.get(game.a), high.get(game.b));
+      } else {
+        const club = undecidedA ? game.a : game.b;
+        score = -Math.min(high.get(club) - target, target - low.get(club));
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        next = index;
+      }
+    });
+    if (next < 0) return settle();
+    const game = open[next];
+    open[next] = null;
+    const outcomes = (!isUndecided(game.a) && isUndecided(game.b)) ? [0, 1, 0.5] : [1, 0, 0.5];
+    for (const resultA of outcomes) {
+      apply(game, resultA);
+      const missed = search();
+      undo(game, resultA);
+      if (missed) return true;
+    }
+    open[next] = game;
+    return false;
+  };
+  return search();
+}
+
 /**
  * Can `focus`, already out of its division race, still earn a wild card by
  * winning every remaining game? Searches the results of the other games that
@@ -903,12 +1050,16 @@ function computeStatus(ledger, ctx, field) {
       // Playoff berth: at most two non-division-winners can finish ahead, in
       // any scenario. In each division, the clubs that can reach this club's
       // floor include that division's winner, so they add at most size - 1.
+      // When the independent ceiling count allows three or more, search the
+      // remaining games to account for mutual games between rivals and ties.
       let possibleWildCardsAhead = 0;
       for (const [, members] of divisions) {
         const reach = members.filter((other) => other !== id && maxPoints.get(other) >= minPoints.get(id)).length;
         possibleWildCardsAhead += Math.max(0, reach - 1);
       }
-      const clinchedPlayoff = clinchedDivision.has(id) || possibleWildCardsAhead < WILD_CARD_COUNT;
+      const clinchedPlayoff = clinchedDivision.has(id)
+        || possibleWildCardsAhead < WILD_CARD_COUNT
+        || !canMissPlayoffsLosingOut(ledger, id, divisions, minPoints, maxPoints);
 
       // Elimination: no division title, and at least three non-division-winners
       // are certain to finish ahead. In each division, at most one of the clubs

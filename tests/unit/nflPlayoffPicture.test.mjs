@@ -266,3 +266,83 @@ test('tiebreak eliminations hold when the season is steered into the tie', () =>
   }
   assert.ok(tiebreakMarks >= 10, `exercised ${tiebreakMarks} tiebreak eliminations`);
 });
+
+test('Detroit clinches in Week 16 of 2026 after Green Bay loses to Chicago because Seattle and Los Angeles play twice', () => {
+  const before = marksById(buildPlayoffPicture({
+    teams: TEAMS,
+    scheduleData: { weeks: weeksFromResults(RESULTS_2026_THROUGH_WEEK_15) },
+  }));
+  assert.equal(before.DET, undefined);
+  assert.equal(before.CHI, undefined);
+
+  const afterPackersLoss = marksById(buildPlayoffPicture({
+    teams: TEAMS,
+    scheduleData: { weeks: weeksFromResults({ ...RESULTS_2026_THROUGH_WEEK_15, 16: { 'GB@CHI': [19, 21] } }) },
+  }));
+  assert.equal(afterPackersLoss.CHI, 'x');
+  assert.equal(afterPackersLoss.DET, 'x');
+  assert.equal(afterPackersLoss.MIN, undefined);
+  assert.equal(afterPackersLoss.SEA, undefined);
+
+  // If Green Bay had won instead, Detroit would not have clinched yet.
+  const afterPackersWin = marksById(buildPlayoffPicture({
+    teams: TEAMS,
+    scheduleData: { weeks: weeksFromResults({ ...RESULTS_2026_THROUGH_WEEK_15, 16: { 'GB@CHI': [21, 19] } }) },
+  }));
+  assert.equal(afterPackersWin.DET, undefined);
+});
+
+// Steer remaining games against clubs that clinched via mutual-schedule or
+// tiebreak search (the clinched club loses out; rivals win outside games).
+test('mutual-schedule and tiebreak clinches hold when the season is steered against the clinched club', () => {
+  let searchClinches = 0;
+  const check = (weeks, label) => {
+    const now = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks } });
+    const rows = [...now.statusById.values()];
+    const left = new Map(TEAMS.map((team) => [team.id, 0]));
+    weeks.forEach((week) => week.games.filter((game) => game.status !== 'STATUS_FINAL').forEach((game) => {
+      left.set(game.awayTeam, left.get(game.awayTeam) + 1);
+      left.set(game.homeTeam, left.get(game.homeTeam) + 1);
+    }));
+    const floor = (row) => row.wins * 2 + row.ties;
+    const ceiling = (row) => floor(row) + left.get(row.teamId) * 2;
+    for (const row of rows.filter((entry) => entry.clinchedPlayoff && !entry.clinchedDivision)) {
+      const conference = row.team.conference;
+      const target = floor(row);
+      const rivals = rows.filter((other) => other.teamId !== row.teamId && other.team.conference === conference);
+      const divisions = Map.groupBy(rivals.filter((other) => ceiling(other) >= target), (other) => other.division);
+      const independentWildCards = [...divisions.values()].reduce((sum, clubs) => sum + clubs.length - 1, 0);
+      if (independentWildCards < 3) continue; // Clinched on independent ceilings alone.
+      searchClinches += 1;
+      const threats = new Set(rivals.filter((other) => ceiling(other) >= target).map((other) => other.teamId));
+      for (let run = 0; run < 60; run += 1) {
+        const random = rng(run * 131 + 7);
+        const finished = weeks.map((week) => ({
+          ...week,
+          games: week.games.map((game) => {
+            if (game.status === 'STATUS_FINAL') return game;
+            const roll = random();
+            let awayWins = roll < 0.5;
+            let tie = roll >= 0.48 && roll < 0.52;
+            if (threats.has(game.awayTeam) !== threats.has(game.homeTeam)) {
+              awayWins = threats.has(game.awayTeam);
+              tie = false;
+            }
+            if (game.awayTeam === row.teamId) { awayWins = false; tie = false; }
+            if (game.homeTeam === row.teamId) { awayWins = true; tie = false; }
+            if (tie) return { ...game, status: 'STATUS_FINAL', awayScore: 20, homeScore: 20 };
+            const margin = 1 + Math.floor(random() * 40);
+            return { ...game, status: 'STATUS_FINAL', awayScore: awayWins ? 10 + margin : 10, homeScore: awayWins ? 10 : 10 + margin };
+          }),
+        }));
+        const final = buildPlayoffPicture({ teams: TEAMS, scheduleData: { weeks: finished } });
+        assert.ok(final.statusById.get(row.teamId).seed != null, `${row.teamId} ${label} run ${run}`);
+      }
+    }
+  };
+  check(weeksFromResults({ ...RESULTS_2026_THROUGH_WEEK_15, 16: { 'GB@CHI': [19, 21] } }), '2026-w16');
+  for (let seed = 1; seed <= 20; seed += 1) {
+    for (const throughWeek of [14, 15, 16]) check(seasonThrough(throughWeek, seed), `seed ${seed} week ${throughWeek}`);
+  }
+  assert.ok(searchClinches >= 5, `exercised ${searchClinches} mutual-schedule/tiebreak clinches`);
+});
