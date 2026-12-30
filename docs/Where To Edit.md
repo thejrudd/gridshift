@@ -18,6 +18,7 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Prediction picks, playoff seeding, and share cards | [Predictions And Share Cards](#predictions-and-share-cards) |
 | Live layer in Matchups (replay bar, win chance chart, scoring plays, hover cards) | [Fantasy Live](#fantasy-live) |
 | Rostered weekly injuries and player designations | [Fantasy Injuries](#fantasy-injuries) |
+| Sleeper Playoff Leagues (Points and Chopped) | [[Playoff Leagues]] |
 | Season-long fantasy pairings by week | [Fantasy Schedule](#fantasy-schedule) |
 | Current-season fantasy playoff race, clinch marks, and live bracket (League Standings) | [[League Playoffs]] |
 | NFL scoreboard, box scores, play-by-play visuals | [Statistics Scores And NFL Plays](#statistics-scores-and-nfl-plays) |

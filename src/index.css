@@ -33437,3 +33437,178 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
   opacity: 0.78;
 }
 
+
+/* Sleeper Playoff Leagues (src/components/companion/playoffLeague) */
+.playoff-button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--color-separator);
+  border-radius: 10px;
+  background: var(--color-fill);
+  color: var(--color-label);
+  font-size: var(--type-body);
+  font-weight: 700;
+  justify-self: center;
+}
+.playoff-button:disabled { opacity: 0.45; }
+.playoff-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+@media (hover: hover) {
+  .playoff-button:hover:not(:disabled) { background: var(--color-state-hover); }
+}
+.gs-section .playoff-button,
+.flex > .playoff-button { margin-top: 16px; }
+
+@media (max-width: 1023px) {
+  .playoff-page { padding-inline: 16px; }
+}
+
+.playoff-list,
+.playoff-lineup__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gs-section > .playoff-list,
+.gs-section > .playoff-lineup__list { margin-top: 12px; }
+
+.playoff-lineup { display: grid; gap: 0 32px; }
+@media (min-width: 1024px) {
+  .playoff-lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+.playoff-lineup__list > li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.playoff-lineup__slot,
+.playoff-rank {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.playoff-lineup__slot { color: var(--color-label-secondary); font-size: var(--type-body); }
+.playoff-rank { min-width: 34px; color: inherit; font-size: var(--type-emphasis); text-align: center; }
+.playoff-lineup__empty {
+  display: flex;
+  align-items: center;
+  min-height: 68px;
+  padding: 0 12px;
+  border: 1px dashed var(--color-separator);
+  border-radius: 12px;
+  color: var(--color-label-secondary);
+  font-size: var(--type-body);
+}
+
+.playoff-player-row .companion-player-row__identity { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.playoff-player-row .companion-player-row__meta-item:is(:first-child, :has(.player-status-badge)) { flex: none; }
+/* These rows have few columns, so the team line and logo still fit on a narrow phone row. */
+.companion-player-row.playoff-player-row .companion-player-row__meta { display: flex; }
+.companion-player-row.playoff-player-row .companion-player-row__team-logo { display: block; }
+.playoff-player-row .companion-player-row__position--inline {
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: var(--type-micro);
+  letter-spacing: 0.04em;
+}
+
+/* The user's own team or pick: a gold tint on that row only. */
+.playoff-list > li.is-mine:not(.playoff-team) {
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px var(--color-signature);
+}
+.playoff-team { border-bottom: 1px solid var(--color-divider); }
+.playoff-team.is-mine > .playoff-team__summary { background: color-mix(in srgb, var(--color-signature) 12%, transparent); }
+.playoff-team__summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 12px;
+  color: var(--color-label);
+  text-align: left;
+}
+.playoff-team__summary strong { min-width: 0; font-size: var(--type-emphasis); font-weight: 750; overflow-wrap: anywhere; }
+.playoff-team__identity { display: grid; flex: 1 1 auto; min-width: 0; }
+.playoff-team__identity small { color: var(--color-label-secondary); font-size: var(--type-meta); }
+.playoff-team__chevron {
+  flex: 0 0 auto;
+  color: var(--color-label-secondary);
+  transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+[aria-expanded='true'] > .playoff-team__chevron { transform: rotate(180deg); }
+@media (hover: hover) {
+  button.playoff-team__summary:hover { background: var(--color-state-hover); }
+}
+.playoff-team__panel { padding: 16px 12px 0; }
+.playoff-team__panel .gs-section { margin-bottom: 20px; }
+.playoff-team-avatar {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-fill-secondary);
+  color: var(--color-label-secondary);
+  font-size: var(--type-label);
+  font-weight: 800;
+}
+.playoff-team-avatar > img { width: 100%; height: 100%; object-fit: cover; }
+
+.playoff-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 var(--space-section);
+}
+.playoff-facts dd { margin: 2px 0 0; color: var(--color-label); font-size: var(--type-emphasis); font-weight: 750; }
+@media (min-width: 768px) {
+  .playoff-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.playoff-filters { display: grid; gap: 10px; margin: 12px 0; }
+.playoff-filters__search { display: flex; align-items: center; gap: 8px; }
+.playoff-filters__search > .companion-search-field { flex: 1 1 auto; }
+.playoff-filters__search > button { min-height: 44px; }
+.playoff-filters .companion-search-field__input { min-height: 44px; font-size: 16px; }
+@media (max-width: 639px) {
+  .companion-player-row__column:has(> .playoff-rankings__average) { display: none; }
+  .playoff-player-row { column-gap: 8px; }
+  .playoff-player-row .companion-player-row__team-logo { width: 28px; height: 28px; }
+  .playoff-player-row .playoff-rank { min-width: 24px; }
+}
+
+.playoff-switcher { display: grid; gap: 14px; width: 100%; padding: 24px; border-top: 1px solid var(--color-separator); }
+.playoff-switcher__form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.playoff-switcher__form input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-separator);
+  border-radius: 10px;
+  background: var(--color-fill-secondary);
+  color: var(--color-label);
+  font-size: 16px;
+}
+.playoff-switcher__form input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.playoff-switcher__error { margin: 0; color: var(--color-accent-red); font-size: var(--type-body); }
+@media (max-width: 639px) {
+  .playoff-switcher { padding-inline: 20px; }
+  .playoff-team__panel { padding-inline: 0; }
+}

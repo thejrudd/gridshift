@@ -1,5 +1,5 @@
 import FantasyTabPanel from './components/companion/FantasyTabPanel.jsx';
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef, useTransition } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef, useSyncExternalStore, useTransition } from 'react';
 import { loadScheduleData } from './utils/scheduleParser';
 import PublishedScheduleProvider from './context/PublishedScheduleProvider.jsx';
 import { usePublishedSchedule } from './context/PublishedScheduleContext.js';
@@ -30,6 +30,10 @@ import useWhatsNew from './hooks/useWhatsNew';
 import useOnboardingTour from './hooks/useOnboardingTour';
 import useDraftSync from './hooks/useDraftSync.js';
 import useSeasonScheduleResults from './hooks/useSeasonScheduleResults.js';
+import usePlayoffLeague from './hooks/usePlayoffLeague.js';
+import { getSavedPlayoffLeagues, setOpenPlayoffLeague, subscribeSavedPlayoffLeagues } from './utils/playoffLeague/savedPlayoffLeagues.js';
+import { getPlayoffLeagueViews, resolvePlayoffLeagueView } from './components/companion/playoffLeague/playoffLeagueViews.js';
+import Tabs from './components/ui/Tabs.jsx';
 import { ONBOARDING_PREVIEW_TOUR, ONBOARDING_TOUR } from './data/onboardingTour';
 import { ONBOARDING_PHASE } from './utils/onboardingTour';
 import UpdateBanner from './components/UpdateBanner';
@@ -109,6 +113,7 @@ const FavoriteTeamPicker = lazy(() => import('./components/FavoriteTeamPicker'))
 const DisplaySettingsModal = lazy(() => import('./components/DisplaySettingsModal'));
 const LegalModal = lazy(() => import('./components/LegalModal'));
 const NotificationsModal = lazy(() => import('./components/NotificationsModal'));
+const PlayoffLeague = lazy(() => import('./components/companion/playoffLeague/PlayoffLeague'));
 const CompanionConnect = lazy(() => import('./components/companion/CompanionConnect'));
 import { LIVE_SANDBOX_ENABLED } from './dev/liveSandbox';
 const CompanionRankings = lazy(() => import('./components/companion/CompanionRankings'));
@@ -139,6 +144,17 @@ const ScoutTab = lazy(() => import('./components/scout/ScoutTab'));
 const DraftAssistant = lazy(() => import('./components/draft/DraftAssistant'));
 const DRAFT_NAV_POLL_MS = 15_000;
 const LEAGUE_DEPENDENT_TABS = ['fantasy', 'league', 'trade', 'draft'];
+// A Playoff League has no trades, league history, or predictions.
+const PLAYOFF_LEAGUE_HIDDEN_TABS = ['league', 'trade', 'draft', 'predictions'];
+
+// The site root reopens the Playoff League the user was viewing.
+function readLocationRoute() {
+  const { pathname, search } = window.location;
+  const { openId } = getSavedPlayoffLeagues();
+  return pathname === '/' && openId
+    ? normalizeAppRoute({ activeTab: 'fantasy', companionView: 'playoff-league', playoffLeagueId: openId })
+    : parseAppRoute(pathname, search);
+}
 const DRAFT_ACTIVITY_NOTICE_TABS = new Set(['predictions', 'statistics', 'fantasy', 'league', 'trade', 'scout']);
 const DEV_DRAFT_OVERRIDE_PARAM_KEYS = ['sleeperDraftId', 'draftId'];
 
@@ -485,7 +501,7 @@ function AppInner() {
   const seasonSchedule = usePublishedSchedule();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [appRoute, setAppRoute] = useState(() => parseAppRoute(window.location.pathname, window.location.search));
+  const [appRoute, setAppRoute] = useState(readLocationRoute);
   const rankingsFilterSnapshotRef = useRef(
     normalizeAppRoute({ ...appRoute, activeTab: 'fantasy', companionView: 'rankings' }),
   );
@@ -734,6 +750,17 @@ function AppInner() {
   const statisticsScheduleFilter = appRoute.statisticsScheduleFilter;
   const predictionsTeamId = appRoute.predictionsTeamId;
   const companionView = appRoute.companionView;
+  // Statistics keeps the open Playoff League; every other section returns to the
+  // regular league. The Playoff League never becomes the selected league.
+  const { openId: openPlayoffLeagueId } = useSyncExternalStore(subscribeSavedPlayoffLeagues, getSavedPlayoffLeagues);
+  const playoffLeagueId = appRoute.playoffLeagueId ?? (activeTab === 'statistics' ? openPlayoffLeagueId : null);
+  const playoffLeague = usePlayoffLeague(playoffLeagueId, sleeperUser?.user_id);
+  useEffect(() => {
+    if (activeTab !== 'statistics' && !appRoute.playoffLeagueId) setOpenPlayoffLeague(null);
+  }, [activeTab, appRoute.playoffLeagueId]);
+  const playoffLeagueContext = useMemo(() => (
+    playoffLeagueId ? playoffLeague.snapshot?.league ?? { name: 'Playoff League' } : null
+  ), [playoffLeague.snapshot, playoffLeagueId]);
   const fantasyPanelScope = `${selectedLeagueId ?? ''}:${season ?? ''}`;
   const fantasyViewSnapshotsRef = useRef({ scope: fantasyPanelScope, routes: {} });
   useLayoutEffect(() => {
@@ -788,8 +815,8 @@ function AppInner() {
   // The league-less app tour shows those tabs on sample data instead.
   const tourPreviewActive = !hasLeague && onboardingPhase === ONBOARDING_PHASE.tour;
   const leagueDependentHiddenTabs = useMemo(
-    () => (hasLeague || tourPreviewActive ? [] : LEAGUE_DEPENDENT_TABS),
-    [hasLeague, tourPreviewActive],
+    () => (playoffLeagueId ? PLAYOFF_LEAGUE_HIDDEN_TABS : hasLeague || tourPreviewActive ? [] : LEAGUE_DEPENDENT_TABS),
+    [hasLeague, playoffLeagueId, tourPreviewActive],
   );
   const draftView = appRoute.draftView;
   const draftSleeperDraftId = appRoute.sleeperDraftId;
@@ -937,8 +964,19 @@ function AppInner() {
 
   const navigateToTab = useCallback((tab) => {
     if (tab === 'trade' && tradeNavDisabled) return;
-    applyRoute(getDefaultRouteForTab(tab));
-  }, [applyRoute, tradeNavDisabled]);
+    applyRoute(tab === 'fantasy' && playoffLeagueId
+      ? { activeTab: 'fantasy', companionView: 'playoff-league', playoffLeagueId }
+      : getDefaultRouteForTab(tab));
+  }, [applyRoute, playoffLeagueId, tradeNavDisabled]);
+
+  const leavePlayoffLeague = useCallback(() => {
+    setOpenPlayoffLeague(null);
+    if (appRoute.playoffLeagueId) applyRoute(getDefaultRouteForTab('fantasy'));
+  }, [appRoute.playoffLeagueId, applyRoute]);
+
+  const navigatePlayoffLeague = useCallback((leagueId, view = null) => {
+    applyRoute({ activeTab: 'fantasy', companionView: 'playoff-league', playoffLeagueId: leagueId, playoffLeagueView: view });
+  }, [applyRoute]);
 
   useEffect(() => {
     if (activeTab !== 'draft' || draftView || !hasLeague || !draftLeagueSelectionReady
@@ -1620,7 +1658,7 @@ function AppInner() {
   }, [activeTab, appRoute, applyRoute, statisticsPlayerId, statisticsView]);
 
   useEffect(() => {
-    const parsedRoute = parseAppRoute(window.location.pathname, window.location.search);
+    const parsedRoute = readLocationRoute();
     const canonicalPath = buildAppPath(parsedRoute);
     const shareHash = /^#gs\d+\./.test(window.location.hash) ? window.location.hash : '';
     const canonicalUrl = `${canonicalPath}${shareHash}`;
@@ -2102,7 +2140,7 @@ function AppInner() {
         onGuide={() => setGuideOpen(true)}
         onSearchOpen={openSearch}
         onStatsExport={() => setGameWeekExportOpen(true)}
-        canExportStats={hasLeague}
+        canExportStats={hasLeague && !playoffLeagueId}
         onExportJSON={handleExportJSON}
         onImportJSON={handleImportClick}
         onRandom={handleRandom}
@@ -2131,7 +2169,7 @@ function AppInner() {
           onToggleDarkMode={toggleDarkMode}
           onMenuOpen={() => setActionSheetOpen(true)}
           onSearchOpen={openSearch}
-          seasonSelector={hasLeague && (activeTab === 'fantasy' || activeTab === 'league' || activeTab === 'trade' || activeTab === 'draft') ? (
+          seasonSelector={hasLeague && !playoffLeagueId && (activeTab === 'fantasy' || activeTab === 'league' || activeTab === 'trade' || activeTab === 'draft') ? (
             <SeasonChip
               season={season}
               seasons={linkedLeagueSeasonOptions}
@@ -2140,7 +2178,7 @@ function AppInner() {
               compact
             />
           ) : null}
-          onConnectLeague={!hasLeague && !LEAGUE_DEPENDENT_TABS.includes(activeTab) ? () => setLeagueSwitcherOpen(true) : null}
+          onConnectLeague={!hasLeague && !playoffLeagueId && !LEAGUE_DEPENDENT_TABS.includes(activeTab) ? () => setLeagueSwitcherOpen(true) : null}
           scrolled={contentScrolled}
         />
 
@@ -2204,7 +2242,31 @@ function AppInner() {
         )}
 
         {/* Fantasy sub-navigation */}
-        {activeTab === 'fantasy' && (hasLeague || liveSandboxRoute) && (
+        {activeTab === 'fantasy' && playoffLeagueId && (
+          <div className="season-subnav league-subnav">
+            <div className="companion-subnav-row min-h-[42px]">
+              <div className="min-w-0 flex-1">
+                {playoffLeague.snapshot && (
+                  <Tabs
+                    items={getPlayoffLeagueViews(playoffLeague.myTeam)}
+                    value={resolvePlayoffLeagueView(appRoute.playoffLeagueView, playoffLeague.myTeam)}
+                    onChange={(view) => navigatePlayoffLeague(playoffLeagueId, view)}
+                    ariaLabel="Playoff League views"
+                  />
+                )}
+              </div>
+              <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
+                <LeagueContextHeader
+                  league={playoffLeagueContext}
+                  onSwitchLeague={() => setLeagueSwitcherOpen(true)}
+                  className="flex items-center gap-2"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'fantasy' && !playoffLeagueId && (hasLeague || liveSandboxRoute) && (
           <div className="season-subnav league-subnav">
             <div className="companion-subnav-row">
               <div className="min-w-0 flex-1">
@@ -2323,10 +2385,10 @@ function AppInner() {
                   onViewChange={navigateStatisticsSubView}
                 />
               </div>
-              {!hasLeague && (
+              {(!hasLeague || playoffLeagueId) && (
                 <div className="hidden lg:flex items-center shrink-0 pb-[9px]">
                   <LeagueContextHeader
-                    league={null}
+                    league={playoffLeagueContext}
                     season={season}
                     onSwitchLeague={() => setLeagueSwitcherOpen(true)}
                     className="flex items-center gap-2"
@@ -2338,7 +2400,7 @@ function AppInner() {
         )}
 
         {/* Scoring override banner — frozen above scroll area */}
-        {activeTab === 'fantasy' && hasLeague && companionView !== 'scoring' && (
+        {activeTab === 'fantasy' && hasLeague && !playoffLeagueId && companionView !== 'scoring' && (
           <ScoringOverrideBanner preserveContentScrollDuringUpdate={preserveContentScrollDuringUpdate} />
         )}
 
@@ -2569,21 +2631,35 @@ function AppInner() {
             </Suspense>
           )}
 
-          {(activeTab === 'fantasy' || activeTab === 'league') && !hasLeague && !tourPreviewActive && !liveSandboxRoute && (
+          {activeTab === 'fantasy' && playoffLeagueId && !tourPreviewActive && (
+            <Suspense fallback={<SectionLoading label="Loading Playoff League" />}>
+              <PlayoffLeague
+                data={playoffLeague}
+                view={appRoute.playoffLeagueView}
+                onViewChange={(view) => navigatePlayoffLeague(playoffLeagueId, view)}
+                onSwitchLeague={() => setLeagueSwitcherOpen(true)}
+                onOpenPlayer={(sleeperId) => navigateToCompanionSleeperPlayer(sleeperId, 'Playoff League')}
+                nflTeams={predictionTeams}
+                nflSchedule={predictionSchedule}
+              />
+            </Suspense>
+          )}
+
+          {(activeTab === 'fantasy' || activeTab === 'league') && !hasLeague && !playoffLeagueId && !tourPreviewActive && !liveSandboxRoute && (
             <Suspense fallback={<SectionLoading label="Loading connect" />}>
-              <CompanionConnect onContinueWithoutLeague={handleContinueWithoutLeague} />
+              <CompanionConnect onContinueWithoutLeague={handleContinueWithoutLeague} onOpenPlayoffLeague={navigatePlayoffLeague} />
             </Suspense>
           )}
 
           {activeTab === 'trade' && !hasLeague && !tourPreviewActive && (
             <Suspense fallback={<SectionLoading label="Loading connect" />}>
-              <CompanionConnect onContinueWithoutLeague={handleContinueWithoutLeague} />
+              <CompanionConnect onContinueWithoutLeague={handleContinueWithoutLeague} onOpenPlayoffLeague={navigatePlayoffLeague} />
             </Suspense>
           )}
 
           {activeTab === 'draft' && !hasLeague && !tourPreviewActive && (
             <Suspense fallback={<SectionLoading label="Loading connect" />}>
-              <CompanionConnect onContinueWithoutLeague={handleContinueWithoutLeague} />
+              <CompanionConnect onContinueWithoutLeague={handleContinueWithoutLeague} onOpenPlayoffLeague={navigatePlayoffLeague} />
             </Suspense>
           )}
 
@@ -2935,18 +3011,18 @@ function AppInner() {
             setActionSheetOpen(false);
             setGameWeekExportOpen(true);
           }}
-          canExportStats={hasLeague}
+          canExportStats={hasLeague && !playoffLeagueId}
           onRandom={handleRandom}
           onReset={handleReset}
           onInstall={isInstallable && !isInstalled ? handleInstall : null}
           onMyTeam={handleMyTeam}
           favoriteTeam={favoriteTeam}
-          league={hasLeague && (activeTab === 'fantasy' || activeTab === 'league' || activeTab === 'trade' || activeTab === 'draft') ? league : null}
-          leagueSeason={season}
-          leagueSeasonOptions={linkedLeagueSeasonOptions}
+          league={playoffLeagueId ? playoffLeagueContext : hasLeague && (activeTab === 'fantasy' || activeTab === 'league' || activeTab === 'trade' || activeTab === 'draft') ? league : null}
+          leagueSeason={playoffLeagueId ? playoffLeagueContext.season : season}
+          leagueSeasonOptions={playoffLeagueId ? [] : linkedLeagueSeasonOptions}
           leagueSeasonSwitching={seasonSwitching}
           onLeagueSeasonChange={changeSeason}
-          hasLeague={hasLeague}
+          hasLeague={hasLeague || Boolean(playoffLeagueId)}
           onSwitchLeague={() => {
             setActionSheetOpen(false);
             setLeagueSwitcherOpen(true);
@@ -3109,7 +3185,18 @@ function AppInner() {
               <Suspense fallback={<SectionLoading label="Loading leagues" />}>
                 <CompanionConnect
                   forceLeaguePicker
-                  onLeagueSelected={() => setLeagueSwitcherOpen(false)}
+                  onLeagueSelected={() => {
+                    setLeagueSwitcherOpen(false);
+                    if (playoffLeagueId) leavePlayoffLeague();
+                  }}
+                  activePlayoffLeagueId={playoffLeagueId}
+                  onOpenPlayoffLeague={(leagueId) => {
+                    setLeagueSwitcherOpen(false);
+                    navigatePlayoffLeague(leagueId);
+                  }}
+                  onRemovePlayoffLeague={(leagueId) => {
+                    if (leagueId === playoffLeagueId) leavePlayoffLeague();
+                  }}
                 />
               </Suspense>
             </div>

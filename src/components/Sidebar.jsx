@@ -216,15 +216,17 @@ export default function Sidebar({
             collapsed={collapsed}
           />
         )}
-        <SidebarNavItem
-          active={activeTab === 'predictions'}
-          onClick={() => onTabChange('predictions')}
-          icon={<SeasonIcon />}
-          label="Predict"
-          dataTour="tab-predictions"
-          beta
-          collapsed={collapsed}
-        />
+        {!hiddenTabs.includes('predictions') && (
+          <SidebarNavItem
+            active={activeTab === 'predictions'}
+            onClick={() => onTabChange('predictions')}
+            icon={<SeasonIcon />}
+            label="Predict"
+            dataTour="tab-predictions"
+            beta
+            collapsed={collapsed}
+          />
+        )}
         {collapsed && (
           <button
             type="button"

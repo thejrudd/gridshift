@@ -27,6 +27,8 @@ Layer-by-layer ownership map: who owns which state, where domain logic lives, an
 | `src/context/ThemeContext.jsx` | `.dark` on `<html>`; persisted dark mode and favorite team; signature theme CSS variables on the root; the `compact`/`comfortable`/`large` display preference and `data-display-size` on `<html>` |
 | `src/context/SleeperContext.jsx` | The Sleeper fantasy platform layer — see below |
 
+`src/hooks/usePlayoffLeague.js` loads a Sleeper Playoff League beside `SleeperContext` and never changes the selected league: [[Playoff Leagues]].
+
 ### Responsive Display Layer
 
 | File | Owns |

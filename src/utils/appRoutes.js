@@ -1,5 +1,7 @@
+import { PLAYOFF_LEAGUE_VIEWS, isPlayoffLeagueId } from './playoffLeague/playoffLeagueFormat.js';
+
 const PREDICTIONS_VIEWS = new Set(['predictions', 'playoffs']);
-const FANTASY_VIEWS = new Set(['rosters', 'rankings', 'matchups', 'schedule', 'injuries', 'heatmap', 'defenses', 'scoring']);
+const FANTASY_VIEWS = new Set(['rosters', 'rankings', 'matchups', 'schedule', 'injuries', 'heatmap', 'defenses', 'scoring', 'playoff-league']);
 const FANTASY_VIEW_ALIASES = new Map([
   ['roster', 'rosters'],
   ['league', 'rosters'],
@@ -62,6 +64,8 @@ const DEFAULT_ROUTE = {
   statisticsScheduleFilter: null,
   statisticsScheduleGameId: null,
   companionView: 'matchups',
+  playoffLeagueId: null,
+  playoffLeagueView: null,
   leagueView: 'standings',
   rankingsPosition: null,
   rankingsRosterId: null,
@@ -418,7 +422,10 @@ export function normalizeAppRoute(route = {}) {
 
   if (activeTab === 'fantasy') {
     const legacyWaiversRoute = route.companionView === 'waivers' || route.companionView === 'waiver';
-    const companionView = normalizeCompanionView(route.companionView);
+    const requestedView = normalizeCompanionView(route.companionView);
+    const companionView = requestedView === 'playoff-league' && !isPlayoffLeagueId(route.playoffLeagueId)
+      ? DEFAULT_ROUTE.companionView
+      : requestedView;
     const normalized = {
       ...DEFAULT_ROUTE,
       activeTab: 'fantasy',
@@ -446,6 +453,12 @@ export function normalizeAppRoute(route = {}) {
       normalized.matchupWeek = normalizeWeek(route.matchupWeek);
       normalized.matchupPlayerId = normalizePlayerId(route.matchupPlayerId);
       normalized.matchupRosterId = normalizePlayerId(route.matchupRosterId);
+    }
+
+    // A Playoff League is read by ID and never becomes the selected league.
+    if (companionView === 'playoff-league') {
+      normalized.playoffLeagueId = String(route.playoffLeagueId);
+      normalized.playoffLeagueView = normalizeLowerToken(route.playoffLeagueView, new Set(PLAYOFF_LEAGUE_VIEWS), null);
     }
 
     if (companionView === 'injuries') {
@@ -631,6 +644,8 @@ export function parseAppRoute(pathname = '/', search = '') {
       return normalizeAppRoute({
         activeTab: 'fantasy',
         companionView: subview,
+        playoffLeagueId: parseQueryValue(searchParams, 'league'),
+        playoffLeagueView: parseQueryValue(searchParams, 'view'),
         rankingsPosition: parseQueryValue(searchParams, 'pos'),
         rankingsRosterId: parseQueryValue(searchParams, 'team'),
         rankingsQuery: parseQueryValue(searchParams, 'q'),
@@ -836,6 +851,12 @@ export function buildAppPath(route) {
           ['team', normalized.matchupRosterId],
         ])}`;
       }
+      if (normalized.companionView === 'playoff-league') {
+        return `${basePath}${buildQueryString([
+          ['league', normalized.playoffLeagueId],
+          ['view', normalized.playoffLeagueView],
+        ])}`;
+      }
       if (normalized.companionView === 'injuries') {
         return `${basePath}${buildQueryString([
           ['player', normalized.injuriesPlayerId],
@@ -951,6 +972,8 @@ export function isSameAppRoute(a, b) {
     && left.statisticsScheduleFilter === right.statisticsScheduleFilter
     && left.statisticsScheduleGameId === right.statisticsScheduleGameId
     && left.companionView === right.companionView
+    && left.playoffLeagueId === right.playoffLeagueId
+    && left.playoffLeagueView === right.playoffLeagueView
     && left.leagueView === right.leagueView
     && left.rankingsPosition === right.rankingsPosition
     && left.rankingsRosterId === right.rankingsRosterId

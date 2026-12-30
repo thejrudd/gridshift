@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useFantasy } from '../../context/SleeperContext';
 import { copyText } from '../../utils/pageShare.js';
 import { CompanionSegmentedControl } from './CompanionSelectorControls.jsx';
+import PlayoffLeagueSwitcher from './playoffLeague/PlayoffLeagueSwitcher.jsx';
 
 function getInitials(value, fallback = 'L') {
   const words = String(value ?? '').trim().split(/\s+/).filter(Boolean);
@@ -28,7 +29,14 @@ function SleeperAccountAvatar({ user }) {
   );
 }
 
-export default function CompanionConnect({ forceLeaguePicker = false, onLeagueSelected = null, onContinueWithoutLeague = null }) {
+export default function CompanionConnect({
+  forceLeaguePicker = false,
+  onLeagueSelected = null,
+  onContinueWithoutLeague = null,
+  activePlayoffLeagueId = null,
+  onOpenPlayoffLeague,
+  onRemovePlayoffLeague = null,
+}) {
   const {
     connect,
     selectLeague,
@@ -63,6 +71,15 @@ export default function CompanionConnect({ forceLeaguePicker = false, onLeagueSe
     } catch { /* surfaced through connectError */ }
   };
 
+  const playoffLeagues = (
+    <PlayoffLeagueSwitcher
+      activeId={activePlayoffLeagueId}
+      onOpen={onOpenPlayoffLeague}
+      onRemove={onRemovePlayoffLeague}
+      renderAvatar={(league) => <LeagueAvatar league={league} />}
+    />
+  );
+
   if (!isConnected) {
     return (
       <div className="flex flex-col items-center justify-center px-6 py-16">
@@ -87,6 +104,7 @@ export default function CompanionConnect({ forceLeaguePicker = false, onLeagueSe
           </button>
           <ContinueWithoutLeague onClick={onContinueWithoutLeague} />
         </form>
+        <div className="mt-8 w-full max-w-xl">{playoffLeagues}</div>
       </div>
     );
   }
@@ -105,7 +123,7 @@ export default function CompanionConnect({ forceLeaguePicker = false, onLeagueSe
         </div>
         <LeagueList
           leagues={leagues}
-          selectedLeagueId={selectedLeagueId}
+          selectedLeagueId={activePlayoffLeagueId ? null : selectedLeagueId}
           season={season}
           availableSeasons={availableSeasons}
           changeSeason={changeSeason}
@@ -114,6 +132,7 @@ export default function CompanionConnect({ forceLeaguePicker = false, onLeagueSe
           connectError={connectError}
           onSelectLeague={handleSelectLeague}
         />
+        {playoffLeagues}
         {!forceLeaguePicker && <div className="mt-3 flex"><ContinueWithoutLeague onClick={onContinueWithoutLeague} /></div>}
       </div>
     );
