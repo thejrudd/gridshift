@@ -12,6 +12,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 | Statistics Scores showed no NFL playoff games, and a tap on a playoff push alert opened a regular-season week without that game. From January 1, Scores opened an empty next season. | Open (found in v9.8.8) |
 | Player game logs labeled the 2026 season's Super Bowl "Playoffs". | Open (found in v9.8.8) |
 | From January 1, the NFL matchup view refreshed the current season's team statistics once a day instead of every 10 minutes. | Open (found in v9.8.8) |
+| During the NFL playoffs, Fantasy Injuries and Trade could show injury designations and practice reports from the first weeks of the regular season as current. Trade could also use old weekly projections, so trade values could change. | Open (found in v9.8.8) |
 
 ---
 
