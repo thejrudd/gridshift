@@ -47,6 +47,10 @@ Disclosures are full-width rows with a +/− marker, as in the design. Pregame: 
 
 Blocks the design study specifies but GridShift cannot source — live rank movement, teammate target share, remaining opportunity, route and target share by week, per-week projection history — render as explicitly labelled dashed placeholders only when `VITE_DRILLDOWN_SLOTS=true` in a dev build (`src/utils/drilldownDevSlots.js`). They never ship to users and are never faked with invented values.
 
+**Play profile** (pregame, QB, RB, WR, and TE; full width, last) shows usage facts, then how often the player sees each play type beside what the opponent allows on it. See [[Play Types]]. The facts from Sleeper stay without play data; the play-type rows do not.
+
+**Line matchup** (pregame, QB, RB, WR, and TE; full width, after Play profile) shows the player's offensive line beside the front it faces: run blocking against run defense for RBs, pass blocking against pass rush for the others. Two grades lead, then both teams' numbers and ranks for the two stats behind them, then the usual starters who are out. Markers that would touch move apart; the printed ranks stay exact. It uses Sleeper stats only (`GET /api/statistics/teams/offensive-line`, see [[Team Dashboard]]), so it is the same with and without a provider key. Before four games only the starters who are out show. The section is left out on a bye, with an unknown opponent, or when there is nothing to show. It is context and never changes a projection. Code: `drilldown/LineMatchup.jsx`.
+
 ## Weekly outlook and opponent context
 
 `buildPlayerOutlook()` and the headline sentence are no longer rendered by the drilldown; the utilities remain in `playerMatchupPresentation.js` for their tests and any future surface.

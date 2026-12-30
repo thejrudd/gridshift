@@ -1,4 +1,4 @@
-import { cachedFetch, TTL } from './playerCache.js';
+import { cachedFetch, peekCached, TTL } from './playerCache.js';
 import {
   ESPN_BASE,
   ESPN_CORE,
@@ -38,8 +38,11 @@ function normalizeEspnPosition(position) {
   return pos;
 }
 
+// ESPN lists some sidelined players in these roster groups with no injury entry.
+const ROSTER_GROUP_STATUS = { injuredReserveOrOut: 'Out', suspended: 'Suspended' };
+
 // Normalize a raw ESPN athlete entry from a roster response
-function normalizePlayer(athlete, teamId) {
+function normalizePlayer(athlete, teamId, rosterGroup) {
   return {
     id:          athlete.id,
     displayName: athlete.displayName ?? athlete.fullName ?? '',
@@ -48,18 +51,22 @@ function normalizePlayer(athlete, teamId) {
     positionName: athlete.position?.displayName ?? '',
     experience:  athlete.experience?.years ?? 0,
     status:      athlete.status?.type?.description ?? 'Active',
+    injuryStatus: athlete.injuries?.[0]?.status ?? ROSTER_GROUP_STATUS[rosterGroup] ?? null,
     teamId,
     height:      formatPlayerHeight(athlete.displayHeight ?? athlete.height),
     weight:      formatPlayerWeight(athlete.displayWeight ?? athlete.weight),
   };
 }
 
+const rosterCacheKey = (teamId) => `roster_v5_${teamId}`;
+
 /**
  * Fetch the roster for a team.
  * Returns normalized player array with bio measurements when ESPN supplies them.
+ * Pass a shorter `ttl` where the injury status is shown.
  */
-export async function fetchRoster(teamId) {
-  return cachedFetch(`roster_v4_${teamId}`, async () => {
+export async function fetchRoster(teamId, { ttl = TTL.roster } = {}) {
+  return cachedFetch(rosterCacheKey(teamId), async () => {
     const url = `${ESPN_BASE}/teams/${toEspnTeamId(teamId)}/roster`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Roster fetch failed: ${res.status}`);
@@ -73,11 +80,25 @@ export async function fetchRoster(teamId) {
     for (const group of groups) {
       const items = group.items ?? [];
       items.forEach((a, i) => {
-        athletes.push({ ...normalizePlayer(a, teamId), rosterOrder: i });
+        athletes.push({ ...normalizePlayer(a, teamId, group.position), rosterOrder: i });
       });
     }
     return athletes;
-  }, TTL.roster);
+  }, ttl);
+}
+
+/**
+ * A roster fresh enough for injury status (hourly), or the last stored one when
+ * ESPN cannot answer: an older roster beats none.
+ */
+export async function fetchCurrentRoster(teamId) {
+  try {
+    return await fetchRoster(teamId, { ttl: TTL.stats });
+  } catch (error) {
+    const stored = peekCached(rosterCacheKey(teamId));
+    if (stored?.length) return stored;
+    throw error;
+  }
 }
 
 /**

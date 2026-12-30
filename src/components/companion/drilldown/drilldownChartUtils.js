@@ -40,3 +40,10 @@ export function useChartWidth(fallback = 360) {
   return [ref, width, compact, height];
 }
 
+
+/** Two marker positions moved apart evenly until they are `gap` apart, inside `min`–`max`. Their order is kept. */
+export function separateMarkers([a, b], { gap, min, max }) {
+  if (Math.abs(a - b) >= gap) return [a, b];
+  const middle = Math.min(Math.max((a + b) / 2, min + gap / 2), max - gap / 2);
+  return a <= b ? [middle - gap / 2, middle + gap / 2] : [middle + gap / 2, middle - gap / 2];
+}

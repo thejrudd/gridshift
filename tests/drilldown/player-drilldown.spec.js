@@ -50,14 +50,14 @@ const EXPECTED = {
   },
 };
 
-async function openDrilldown(page, { phase, theme = 'light', source = 'balldontlie', bdl = true, scores = false }) {
+async function openDrilldown(page, { phase, theme = 'light', source = 'balldontlie', bdl = true, scores = false, position = null, week = null }) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', (message) => {
     // Remote logos and headshots may be unreachable in CI; everything else is a defect.
     if (message.type() === 'error' && !/Failed to load resource|net::ERR_/.test(message.text())) errors.push(message.text());
   });
-  await page.goto(`/?phase=${phase}&theme=${theme}&source=${source}${bdl ? '' : '&bdl=0'}${scores ? '&scores=1' : ''}`);
+  await page.goto(`/?phase=${phase}&theme=${theme}&source=${source}${bdl ? '' : '&bdl=0'}${scores ? '&scores=1' : ''}${position ? `&position=${position}` : ''}${week ? `&week=${week}` : ''}`);
   await expect(page.locator('.pmd-body')).toHaveAttribute('data-game-phase', phase);
   await page.evaluate(() => document.fonts?.ready);
   // Charts redraw once their container width is measured.
@@ -720,6 +720,128 @@ test.describe('without BALLDONTLIE', () => {
     expect(await auditLayout(page)).toEqual([]);
     expect(errors).toEqual([]);
   });
+});
+
+// The fixture receiver plays the slot; the play feed answers with one league-wide payload.
+const PLAY_CELL = (n, yards) => ({ n, stats: { rec_tgt: n, rec: n / 2, rec_yd: yards } });
+const PLAY_INSIGHTS = {
+  ok: true,
+  available: true,
+  teams: Object.fromEntries(['CIN', 'PIT', 'BAL', 'CLE'].map((team, index) => [team, {
+    defense: { all: index, pass: index * 2 - 3, run: index },
+    allowed: { WR: { shortOutside: PLAY_CELL(80, 300 + index * 50), shortMiddle: PLAY_CELL(40, 200), deep: PLAY_CELL(20, 250 - index * 50) } },
+  }])),
+  players: [{ id: 1, name: 'Test Receiver Jr.', team: 'CIN', position: 'WR', games: 6, n: 50, cells: { shortOutside: PLAY_CELL(30, 240), shortMiddle: PLAY_CELL(10, 90), deep: PLAY_CELL(10, 180) }, expected: { rec_tgt: 50, rec: 24, rec_yd: 420 } }],
+};
+
+test.describe('play profile', () => {
+  const open = async (page, { theme = 'light', json, status = 200 }) => {
+    await page.route('**/api/statistics/teams/plays*', route => route.fulfill({ status, json }));
+    return openDrilldown(page, { phase: 'pregame', theme });
+  };
+
+  for (const theme of THEMES) {
+    test(`${theme}: shows play types beside what the opponent allows`, async ({ page }) => {
+      const errors = await open(page, { theme, json: PLAY_INSIGHTS });
+      const profile = section(page, 'Play profile');
+      await expect(profile).toContainText('Slot receiver');
+      await expect(profile.getByRole('row')).toHaveCount(4);
+      await expect(profile.getByRole('row', { name: /^Short outside/ })).toContainText('60%');
+      await expect(profile).toContainText('PIT pts to slot WRs');
+      await expect(profile).toContainText('PIT pass defense, adjusted');
+      await expect(profile).toContainText('Points / expected');
+      expect(await auditLayout(page)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const [name, answer] of [['reports none', { json: { ok: true, available: false } }], ['fails', { json: { ok: false }, status: 502 }]]) {
+    test(`keeps role and usage when the server ${name}`, async ({ page }) => {
+      const errors = await open(page, answer);
+      const profile = section(page, 'Play profile');
+      await expect(profile).toContainText('PIT pts to slot WRs');
+      await expect(profile).toContainText('Snap share');
+      await expect(profile.getByRole('table')).toHaveCount(0);
+      await expect(profile).not.toContainText(/adjusted|expected/i);
+      expect(await auditLayout(page)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
+const lineAnswer = ({ graded = true } = {}) => {
+  // CIN's line and PIT's front tie for 17th in sack rate, so their markers have to move apart.
+  const filler = Array.from({ length: 31 }, (_, index) => ({ id: `T${index}`, r: 1, v: 5, letter: 'C' }));
+  const side = (team, pass, run, values) => (graded ? {
+    grades: Object.fromEntries(Object.entries({ pass, run }).map(([group, [letter, r]]) => [group, [...filler, { id: team, letter, r }]])),
+    metrics: Object.entries(values).map(([key, [v, r]]) => ({ key, vals: [...filler, { id: team, v, r }] })),
+  } : { grades: {}, metrics: [] });
+  return {
+    ok: true, season: 2026, team: 'CIN', complete: true, games: 6,
+    starters: [{ id: '1', name: 'Left Tackle', starts: 6, through: 6 }, { id: '2', name: 'Right Guard', starts: 4, through: 4 }],
+    ...side('CIN', ['D', 21], ['C', 14], { sackRate: [7, 17], hitRate: [20.3, 29], beforeContact: [2.3, 23], stuffRate: [7.3, 10] }),
+    front: side('PIT', ['C', 17], ['F', 29], { sackRate: [6.5, 17], hitRate: [16.8, 15], beforeContact: [3.1, 30], stuffRate: [7, 27] }),
+  };
+};
+
+test.describe('line matchup', () => {
+  const open = async (page, { answer = { json: lineAnswer() }, out = true, ...options } = {}) => {
+    await page.route('**/api/statistics/teams/offensive-line?*', route => route.fulfill(answer));
+    await page.route('https://site.api.espn.com/**/teams/*/roster*', route => route.fulfill({ json: { athletes: [
+      { position: 'offense', items: [{ id: '1', displayName: 'Left Tackle', position: { abbreviation: 'OT' } }] },
+      { position: out ? 'injuredReserveOrOut' : 'offense', items: [{ id: '2', displayName: 'Right Guard', position: { abbreviation: 'G' } }] },
+    ] } }));
+    return openDrilldown(page, { phase: 'pregame', ...options });
+  };
+
+  for (const theme of THEMES) {
+    for (const [position, labels, stats] of [
+      ['RB', ['CIN run blocking', 'PIT run defense'], [['Yards before contact per carry', 'CIN 2.3 · PIT 3.1', '23rd', '30th'], ['Runs stopped for a loss', 'CIN 7.3% · PIT 7.0%', '10th', '27th']]],
+      ...['QB', 'WR', 'TE'].map(id => [id, ['CIN pass blocking', 'PIT pass rush'], [['Sacked per dropback', 'CIN 7.0% · PIT 6.5%', '17th', '17th'], ['QB hit per dropback', 'CIN 20.3% · PIT 16.8%', '29th', '15th']]]),
+    ]) {
+      test(`${theme}: ${position} sees the right blocking, on a server with no API key`, async ({ page }) => {
+        const errors = await open(page, { theme, bdl: false, position: position === 'WR' ? null : position });
+        const line = section(page, 'Line matchup');
+        for (const label of labels) await expect(line).toContainText(label);
+        await expect(line.locator('.pdd-lm__track')).toHaveCount(2);
+        for (const [name, values, own, front] of stats) {
+          const stat = line.getByRole('group', { name });
+          await expect(stat).toContainText(values);
+          await expect(stat.locator('.pdd-lm__track span')).toHaveText([`CIN ${own}`, `PIT ${front}`]);
+          const [a, b, track] = await Promise.all([stat.getByText(`CIN ${own}`), stat.getByText(`PIT ${front}`), stat.locator('.pdd-lm__track')].map(item => item.boundingBox()));
+          expect(a.x + a.width <= b.x || b.x + b.width <= a.x, 'the markers do not touch').toBe(true);
+          for (const tag of [a, b]) expect(tag.x >= track.x - 1 && tag.x + tag.width <= track.x + track.width + 1, 'the marker is on the track').toBe(true);
+        }
+        await expect(line.getByRole('heading', { name: 'CIN: 1 of 2 usual starters out' })).toBeVisible();
+        await expect(line).toContainText('Right Guard');
+        await expect(line).not.toContainText('Left Tackle');
+        expect(await auditLayout(page)).toEqual([]);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  test('without grades yet it shows only the starters who are out', async ({ page }) => {
+    await open(page, { answer: { json: lineAnswer({ graded: false }) } });
+    const line = section(page, 'Line matchup');
+    await expect(line.getByRole('heading', { name: 'CIN: 1 of 2 usual starters out' })).toBeVisible();
+    await expect(line.locator('.pdd-lm__track, .pdd-lm__grades')).toHaveCount(0);
+    expect(await auditLayout(page)).toEqual([]);
+  });
+
+  for (const [name, options] of [
+    ['nobody is graded or out', { answer: { json: lineAnswer({ graded: false }) }, out: false }],
+    ['the server fails', { answer: { status: 502, json: { ok: false } } }],
+    ['it is a bye week', { week: 'bye' }],
+    ['the opponent is unknown', { week: 'unknown' }],
+  ]) {
+    test(`is left out when ${name}`, async ({ page }) => {
+      const errors = await open(page, options);
+      await page.waitForTimeout(300);
+      await expect(section(page, 'Line matchup')).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  }
 });
 
 // Sleeper lists a team defense with a city and a nickname, and no full_name.

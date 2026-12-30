@@ -12926,6 +12926,34 @@ button.team-dash-depth-cell:focus-visible { outline: 2px solid var(--color-accen
 
 @media (pointer: coarse) { .team-dash-depth-cell { min-height: 44px; } }
 
+/* O-line tab: two blocking grades side by side, then the usual starters. */
+.team-dash-line-grade { display: flex; align-items: center; gap: 14px; }
+.team-dash-line-grade__letter {
+  font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 0.9;
+  color: var(--player-dash-me);
+}
+.team-dash-line-grade__rank { font-size: var(--type-body); font-weight: 600; color: var(--color-label-secondary); }
+.team-dash-line-grade__rank b { color: var(--color-label); }
+/* Half-width columns are too narrow for the one-line rank row, so the strip sits under its label. */
+.team-dash-line .player-dash-rank { grid-template-columns: minmax(0, 1fr) auto auto; }
+.team-dash-line .player-dash-rank > :nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+.team-dash-line .player-dash-rank > :nth-child(4) { grid-column: 3; grid-row: 1; }
+
+.team-dash-line-starters { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--color-separator); }
+.team-dash-line-starters li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--color-separator);
+}
+.team-dash-line-starters .team-dash-depth-cell { margin-left: 0; }
+.team-dash-line-starters .is-out .team-dash-depth-cell { color: var(--color-label-secondary); }
+.team-dash-line-starters__games { margin-left: auto; font-size: var(--type-label); color: var(--color-label-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 /* Results tape */
 .team-dash-tape {
   overflow-x: auto;
@@ -18430,6 +18458,39 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   border-bottom: 1px solid var(--color-separator);
 }
 
+/* Offensive line: grades and usual starters out, under the matchup figures. */
+.companion-heatmap-line {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-separator);
+  text-align: left;
+}
+.companion-heatmap-line__grades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin: 0; }
+.companion-heatmap-line__grades dt { font-size: var(--type-meta); font-weight: 600; color: var(--color-label-secondary); }
+.companion-heatmap-line__grades dd { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; font-size: var(--type-label); font-weight: 700; color: var(--color-label-secondary); }
+.companion-heatmap-line__grades b {
+  font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+  font-size: var(--type-heading-lg);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-label);
+}
+.companion-line-out h4 { margin: 0 0 4px; font-size: var(--type-meta); font-weight: 700; color: var(--color-label); }
+.companion-line-out ul { margin: 0; padding: 0; list-style: none; }
+.companion-line-out li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; font-size: var(--type-meta); font-weight: 600; color: var(--color-label); }
+.companion-line-out small { margin-left: 4px; font-size: var(--type-label); color: var(--color-label-secondary); }
+
+.companion-heatmap-blocking-game { width: 100%; border-collapse: collapse; font-size: var(--type-meta); text-align: right; font-variant-numeric: tabular-nums; color: var(--color-label); }
+.companion-heatmap-blocking-game th,
+.companion-heatmap-blocking-game td { padding: 9px 0 9px 16px; border-bottom: 1px solid var(--color-separator); font-weight: 700; }
+.companion-heatmap-blocking-game tbody th { padding-left: 0; text-align: left; font-weight: 600; color: var(--color-label-secondary); }
+.companion-heatmap-blocking-empty { padding: 48px 16px; text-align: center; font-size: var(--type-body); color: var(--color-label-secondary); }
+
+/* The adjusted rating is an extra third figure; it takes its own row on a phone. */
+.companion-heatmap-drilldown-stat.is-adjusted { grid-column: 1 / -1; }
+
 .companion-heatmap-drilldown-stat {
   display: grid;
   align-content: start;
@@ -18858,6 +18919,11 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
     grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2.4fr);
     gap: 16px;
   }
+
+  .companion-heatmap-drilldown-stats:has(.companion-heatmap-drilldown-schedule):has(.is-adjusted) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2.2fr);
+  }
+  .companion-heatmap-drilldown-stat.is-adjusted { grid-column: auto; }
 
   .companion-heatmap-drilldown-stat-value { font-size: var(--type-heading-lg); }
 
@@ -33730,4 +33796,34 @@ button.matchup-preview__meeting:focus-visible { outline: 2px solid var(--color-a
 @media (max-width: 639px) {
   .playoff-switcher { padding-inline: 20px; }
   .playoff-team__panel { padding-inline: 0; }
+}
+
+/* ── Play mix (team page, quarterback page, Scores team stats) ── */
+.play-mix { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 12px; }
+.play-mix__bars { display: grid; gap: 14px; }
+.play-mix__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: var(--type-body); color: var(--color-label-secondary); }
+.play-mix__head strong { color: var(--color-label); }
+.play-mix__bar { display: flex; gap: 2px; height: 34px; margin-top: 6px; }
+.play-mix__bar > div { display: grid; flex-basis: 0; min-width: 3px; place-items: center; border-radius: 3px; font-size: var(--type-label); font-weight: 700; color: var(--color-bg); }
+.play-mix__scroll { overflow-x: auto; }
+.play-mix table { width: 100%; border-collapse: collapse; font-size: var(--type-body); font-variant-numeric: tabular-nums; color: var(--color-label); }
+.play-mix th,
+.play-mix td { padding: 7px 8px; border-bottom: 1px solid var(--color-separator); text-align: right; white-space: nowrap; }
+.play-mix tr > th:first-child[scope="row"],
+.play-mix thead th[rowspan] { padding-left: 0; text-align: left; vertical-align: bottom; font-weight: 600; }
+.play-mix thead th { border-bottom: 0; font-size: var(--type-label); font-weight: 600; color: var(--color-label-secondary); }
+.play-mix thead tr:last-child th,
+.play-mix thead th[rowspan] { border-bottom: 1px solid var(--color-separator); }
+.play-mix tbody + tbody th,
+.play-mix tbody + tbody td { background: var(--color-fill-tertiary); }
+.play-mix tbody + tbody tr > th:first-child[scope="row"] { padding-left: 8px; }
+.play-mix tbody i { display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 3px; vertical-align: -1px; }
+.play-mix__note { margin: 0; font-size: var(--type-label); color: var(--color-label-secondary); }
+
+.adjusted-defense__abbr { display: none; }
+@media (max-width: 560px) {
+  .adjusted-defense__name { display: none; }
+  .adjusted-defense__abbr { display: inline; }
+  .adjusted-defense td,
+  .adjusted-defense th { padding-inline: 5px; }
 }

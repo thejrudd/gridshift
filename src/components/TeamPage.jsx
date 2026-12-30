@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { fetchRoster, fetchDepthChartUnits, CURRENT_SEASON } from '../utils/playerApi';
+import { fetchCurrentRoster, fetchDepthChartUnits, CURRENT_SEASON } from '../utils/playerApi';
 import { TEAM_COLORS } from '../data/teamColors.js';
 import { TEAM_HISTORY } from '../data/teamHistory.js';
 import { useTheme } from '../context/ThemeContext';
@@ -52,7 +52,7 @@ export default function TeamPage({
   useEffect(() => {
     setLoading(true);
     Promise.all([
-      fetchRoster(team.id),
+      fetchCurrentRoster(team.id), // the O-line tab shows injury status
       fetchDepthChartUnits(team.id).catch(() => []),
     ])
       .then(([players, units]) => { setRoster(players); setDepthUnits(units); })

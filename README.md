@@ -47,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8.8 — Defensive Player Charts.** The Fantasy Matchups player drilldown now shows how team defenses and IDP players score, week by week and against each opponent, using your league's rules. Team defense projections from Sleeper no longer overstate punt return yards. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.10 — Matchup Insights.** The Fantasy Matchups player drilldown shows what types of plays each player gets and what the opponent allows on them. The Heatmap can split slot and outside receivers, and Statistics adds play mix charts and an Adjusted defense rating. Team defenses and IDP players get their own scoring charts. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

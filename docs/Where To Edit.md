@@ -30,7 +30,7 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Statistics Standings seeds, clinch marks, Playoff Picture tab | [[Playoff Picture]] |
 | ESPN player search, profiles, stat tables | [ESPN Player Data And Profiles](#espn-player-data-and-profiles) |
 | Player page tabs: Overview, position tabs, Every play | [Statistics Player Dashboard](#statistics-player-dashboard) |
-| Team page: Season / Players (position leaders, stat tables) / Depth / League tabs | [Statistics Team Dashboard](#statistics-team-dashboard) |
+| Team page: Season / Players (position leaders, stat tables) / Depth / O-line / League tabs | [Statistics Team Dashboard](#statistics-team-dashboard) |
 | Fantasy point calculation or projections | [Scoring And Projections](#scoring-and-projections) |
 | Compare tab panels | [Compare Tab](#compare-tab) |
 | Trade values, proposals, picks, KTC, IDP | [Trade Value, Picks, And KTC](#trade-value-picks-and-ktc) |
@@ -148,6 +148,7 @@ The live layer inside Fantasy Matchups (the separate Live tab was retired; `/fan
 | `src/components/companion/TeamScoringDrilldown.jsx` / `.css` | Team scoring drilldown from a team scorecard (Projection board / Scoreboard / Beat or missed) |
 | `src/components/companion/matchup/MatchupPointSourcesCard.jsx`, `src/utils/matchupPointSources.js` | Scorecard hover card: points by position (projected pregame, scored so far live, official vs projection final), summing to the masthead total |
 | `src/utils/defensiveScoringMatchup.js`, `src/components/companion/drilldown/DefensiveMatchup.jsx` | Player drilldown for team defenses and IDP: scoring groups, week breakdown, opponent ranks and tiers |
+| `src/components/companion/drilldown/PlayProfile.jsx`, `src/utils/playTypes/` | Player drilldown Play profile, receiver roles, play mix, adjusted defense: [[Play Types]] |
 | `src/utils/teamScoringDrilldownModel.js` | Team drilldown model: lineup spots, grouped projected/actual categories, totals matching the masthead |
 | `src/utils/livePlaysFeed.js` | Starter roles over the shared actor matcher, feed events, play → 0..1 game progress (`getPlayProgress()`); play normalization, actor matching, ordering, clock maths, and stat deltas come from `playByPlay/` |
 | `scripts/play-feed-audit.mjs` (`npm run audit:plays`) | Rebuilds completed weeks' stat lines from the play feed and diffs them against official stats; read [[Play Feed Audit]] before changing play parsing or pricing |
@@ -402,6 +403,8 @@ Read first: [[Team Dashboard]]. It reuses the player dashboard's components and 
 | `src/components/statistics/team/TeamDashboard.jsx` | Season picker, fantasy switch, tabs, name linking, game and player navigation |
 | `src/components/statistics/team/TeamTop.jsx` | Position leader cards and the depth chart (formation and table) |
 | `src/components/statistics/team/TeamTabs.jsx`, `TeamCharts.jsx` | Season, Players, League tabs; results tape, quarter bars and scoring filters, drive bars, trends, spark bars |
+| `server/offensiveLineHandlers.js`, `src/utils/teamSeason/offensiveLineModel.js`, `src/hooks/useOffensiveLine.js`, `src/components/statistics/team/OffensiveLineTab.jsx`, `src/components/companion/HeatmapBlocking.jsx`, `src/components/companion/drilldown/LineMatchup.jsx` | O-line tab, the Heatmap's blocking stats and line details, and the player drilldown's Line matchup: blocking grades and usual starters (Sleeper stats, no key) |
+| `server/playInsightsService.js`, `src/components/statistics/plays/` | Play mix and Adjusted defense: [[Play Types]] |
 | `src/index.css` (`.team-dash-*`) | Team dashboard styles |
 
 ## Scoring And Projections
