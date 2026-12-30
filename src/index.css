@@ -18477,10 +18477,10 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   line-height: 1;
   color: var(--color-label);
 }
-.companion-heatmap-line__out h3 { margin: 0 0 4px; font-size: var(--type-meta); font-weight: 700; color: var(--color-label); }
-.companion-heatmap-line__out ul { margin: 0; padding: 0; list-style: none; }
-.companion-heatmap-line__out li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; font-size: var(--type-meta); font-weight: 600; color: var(--color-label); }
-.companion-heatmap-line__out small { margin-left: 4px; font-size: var(--type-label); color: var(--color-label-secondary); }
+.companion-line-out h4 { margin: 0 0 4px; font-size: var(--type-meta); font-weight: 700; color: var(--color-label); }
+.companion-line-out ul { margin: 0; padding: 0; list-style: none; }
+.companion-line-out li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; font-size: var(--type-meta); font-weight: 600; color: var(--color-label); }
+.companion-line-out small { margin-left: 4px; font-size: var(--type-label); color: var(--color-label-secondary); }
 
 .companion-heatmap-blocking-game { width: 100%; border-collapse: collapse; font-size: var(--type-meta); text-align: right; font-variant-numeric: tabular-nums; color: var(--color-label); }
 .companion-heatmap-blocking-game th,

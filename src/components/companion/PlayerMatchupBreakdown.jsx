@@ -25,6 +25,10 @@ import { PROFILE_POSITIONS } from '../../utils/playTypes/playTypeModel.js';
 import { adjustedDefenseFor, buildPlayProfile, buildUsageFacts, describeDefenseRank } from '../../utils/playTypes/playProfile.js';
 import { RECEIVER_ROLE_LABELS, rankAllowedToReceiverRole, receiverRole } from '../../utils/playTypes/receiverRole.js';
 import { usePlayInsights } from '../../hooks/usePlayInsights.js';
+import { useLineStarters, useOffensiveLine } from '../../hooks/useOffensiveLine.js';
+import { getTeamAbbr } from '../../utils/liveScoringFeed.js';
+import { buildLineMatchup } from '../../utils/teamSeason/offensiveLineModel.js';
+import LineMatchup from './drilldown/LineMatchup.jsx';
 import PlayProfile from './drilldown/PlayProfile.jsx';
 import { buildPlayerDefensePerformance } from '../../utils/playerDefensePerformance.js';
 import { computeWeeklyPositionalRanks } from '../../utils/projectionEngine.js';
@@ -848,6 +852,13 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
       { label: 'Red zone chances per game', value: usage.redZone == null ? null : usage.redZone.toFixed(1) },
     ].filter(fact => fact.value != null).map(fact => ({ ...fact, value: fact.value.replace(/^(most|fewest)$/, word => word[0].toUpperCase() + word.slice(1)) }));
   }, [hasProfile, insights, playProfile, oppTeam, position, playerId, players, role, scheduleMap, scoring, week, weeklyStats]);
+  // His line against this week's front: context only, never a projection input.
+  // A bye or an unknown opponent has no matchup.
+  const lineTeam = hasProfile && player?.team && oppTeam && oppTeam !== 'BYE' ? getTeamAbbr(player.team) : null;
+  const lineOpponent = lineTeam && getTeamAbbr(oppTeam);
+  const { data: lineData } = useOffensiveLine({ season, team: lineTeam, enabled: Boolean(lineTeam) });
+  const lineStarters = useLineStarters({ season, team: lineTeam, data: lineData });
+  const lineMatchup = useMemo(() => buildLineMatchup(lineData, { team: lineTeam, opponent: lineOpponent, group: position === 'RB' ? 'run' : 'pass' }), [lineData, lineTeam, lineOpponent, position]);
   const recent = useMemo(() => weeks.prior.slice(-(DRILLDOWN_FORM_WEEKS - 1)), [weeks]);
   const currentRows = weeks.current?.rows ?? breakdown;
   const projectedRows = projectedBreakdown?.rows;
@@ -1295,6 +1306,9 @@ export default function PlayerMatchupBreakdown({ playerId, week, projection, bas
       sections.push(outcomeSection, formSection, tierSection, buildSection);
       if (profileFacts.length || playProfile) sections.push(<Section key="profile" slot="profile" span title="Play profile" meta={role ? `${RECEIVER_ROLE_LABELS[role]} receiver` : null}>
         <PlayProfile facts={profileFacts} profile={playProfile} opponent={oppTeam} position={position} />
+      </Section>);
+      if (lineMatchup || lineStarters.some(starter => starter.out)) sections.push(<Section key="line" slot="line" span title="Line matchup">
+        <LineMatchup matchup={lineMatchup} starters={lineStarters} team={lineTeam} opponent={lineOpponent} />
       </Section>);
     }
   } else if (phase === 'final') sections.push(statSection, formSection);

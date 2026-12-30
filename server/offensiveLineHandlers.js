@@ -2,7 +2,7 @@
 // GET /api/statistics/teams/offensive-line/weeks?season=2026
 //
 // Pass- and run-blocking grades with league ranks, and the team's usual
-// starting linemen, from Sleeper's public weekly stats. Works with no provider
+// starting linemen, plus the same grades for every defensive front (`front`), from Sleeper's public weekly stats. Works with no provider
 // key. Finished weeks are kept in SQLite, so each is fetched once.
 
 import express from 'express';
@@ -157,7 +157,7 @@ export function createOffensiveLineService({ fetchImpl = globalThis.fetch, stats
       if (!/^[A-Za-z]{2,3}$/.test(rawTeam)) throw badRequest('A team abbreviation is required.');
       const team = getTeamAbbr(rawTeam);
       const { season, weeks, complete } = await loadSeason(query);
-      return { season, team, complete, ...lineStarters(weeks, team), ...buildLineGrades(weeks) };
+      return { season, team, complete, ...lineStarters(weeks, team), ...buildLineGrades(weeks), front: buildLineGrades(weeks, { defense: true }) };
     },
 
     /** Every team's blocking numbers by week, for the Heatmap. */

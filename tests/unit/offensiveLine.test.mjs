@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import express from 'express';
 import {
   buildLineGrades,
+  buildLineMatchup,
   buildLineWeeks,
   compactLineWeek,
   gradeLetter,
@@ -16,6 +17,7 @@ import {
 } from '../../src/utils/teamSeason/offensiveLineModel.js';
 import { createOffensiveLineRouter, createOffensiveLineService } from '../../server/offensiveLineHandlers.js';
 import { fetchRoster } from '../../src/utils/playerApi.js';
+import { separateMarkers } from '../../src/components/companion/drilldown/drilldownChartUtils.js';
 
 const TEAMS = ['ARI', 'ATL', 'BAL', 'BUF', 'CAR', 'CHI', 'CIN', 'CLE'];
 
@@ -71,6 +73,36 @@ test('the Heatmap table keeps every game, and its average is a season rate', () 
   assert.equal(lineGameRate([], 'ol_qb_hit'), null);
   const even = { hits: 2, dropbacks: 10 };
   assert.equal(lineGameRate([even, { hits: 6, dropbacks: 40 }, { hits: null, dropbacks: 50 }], 'ol_qb_hit'), 16);
+});
+
+test('a front is graded on the lines it faced, and 1st is the hardest to block', () => {
+  const { metrics, grades } = buildLineGrades([week(), week(), week(), week()], { defense: true });
+  // The team that faced CLE, the worst line, ranks first. ATL faced ARI, the best line.
+  assert.deepEqual([grades.pass[0].id, grades.pass[0].letter, grades.pass.at(-1).id, grades.pass.at(-1).letter], [TEAMS[6], 'A', 'ATL', 'F']);
+  assert.equal(grades.run[0].id, TEAMS[6]);
+  const sacks = metrics.find((metric) => metric.key === 'sackRate').vals[0];
+  assert.deepEqual([sacks.id, sacks.v, sacks.r], [TEAMS[6], (100 * 7) / 37, 1]);
+});
+
+test('a line matchup pairs a line with the front it faces, and needs both grades', () => {
+  const weeks = [week(), week(), week(), week()];
+  const data = { ...buildLineGrades(weeks), front: buildLineGrades(weeks, { defense: true }) };
+  const matchup = buildLineMatchup(data, { team: 'ARI', opponent: TEAMS[6], group: 'pass' });
+  assert.deepEqual([matchup.line, matchup.front], [{ letter: 'A', rank: 1, count: 8 }, { letter: 'A', rank: 1, count: 8 }]);
+  assert.deepEqual(matchup.metrics.map(({ key }) => key), ['sackRate', 'hitRate']);
+  assert.deepEqual([matchup.metrics[0].line.value, matchup.metrics[0].front.value], [0, (100 * 7) / 37]);
+  assert.deepEqual(buildLineMatchup(data, { team: 'ARI', opponent: 'ATL', group: 'run' }).metrics.map(({ key }) => key), ['beforeContact', 'stuffRate']);
+  assert.equal(buildLineMatchup(data, { team: 'ARI', opponent: 'SEA', group: 'pass' }), null);
+  assert.equal(buildLineMatchup({ metrics: [], grades: {}, front: { metrics: [], grades: {} } }, { team: 'ARI', opponent: 'ATL', group: 'pass' }), null);
+  assert.equal(buildLineMatchup(null, { team: null, opponent: null, group: 'pass' }), null);
+});
+
+test('close rank markers move apart in order and stay on the track', () => {
+  const options = { gap: 50, min: 25, max: 275 };
+  assert.deepEqual(separateMarkers([60, 200], options), [60, 200]);
+  assert.deepEqual(separateMarkers([110, 100], options), [130, 80]);
+  assert.deepEqual(separateMarkers([25, 25], options), [25, 75]);
+  assert.deepEqual(separateMarkers([275, 270], options), [275, 225]);
 });
 
 test('letters are centered on the league', () => {
@@ -190,6 +222,7 @@ test('the service needs no provider key and refetches only weeks still open to c
   assert.equal(payload.team, 'ARI');
   assert.equal(payload.grades.pass[0].id, 'ARI');
   assert.equal(payload.starters[0].starts, 6);
+  assert.equal(payload.front.grades.run.length, 32);
   assert.equal(weekCalls().length, 6);
   assert.ok(calls.every((url) => new URL(url).hostname.startsWith('api.sleeper.')));
   assert.ok(weekCalls().every((url) => !url.includes('position')), 'the filtered feed drops linemen');

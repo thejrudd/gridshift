@@ -79,6 +79,7 @@ function weekBlocking({ teams }) {
   const byTeam = new Map(teams.map((row) => [row.team, row]));
   return teams.map((row) => ({
     team: row.team,
+    opp: row.opp,
     dropbacks: row.passAtt + row.sacked,
     sacked: row.sacked,
     hits: byTeam.get(row.opp)?.hitsMade ?? null,
@@ -92,19 +93,22 @@ function weekBlocking({ teams }) {
 export function buildLineWeeks(weeks = []) {
   const table = {};
   weeks.forEach((week, index) => {
-    for (const { team, ...game } of weekBlocking(week)) (table[team] ??= {})[index + 1] = game;
+    for (const { team, opp: _opp, ...game } of weekBlocking(week)) (table[team] ??= {})[index + 1] = game;
   });
   return table;
 }
 
-function teamTotals(weeks) {
+// `side` is 'team' for a team's own blocking, or 'opp' for what its defense did to the lines it faced.
+function teamTotals(weeks, side) {
   const totals = new Map();
   for (const week of weeks) {
     for (const game of weekBlocking(week)) {
-      if (!totals.has(game.team)) {
-        totals.set(game.team, { games: 0, dropbacks: 0, sacked: 0, hits: 0, hitDropbacks: 0, rushAtt: 0, stuffed: 0, before: 0, chartedAtt: 0 });
+      const id = game[side];
+      if (!id) continue;
+      if (!totals.has(id)) {
+        totals.set(id, { games: 0, dropbacks: 0, sacked: 0, hits: 0, hitDropbacks: 0, rushAtt: 0, stuffed: 0, before: 0, chartedAtt: 0 });
       }
-      const sum = totals.get(game.team);
+      const sum = totals.get(id);
       sum.games += 1;
       sum.dropbacks += game.dropbacks;
       sum.sacked += game.sacked;
@@ -161,11 +165,13 @@ export function gradeLetter(score) {
 }
 
 /**
- * League ranks for the four stats and the two grades.
+ * League ranks for the four stats and the two grades. With `defense` the same
+ * stats grade each team's front instead: pass rush and run defense, where 1st is
+ * the hardest to block.
  * @param {Array<{ week: number, teams: object[], linemen: object[] }>} weeks compactLineWeek output
  */
-export function buildLineGrades(weeks = []) {
-  const totals = teamTotals(weeks);
+export function buildLineGrades(weeks = [], { defense = false } = {}) {
+  const totals = teamTotals(weeks, defense ? 'opp' : 'team');
   const rows = [...totals].filter(([, sum]) => sum.games >= MIN_GRADED_GAMES).map(([id, sum]) => ({
     id,
     sackRate: rate(sum.sacked, sum.dropbacks, 100),
@@ -175,10 +181,10 @@ export function buildLineGrades(weeks = []) {
   })).filter((row) => LINE_METRICS.every(({ key }) => row[key] != null));
   if (rows.length < MIN_GRADED_TEAMS) return { metrics: [], grades: {} };
 
-  const metrics = LINE_METRICS.map((metric) => ({
-    ...metric,
-    vals: rankBy(rows.map((row) => ({ id: row.id, v: row[metric.key] })), metric.dir),
-  }));
+  const metrics = LINE_METRICS.map((metric) => {
+    const dir = defense ? -metric.dir : metric.dir;
+    return { ...metric, dir, vals: rankBy(rows.map((row) => ({ id: row.id, v: row[metric.key] })), dir) };
+  });
   const grades = {};
   for (const group of ['pass', 'run']) {
     const parts = metrics.filter((metric) => metric.group === group)
@@ -269,4 +275,34 @@ export function lineStarterStatus(starters = [], roster = [], { current = true, 
 export function lineStartersTitle(starters = [], { current = true } = {}) {
   if (!current || !starters.some((starter) => starter.player)) return 'Usual starters';
   return `${starters.filter((starter) => starter.out).length} of ${starters.length} usual starters out`;
+}
+
+/**
+ * One line against the front it faces, for one kind of play: both grades and
+ * both teams' numbers. Null until both teams are graded.
+ * @param {object} data the /offensive-line answer
+ * @param {{ team: string, opponent: string, group: 'pass' | 'run' }} options
+ */
+export function buildLineMatchup(data, { team, opponent, group }) {
+  const grade = (source, id) => {
+    const list = source?.grades?.[group] ?? [];
+    const entry = list.find((item) => item.id === id);
+    return entry ? { letter: entry.letter, rank: entry.r, count: list.length } : null;
+  };
+  const line = grade(data, team);
+  const front = grade(data?.front, opponent);
+  if (!line || !front) return null;
+  const stat = (source, key, id) => {
+    const { vals } = source.metrics.find((metric) => metric.key === key);
+    const entry = vals.find((item) => item.id === id);
+    return { value: entry.v, rank: entry.r, count: vals.length };
+  };
+  return {
+    group,
+    line,
+    front,
+    metrics: LINE_METRICS.filter((metric) => metric.group === group).map(({ key, label, dp, suffix }) => ({
+      key, label, dp, suffix, line: stat(data, key, team), front: stat(data.front, key, opponent),
+    })),
+  };
 }

@@ -1,39 +1,21 @@
 // The Heatmap's offensive line parts: the line details in the future-opponent
 // dialog, and the dialog for one played game in a blocking stat view.
-import { useEffect, useState } from 'react';
-import { useOffensiveLine } from '../../hooks/useOffensiveLine.js';
-import { CURRENT_SEASON, fetchCurrentRoster } from '../../utils/playerApi.js';
+import { useLineStarters, useOffensiveLine } from '../../hooks/useOffensiveLine.js';
 import { ordinal } from '../../utils/playerSeason/dashboardModel.js';
-import { lineGameRate, lineStartersTitle, lineStarterStatus } from '../../utils/teamSeason/offensiveLineModel.js';
-import PlayerStatusBadge from './PlayerStatusBadge.jsx';
-
-function useCurrentRoster(team, enabled) {
-  const [result, setResult] = useState({ team: null, roster: [] });
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let cancelled = false;
-    fetchCurrentRoster(team)
-      .then((roster) => { if (!cancelled) setResult({ team, roster }); })
-      .catch(() => { /* without a roster the grades still show */ });
-    return () => { cancelled = true; };
-  }, [team, enabled]);
-  return enabled && result.team === team ? result.roster : [];
-}
+import { lineGameRate } from '../../utils/teamSeason/offensiveLineModel.js';
+import LineStartersOut from './LineStartersOut.jsx';
 
 /** A team's blocking grades and which usual starters are out. With nothing to say it shows `emptyText`, or nothing. */
 export function HeatmapLineDetails({ team, season, emptyText = null }) {
   const { status, data } = useOffensiveLine({ season, team });
-  const current = Number(season) === CURRENT_SEASON;
-  const roster = useCurrentRoster(team, current);
+  const starters = useLineStarters({ season, team, data });
   const empty = emptyText ? <div className="companion-heatmap-blocking-empty" role="status">{emptyText}</div> : null;
   if (!data) return status === 'error' ? empty : null;
   const grades = [['pass', 'pass blocking'], ['run', 'run blocking']].map(([group, label]) => {
     const list = data.grades[group] ?? [];
     return { group, label, count: list.length, grade: list.find((entry) => entry.id === team) };
   }).filter((entry) => entry.grade);
-  const starters = lineStarterStatus(data.starters, roster, { current, games: data.games });
-  const out = starters.filter((starter) => starter.out);
-  if (!grades.length && !out.length) return empty;
+  if (!grades.length && !starters.some((starter) => starter.out)) return empty;
   return (
     <section className="companion-heatmap-line" aria-label={`${team} offensive line`}>
       {grades.length > 0 && (
@@ -49,19 +31,7 @@ export function HeatmapLineDetails({ team, season, emptyText = null }) {
           ))}
         </dl>
       )}
-      {out.length > 0 && (
-        <div className="companion-heatmap-line__out">
-          <h3>{lineStartersTitle(starters, { current })}</h3>
-          <ul>
-            {out.map((starter) => (
-              <li key={starter.id}>
-                <span>{starter.player.displayName} <small>{starter.player.position}</small></span>
-                <PlayerStatusBadge status={starter.status} localContrast={false} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <LineStartersOut starters={starters} />
     </section>
   );
 }
