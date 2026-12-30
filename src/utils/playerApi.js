@@ -1,4 +1,4 @@
-import { cachedFetch, TTL } from './playerCache.js';
+import { cachedFetch, peekCached, TTL } from './playerCache.js';
 import {
   ESPN_BASE,
   ESPN_CORE,
@@ -38,8 +38,11 @@ function normalizeEspnPosition(position) {
   return pos;
 }
 
+// ESPN lists some sidelined players in these roster groups with no injury entry.
+const ROSTER_GROUP_STATUS = { injuredReserveOrOut: 'Out', suspended: 'Suspended' };
+
 // Normalize a raw ESPN athlete entry from a roster response
-function normalizePlayer(athlete, teamId) {
+function normalizePlayer(athlete, teamId, rosterGroup) {
   return {
     id:          athlete.id,
     displayName: athlete.displayName ?? athlete.fullName ?? '',
@@ -48,12 +51,17 @@ function normalizePlayer(athlete, teamId) {
     positionName: athlete.position?.displayName ?? '',
     experience:  athlete.experience?.years ?? 0,
     status:      athlete.status?.type?.description ?? 'Active',
-    injuryStatus: athlete.injuries?.[0]?.status ?? null,
+    injuryStatus: athlete.injuries?.[0]?.status ?? ROSTER_GROUP_STATUS[rosterGroup] ?? null,
     teamId,
     height:      formatPlayerHeight(athlete.displayHeight ?? athlete.height),
     weight:      formatPlayerWeight(athlete.displayWeight ?? athlete.weight),
   };
 }
+
+const rosterCacheKey = (teamId) => `roster_v5_${teamId}`;
+
+/** The last stored roster, whatever its age, or null. For when ESPN cannot answer. */
+export const peekRoster = (teamId) => peekCached(rosterCacheKey(teamId));
 
 /**
  * Fetch the roster for a team.
@@ -61,7 +69,7 @@ function normalizePlayer(athlete, teamId) {
  * Pass a shorter `ttl` where the injury status is shown.
  */
 export async function fetchRoster(teamId, { ttl = TTL.roster } = {}) {
-  return cachedFetch(`roster_v5_${teamId}`, async () => {
+  return cachedFetch(rosterCacheKey(teamId), async () => {
     const url = `${ESPN_BASE}/teams/${toEspnTeamId(teamId)}/roster`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Roster fetch failed: ${res.status}`);
@@ -75,7 +83,7 @@ export async function fetchRoster(teamId, { ttl = TTL.roster } = {}) {
     for (const group of groups) {
       const items = group.items ?? [];
       items.forEach((a, i) => {
-        athletes.push({ ...normalizePlayer(a, teamId), rosterOrder: i });
+        athletes.push({ ...normalizePlayer(a, teamId, group.position), rosterOrder: i });
       });
     }
     return athletes;

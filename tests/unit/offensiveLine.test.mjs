@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
+import express from 'express';
 import {
   buildLineGrades,
   compactLineWeek,
@@ -7,8 +10,10 @@ import {
   isOutStatus,
   lineStarters,
   lineStarterStatus,
+  lineStartersTitle,
 } from '../../src/utils/teamSeason/offensiveLineModel.js';
-import { createOffensiveLineService } from '../../server/offensiveLineHandlers.js';
+import { createOffensiveLineRouter, createOffensiveLineService } from '../../server/offensiveLineHandlers.js';
+import { fetchRoster } from '../../src/utils/playerApi.js';
 
 const TEAMS = ['ARI', 'ATL', 'BAL', 'BUF', 'CAR', 'CHI', 'CIN', 'CLE'];
 
@@ -89,15 +94,60 @@ test('only statuses that rule a player out count as out', () => {
   for (const status of ['Questionable', 'Doubtful', 'Active', '', null]) assert.equal(isOutStatus(status), false, String(status));
 });
 
+test('the out count needs a roster', () => {
+  const starters = [{ id: '1', name: 'Al Pha', starts: 9 }, { id: '2', name: 'Bo Bravo', starts: 9 }];
+  const roster = [{ displayName: 'Al Pha', position: 'OT', injuryStatus: 'Out' }, { displayName: 'Bo Bravo', position: 'G' }];
+  assert.equal(lineStartersTitle(lineStarterStatus(starters, roster)), '1 of 2 usual starters out');
+  assert.equal(lineStartersTitle(lineStarterStatus(starters, [])), 'Usual starters');
+  assert.equal(lineStartersTitle(lineStarterStatus(starters, roster, { current: false }), { current: false }), 'Usual starters');
+});
+
+test('a player in ESPN’s injured group counts as out without an injury entry', async (t) => {
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  const athlete = (id, status) => ({ id, displayName: id, position: { abbreviation: 'G' }, injuries: status ? [{ status }] : [] });
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ athletes: [
+    { position: 'offense', items: [athlete('healthy')] },
+    { position: 'injuredReserveOrOut', items: [athlete('unlisted'), athlete('returning', 'Questionable')] },
+    { position: 'suspended', items: [athlete('banned')] },
+  ] }) });
+  const statuses = Object.fromEntries((await fetchRoster('ari')).map((player) => [player.id, player.injuryStatus]));
+  assert.deepEqual(statuses, { healthy: null, unlisted: 'Out', returning: 'Questionable', banned: 'Suspended' });
+});
+
+const LEAGUE = [...TEAMS, 'DAL', 'DEN', 'DET', 'GB', 'HOU', 'IND', 'JAX', 'KC', 'LAC', 'LAR', 'LV', 'MIA', 'MIN', 'NE', 'NO', 'NYG', 'NYJ', 'PHI', 'PIT', 'SEA', 'SF', 'TB', 'TEN', 'WAS'];
+const leagueRows = () => [
+  ...LEAGUE.map((team, index) => ({
+    ...teamRow(index % 8), player_id: `TEAM_${team}`, team, opponent: LEAGUE[index ^ 1],
+  })),
+  lineman('1', 'Every Down', 60),
+];
+
+// `rowsFor(week)` can stand in for a source gap; `down(url)` for an outage.
 function fakeSleeper({ currentWeek = 6 } = {}) {
+  const source = { currentWeek, rowsFor: () => leagueRows(), down: () => false };
   const calls = [];
-  const rows = [...TEAMS.map((_, index) => teamRow(index)), lineman('1', 'Every Down', 60)];
   const fetchImpl = async (url) => {
     calls.push(url);
-    const body = url.includes('/state/') ? { season: '2026', season_type: 'regular', week: currentWeek } : rows;
+    if (source.down(url)) throw new Error('down');
+    const body = url.includes('/state/')
+      ? { season: '2026', season_type: 'regular', week: source.currentWeek }
+      : source.rowsFor(Number(url.match(/\/(\d+)\?/)[1]));
     return { ok: true, json: async () => body };
   };
-  return { calls, fetchImpl, weekCalls: () => calls.filter((url) => url.includes('/stats/')) };
+  const weekCalls = () => calls.filter((url) => url.includes('/stats/'));
+  return { source, calls, fetchImpl, weekCalls, weeksSince: (count) => weekCalls().slice(count).map((url) => Number(url.match(/\/(\d+)\?/)[1])).sort((a, b) => a - b) };
+}
+
+function fakeStore() {
+  const rows = new Map();
+  return {
+    rows,
+    getSnapshot: (kind, key) => rows.get(key) ?? null,
+    putSnapshot: (kind, key, { version, payload, verified }) => {
+      rows.set(key, { version, verified, createdAt: Date.parse('2026-10-15T12:00:00Z'), bodyGz: gzipSync(JSON.stringify(payload)) });
+    },
+  };
 }
 
 test('the service needs no provider key and refetches only weeks still open to change', async () => {
@@ -133,4 +183,89 @@ test('a failed refresh keeps the last good week, and a bad request is refused', 
   assert.equal((await service.line({ season: 2026, team: 'ARI' })).games, 6);
   await assert.rejects(service.line({ season: 2019, team: 'ARI' }), { statusCode: 400 });
   await assert.rejects(service.line({ season: 2026, team: '../x' }), { statusCode: 400 });
+});
+
+test('an empty or partial answer never replaces a better week', async () => {
+  let clock = Date.parse('2026-10-15T12:00:00Z');
+  const { source, fetchImpl } = fakeSleeper();
+  const statsStore = fakeStore();
+  const service = createOffensiveLineService({ fetchImpl, statsStore, now: () => clock });
+  await service.line({ season: 2026, team: 'ARI' });
+  for (const rows of [[], leagueRows().slice(0, 4)]) {
+    source.rowsFor = () => rows;
+    clock += 24 * 60 * 60_000;
+    const payload = await service.line({ season: 2026, team: 'ARI' });
+    assert.equal(payload.games, 6);
+    assert.equal(payload.complete, true);
+  }
+  source.currentWeek = 8; // week 6 is settled now, but its last answer was partial
+  clock += 24 * 60 * 60_000;
+  await service.line({ season: 2026, team: 'ARI' });
+  assert.equal(statsStore.rows.get('2026:6').verified, false);
+});
+
+test('a played week with a gap is not final and is retried on a timer, not on every request', async () => {
+  for (const gap of [[], leagueRows().slice(0, 6), leagueRows().filter((row) => row.team !== 'WAS')]) {
+    let clock = Date.parse('2026-10-15T12:00:00Z');
+    const { source, fetchImpl, weekCalls, weeksSince } = fakeSleeper();
+    const statsStore = fakeStore();
+    source.rowsFor = (number) => (number === 2 ? gap : leagueRows());
+    const service = createOffensiveLineService({ fetchImpl, statsStore, now: () => clock });
+    assert.equal((await service.line({ season: 2026, team: 'ARI' })).complete, false);
+    assert.notEqual(statsStore.rows.get('2026:2')?.verified, true);
+    assert.equal(statsStore.rows.get('2026:1').verified, true);
+    const count = weekCalls().length;
+    await service.line({ season: 2026, team: 'ARI' });
+    assert.equal(weekCalls().length, count);
+    source.rowsFor = () => leagueRows();
+    clock += 16 * 60_000;
+    assert.equal((await service.line({ season: 2026, team: 'ARI' })).complete, true);
+    assert.deepEqual(weeksSince(count), [2, 6]);
+    assert.equal(statsStore.rows.get('2026:2').verified, true);
+  }
+});
+
+test('the cancelled 2022 Bills–Bengals game is not a game played', async () => {
+  const { source, fetchImpl } = fakeSleeper();
+  const opponents = { BUF: 'CIN', CIN: 'BUF', BAL: 'CLE', CLE: 'BAL' };
+  source.rowsFor = () => leagueRows().map((row) => ({ ...row, opponent: opponents[row.team] ?? row.opponent }));
+  const service = createOffensiveLineService({ fetchImpl, now: () => Date.parse('2026-10-15T12:00:00Z') });
+  const payload = await service.line({ season: 2022, team: 'BUF' });
+  assert.equal(payload.games, 17);
+  assert.equal(payload.complete, true);
+  assert.equal((await service.line({ season: 2022, team: 'ARI' })).games, 18);
+});
+
+test('a cold server with stored weeks answers while Sleeper is down', async () => {
+  const now = () => Date.parse('2026-10-15T12:00:00Z');
+  const { source, fetchImpl } = fakeSleeper();
+  const statsStore = fakeStore();
+  await createOffensiveLineService({ fetchImpl, statsStore, now }).line({ season: 2026, team: 'ARI' });
+  source.down = () => true;
+  const payload = await createOffensiveLineService({ fetchImpl, statsStore, now }).line({ season: 2026, team: 'ARI' });
+  assert.equal(payload.games, 6);
+  assert.equal(payload.complete, false);
+  await assert.rejects(createOffensiveLineService({ fetchImpl, statsStore: fakeStore(), now }).line({ season: 2026, team: 'ARI' }));
+});
+
+test('the route caches a past season for long only when every week is whole', async (t) => {
+  const { source, fetchImpl } = fakeSleeper();
+  const now = () => Date.parse('2026-10-15T12:00:00Z');
+  const app = express();
+  app.use('/a', createOffensiveLineRouter({ fetchImpl, now }));
+  app.use('/b', createOffensiveLineRouter({ fetchImpl, now }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const get = (path) => fetch(`http://127.0.0.1:${server.address().port}${path}`);
+  const whole = await get('/a/offensive-line?season=2024&team=ARI');
+  assert.equal(whole.status, 200);
+  assert.match(whole.headers.get('cache-control'), /s-maxage=2592000/);
+  source.rowsFor = (number) => (number === 3 ? [] : leagueRows());
+  const gap = await get('/b/offensive-line?season=2024&team=ARI');
+  assert.equal(gap.headers.get('cache-control'), 'public, max-age=30, s-maxage=30');
+  assert.equal((await gap.json()).complete, false);
+  const refused = await get('/a/offensive-line?season=2024');
+  assert.equal(refused.status, 400);
+  assert.equal(refused.headers.get('cache-control'), 'no-store');
 });

@@ -213,3 +213,9 @@ export function lineStarterStatus(starters = [], roster = [], { current = true }
   });
   return (current && byName.size ? linked.filter((starter) => starter.player) : linked).slice(0, LINE_SIZE);
 }
+
+/** Counts who is out only when a roster supplied their status. */
+export function lineStartersTitle(starters = [], { current = true } = {}) {
+  if (!current || !starters.some((starter) => starter.player)) return 'Usual starters';
+  return `${starters.filter((starter) => starter.out).length} of ${starters.length} usual starters out`;
+}

@@ -22,6 +22,23 @@ const STATE_TTL_MS = 10 * 60_000;
 const CURRENT_WEEK_TTL_MS = 15 * 60_000;
 const CORRECTION_WEEK_TTL_MS = 6 * 60 * 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+// The most teams on a bye in one week is six (2021–2026).
+const MIN_WEEK_TEAMS = 26;
+// Abandoned games the league does not count. Sleeper still carries their few plays.
+const CANCELLED_GAMES = new Map([['2022:17', new Set(['BUF', 'CIN'])]]);
+
+/** Every team that should have played is there, each with its opponent's row. */
+function isWholeWeek(data) {
+  const teams = new Set(data.teams.map((row) => row.team));
+  return teams.size >= MIN_WEEK_TEAMS && data.teams.every((row) => teams.has(row.opp));
+}
+
+function dropCancelledGames(data, key) {
+  const cancelled = CANCELLED_GAMES.get(key);
+  if (!cancelled) return data;
+  const played = (row) => !cancelled.has(row.team);
+  return { teams: data.teams.filter(played), linemen: data.linemen.filter(played) };
+}
 
 function badRequest(message) {
   const error = new Error(message);
@@ -44,13 +61,27 @@ export function createOffensiveLineService({ fetchImpl = globalThis.fetch, stats
     return response.json();
   }
 
+  // Sleeper's state is down and was never read: use the weeks already stored.
+  function storedRange(season) {
+    for (let week = resolveStatsWeekRange(null, season).throughWeek; week > 0; week -= 1) {
+      if (weekCache.has(`${season}:${week}`) || readStored(season, week)) {
+        return { throughWeek: week, currentWeek: week, known: false };
+      }
+    }
+    return null;
+  }
+
   async function weekRange(season) {
     if (isCompletedSeason(season, now())) return resolveStatsWeekRange(null, season, { completed: true });
     if (!state || now() - state.at >= STATE_TTL_MS) {
       try {
         state = { value: await getJson(STATE_URL), at: now() };
       } catch (error) {
-        if (!state) throw error;
+        if (!state) {
+          const stored = storedRange(season);
+          if (!stored) throw error;
+          return stored;
+        }
       }
     }
     return resolveStatsWeekRange(state.value, season);
@@ -70,17 +101,21 @@ export function createOffensiveLineService({ fetchImpl = globalThis.fetch, stats
     const key = `${season}:${week}`;
     // A week is final once the week after it is over too: stat corrections land until then.
     const settled = range.known && (range.currentWeek == null || week < range.currentWeek - 1);
-    const ttl = week === range.currentWeek ? CURRENT_WEEK_TTL_MS : CORRECTION_WEEK_TTL_MS;
     const cached = weekCache.get(key) ?? readStored(season, week);
     if (cached) weekCache.set(key, cached);
-    if (cached && (cached.final || (!settled && now() - cached.fetchedAt < ttl))) return cached.data;
+    const ttl = cached && week !== range.currentWeek && isWholeWeek(cached.data) ? CORRECTION_WEEK_TTL_MS : CURRENT_WEEK_TTL_MS;
+    if (cached && (cached.final || now() - cached.fetchedAt < ttl)) return cached.data;
     if (inFlight.has(key)) return inFlight.get(key);
 
     const pending = (async () => {
       try {
-        const data = compactLineWeek(await getJson(WEEK_URL(season, week)));
-        // An empty answer for a week that was played is a gap at the source, not a result to keep.
-        const final = settled && data.teams.length > 0;
+        const data = dropCancelledGames(compactLineWeek(await getJson(WEEK_URL(season, week))), key);
+        // An answer with fewer teams than the last one is a gap at the source, not a correction.
+        if (cached && data.teams.length < cached.data.teams.length) {
+          weekCache.set(key, { ...cached, fetchedAt: now() });
+          return cached.data;
+        }
+        const final = settled && isWholeWeek(data);
         weekCache.set(key, { data, fetchedAt: now(), final });
         if (data.teams.length) {
           try {
@@ -116,7 +151,8 @@ export function createOffensiveLineService({ fetchImpl = globalThis.fetch, stats
           weeks[index] = await getWeek(season, index + 1, range);
         }
       }));
-      return { season, team, ...lineStarters(weeks, team), ...buildLineGrades(weeks) };
+      const complete = range.known && weeks.every((data, index) => index + 1 === range.currentWeek || isWholeWeek(data));
+      return { season, team, complete, ...lineStarters(weeks, team), ...buildLineGrades(weeks) };
     },
   };
 }
@@ -129,7 +165,7 @@ export function createOffensiveLineRouter({ service, now = () => Date.now(), ...
       const payload = await line.line(req.query);
       return sendCachedJson(req, res, {
         payload: { ok: true, ...payload },
-        cacheControl: seasonCacheControl(payload.season, { idle: true, nowMs: now() }),
+        cacheControl: seasonCacheControl(payload.season, { complete: payload.complete, idle: true, nowMs: now() }),
       });
     } catch (error) {
       const status = error.statusCode ?? 500;

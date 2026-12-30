@@ -1,6 +1,6 @@
 import { useOffensiveLine } from '../../../hooks/useOffensiveLine.js';
 import { ordinal } from '../../../utils/playerSeason/dashboardModel.js';
-import { lineStarterStatus, MIN_GRADED_GAMES } from '../../../utils/teamSeason/offensiveLineModel.js';
+import { lineStartersTitle, lineStarterStatus, MIN_GRADED_GAMES } from '../../../utils/teamSeason/offensiveLineModel.js';
 import PlayerStatusBadge from '../../companion/PlayerStatusBadge.jsx';
 import { RankStrips, SectionHead } from '../player/DashboardParts.jsx';
 import { tipAttrs } from '../player/dashboardUi.js';
@@ -33,8 +33,7 @@ function BlockingGrade({ group, title, data, team, teamName }) {
 function Starters({ data, roster, current, onOpenPlayer }) {
   const starters = lineStarterStatus(data.starters, roster, { current });
   if (!starters.length) return null;
-  const out = starters.filter((starter) => starter.out).length;
-  const title = current ? `${out} of ${starters.length} usual starters out` : 'Usual starters';
+  const title = lineStartersTitle(starters, { current });
   return (
     <section className="player-dash-block" aria-label={title}>
       <SectionHead title={title} />
