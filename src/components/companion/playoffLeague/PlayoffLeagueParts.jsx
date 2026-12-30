@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useTheme } from '../../../context/ThemeContext';
 import { getCompanionInitials } from '../../../utils/companionAssetVisuals.js';
 import { getPlayerAvailabilityStatus } from '../../../utils/playerAvailabilityStatus.js';
+import { formatPlayoffPoints } from '../../../utils/playoffLeague/playoffLeagueScores.js';
 import { toPlayoffPlayer } from '../../../utils/playoffLeague/playoffLeagueModel.js';
 import Section from '../../ui/Section.jsx';
 import { SkeletonCard } from '../../ui/Skeleton.jsx';
-import CompanionPlayerRow from '../CompanionPlayerRow.jsx';
+import CompanionPlayerRow, { CompanionPlayerMetric } from '../CompanionPlayerRow.jsx';
 import PlayerStatusBadge from '../PlayerStatusBadge.jsx';
+import { formatPlayerGame } from './playoffLeagueViews.js';
 
 export function PlayoffTeamAvatar({ team }) {
   const [failedUrl, setFailedUrl] = useState(null);
@@ -53,7 +55,23 @@ export function PlayoffPlayerRow({ playerId, players, metadata = null, meta = []
   );
 }
 
+/** One lineup player. With round scores, the row adds the game and points. */
+function LineupPlayer({ playerId, playerRows, players, onOpenPlayer }) {
+  const score = playerRows?.get(playerId);
+  const game = score && formatPlayerGame(score);
+  return (
+    <PlayoffPlayerRow
+      playerId={playerId}
+      players={players}
+      onOpenPlayer={onOpenPlayer}
+      meta={game ? [score.state === 'live' ? <span key="game" className="playoff-live">{game}</span> : game] : []}
+      columns={score ? [<CompanionPlayerMetric key="points" label="PTS" value={formatPlayoffPoints(score.points)} />] : null}
+    />
+  );
+}
+
 export function PlayoffLineup({ team, players, onOpenPlayer, headingAs = 'h2' }) {
+  const shared = { playerRows: team.playerRows, players, onOpenPlayer };
   return (
     <div className="playoff-lineup">
       <Section title="Starters" headingAs={headingAs}>
@@ -62,7 +80,7 @@ export function PlayoffLineup({ team, players, onOpenPlayer, headingAs = 'h2' })
             <li key={`${slot}-${index}`}>
               <span className="playoff-lineup__slot">{slot}</span>
               {playerId
-                ? <PlayoffPlayerRow playerId={playerId} players={players} onOpenPlayer={onOpenPlayer} />
+                ? <LineupPlayer playerId={playerId} {...shared} />
                 : <span className="playoff-lineup__empty">Empty</span>}
             </li>
           ))}
@@ -74,7 +92,7 @@ export function PlayoffLineup({ team, players, onOpenPlayer, headingAs = 'h2' })
             {team.bench.map((playerId) => (
               <li key={playerId}>
                 <span className="playoff-lineup__slot">BN</span>
-                <PlayoffPlayerRow playerId={playerId} players={players} onOpenPlayer={onOpenPlayer} />
+                <LineupPlayer playerId={playerId} {...shared} />
               </li>
             ))}
           </ul>

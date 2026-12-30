@@ -2634,6 +2634,7 @@ function AppInner() {
           {activeTab === 'fantasy' && playoffLeagueId && !tourPreviewActive && (
             <Suspense fallback={<SectionLoading label="Loading Playoff League" />}>
               <PlayoffLeague
+                key={playoffLeagueId}
                 data={playoffLeague}
                 view={appRoute.playoffLeagueView}
                 onViewChange={(view) => navigatePlayoffLeague(playoffLeagueId, view)}

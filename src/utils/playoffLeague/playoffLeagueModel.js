@@ -24,8 +24,24 @@ function getTeamAvatarUrl(user) {
   return user?.avatar ? getSleeperAvatarUrl(user.avatar) : null;
 }
 
-export function buildPlayoffTeams({ league, rosters = [], users = [], userId = null }) {
+/** Starters by slot, then everyone else. Takes a roster or a matchup row. */
+export function buildLineup(league, source) {
   const slots = getStarterSlots(league);
+  const starterIds = slots.map((_, index) => toId(source?.starters?.[index]));
+  const started = new Set(starterIds.filter(Boolean));
+  return {
+    starters: slots.map((slot, index) => ({ slot: getSlotLabel(slot), playerId: starterIds[index] })),
+    bench: [...new Set((source?.players ?? []).map(toId).filter((id) => id && !started.has(id)))],
+  };
+}
+
+/** The round a team was chopped in, from Sleeper, or null. */
+function getChoppedRound(roster) {
+  const round = Number(roster?.settings?.eliminated);
+  return Number.isInteger(round) && round >= 1 && round <= 4 ? round : null;
+}
+
+export function buildPlayoffTeams({ league, rosters = [], users = [], userId = null }) {
   const usersById = new Map(users.map((user) => [String(user.user_id), user]));
   return [...(rosters ?? [])]
     .sort((left, right) => Number(left.roster_id) - Number(right.roster_id))
@@ -33,9 +49,7 @@ export function buildPlayoffTeams({ league, rosters = [], users = [], userId = n
       const ownerId = toId(roster.owner_id);
       const user = ownerId ? usersById.get(ownerId) : null;
       const owners = [ownerId, ...(roster.co_owners ?? []).map(toId)].filter(Boolean);
-      const starterIds = slots.map((_, index) => toId(roster.starters?.[index]));
-      const started = new Set(starterIds.filter(Boolean));
-      const bench = [...new Set((roster.players ?? []).map(toId).filter((id) => id && !started.has(id)))];
+      const { starters, bench } = buildLineup(league, roster);
       return {
         rosterId: String(roster.roster_id),
         ownerId,
@@ -46,9 +60,10 @@ export function buildPlayoffTeams({ league, rosters = [], users = [], userId = n
           : 'Open spot',
         manager: user?.display_name ?? null,
         avatarUrl: getTeamAvatarUrl(user),
-        starters: slots.map((slot, index) => ({ slot: getSlotLabel(slot), playerId: starterIds[index] })),
+        starters,
         bench,
-        playerCount: started.size + bench.length,
+        playerCount: starters.filter((starter) => starter.playerId).length + bench.length,
+        choppedRound: getChoppedRound(roster),
       };
     });
 }
@@ -132,13 +147,13 @@ export function buildPlayoffField(picture) {
   };
 }
 
-function buildScoring(league) {
+export function buildLeagueScoring(league) {
   return { ...DEFAULT_SCORING, ...importLeagueScoring(league?.scoring_settings) };
 }
 
 /** Regular season points per player under this league's scoring. */
 export function buildRegularSeasonPoints({ league, weeklyStats, players }) {
-  const calculate = createPointsCalculator(buildScoring(league));
+  const calculate = createPointsCalculator(buildLeagueScoring(league));
   const result = new Map();
   for (const [playerId, rows] of Object.entries(weeklyStats ?? {})) {
     const position = normalizeLeaguePlayerPosition(players?.[playerId]?.position);

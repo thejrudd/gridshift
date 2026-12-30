@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useFantasyStats } from '../../../context/SleeperContext';
+import usePlayoffScores from '../../../hooks/usePlayoffScores.js';
 import { getPlayoffLeagueMode, getPlayoffLeagueModeLabel } from '../../../utils/playoffLeague/playoffLeagueFormat.js';
+import { buildPlayoffScoreboard } from '../../../utils/playoffLeague/playoffLeagueScores.js';
 import EmptyState from '../../ui/EmptyState.jsx';
 import { PageHeader } from '../../ui/Section.jsx';
 import { SkeletonCard } from '../../ui/Skeleton.jsx';
+import StatusBadge from '../../ui/StatusBadge.jsx';
 import PlayoffLeagueDraft from './PlayoffLeagueDraft.jsx';
 import { PlayoffLineup, PlayoffTeamAvatar } from './PlayoffLeagueParts.jsx';
 import PlayoffLeagueRankings from './PlayoffLeagueRankings.jsx';
+import { PlayoffMyTeam, PlayoffRoundSelector, PlayoffScoreboard, PlayoffScoresNotice } from './PlayoffLeagueScores.jsx';
 import { formatDraftStart, resolvePlayoffLeagueView } from './playoffLeagueViews.js';
 
 function DraftPending({ draft, onOpenDraft }) {
@@ -19,54 +23,70 @@ function DraftPending({ draft, onOpenDraft }) {
   );
 }
 
-function PlayoffTeamList({ teams, players, onOpenPlayer }) {
-  const [openIds, setOpenIds] = useState(() => new Set());
-  const toggle = (rosterId) => setOpenIds((current) => {
-    const next = new Set(current);
-    if (!next.delete(rosterId)) next.add(rosterId);
-    return next;
-  });
-
+/** Before the draft there are no players and no scores. */
+function PlayoffTeamList({ teams }) {
   return (
     <ul className="playoff-list">
-      {teams.map((team) => {
-        const open = openIds.has(team.rosterId);
-        const panelId = `playoff-team-${team.rosterId}`;
-        const identity = (
-          <>
+      {teams.map((team) => (
+        <li key={team.rosterId} className={`playoff-team${team.isMine ? ' is-mine' : ''}`}>
+          <div className="playoff-team__summary">
             <PlayoffTeamAvatar team={team} />
             <span className="playoff-team__identity">
               <strong>{team.name}</strong>
               {team.manager && team.manager !== team.name && <small>{team.manager}</small>}
             </span>
-          </>
-        );
-        return (
-          <li key={team.rosterId} className={`playoff-team${team.isMine ? ' is-mine' : ''}`}>
-            {team.playerCount > 0 ? (
-              <button
-                type="button"
-                className="playoff-team__summary gs-focusable"
-                aria-expanded={open}
-                aria-controls={panelId}
-                onClick={() => toggle(team.rosterId)}
-              >
-                {identity}
-                <svg className="playoff-team__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            ) : <div className="playoff-team__summary">{identity}</div>}
-            {/* Photos load only for an open team. */}
-            {open && (
-              <div id={panelId} className="playoff-team__panel">
-                <PlayoffLineup team={team} players={players} onOpenPlayer={onOpenPlayer} headingAs="h3" />
-              </div>
-            )}
-          </li>
-        );
-      })}
+          </div>
+        </li>
+      ))}
     </ul>
+  );
+}
+
+function LoadingRows() {
+  return (
+    <div className="playoff-list" role="status" aria-label="Loading scores">
+      {Array.from({ length: 6 }, (_, index) => <SkeletonCard key={index} height="68px" />)}
+    </div>
+  );
+}
+
+/** My Team and Scores share one round, one refresh, and one set of numbers. */
+function PlayoffScoreViews({ view, league, teams, players, onOpenPlayer, scores }) {
+  const [picked, setPicked] = useState(null);
+  const [sortBy, setSortBy] = useState('total');
+  const { data, currentRound } = scores;
+  const isTeamView = view === 'team';
+  const ready = Boolean(data && players);
+  const currentBoard = useMemo(
+    () => (ready ? buildPlayoffScoreboard({ league, teams, players, data, round: currentRound, sortBy }) : null),
+    [currentRound, data, league, players, ready, sortBy, teams],
+  );
+  // A chopped team opens on the round it went out in, with its last lineup.
+  const round = picked ?? (isTeamView ? currentBoard?.mine?.choppedRound : null) ?? currentRound;
+  const board = useMemo(
+    () => (!ready || round === currentRound
+      ? currentBoard
+      : buildPlayoffScoreboard({ league, teams, players, data, round, sortBy })),
+    [currentBoard, currentRound, data, league, players, ready, round, sortBy, teams],
+  );
+
+  if (scores.failed) {
+    return (
+      <EmptyState
+        title="Sleeper did not return scores."
+        action={<button type="button" className="playoff-button" onClick={scores.retry}>Try again</button>}
+      />
+    );
+  }
+  if (!board) return <LoadingRows />;
+  return (
+    <>
+      <PlayoffRoundSelector round={round} currentRound={currentRound} onChange={setPicked} />
+      <PlayoffScoresNotice scores={scores} />
+      {isTeamView
+        ? <PlayoffMyTeam board={board} players={players} onOpenPlayer={onOpenPlayer} />
+        : <PlayoffScoreboard board={board} sortBy={sortBy} onSortChange={setSortBy} players={players} onOpenPlayer={onOpenPlayer} />}
+    </>
   );
 }
 
@@ -75,6 +95,10 @@ const VIEW_TITLES = { scores: 'Scores', rankings: 'Rankings', draft: 'Draft' };
 export default function PlayoffLeague({ data, view, onViewChange, onSwitchLeague, onOpenPlayer, nflTeams, nflSchedule }) {
   const { players, loadPlayers } = useFantasyStats();
   const { snapshot, error, teams, myTeam, retry } = data;
+  const drafted = snapshot?.draft?.status === 'complete' || ['in_season', 'complete'].includes(snapshot?.league.status);
+  const activeView = snapshot ? resolvePlayoffLeagueView(view, myTeam) : null;
+  const isScoreView = activeView === 'team' || activeView === 'scores';
+  const scores = usePlayoffScores(snapshot?.league, drafted && isScoreView);
 
   useEffect(() => {
     if (!players) void loadPlayers().catch(() => {});
@@ -100,19 +124,19 @@ export default function PlayoffLeague({ data, view, onViewChange, onSwitchLeague
   }
 
   const { league, draft, picks } = snapshot;
-  const activeView = resolvePlayoffLeagueView(view, myTeam);
   const isTeamView = activeView === 'team';
   const shared = { players, onOpenPlayer };
   return (
     <div className="page-frame-readable playoff-page" data-testid="playoff-league">
       <PageHeader
-        eyebrow={`${league.name} · ${getPlayoffLeagueModeLabel(getPlayoffLeagueMode(league))}`}
+        eyebrow={<>{`${league.name} · ${getPlayoffLeagueModeLabel(getPlayoffLeagueMode(league))}`} <StatusBadge kind="beta" size="sm" /></>}
         title={isTeamView ? myTeam.name : VIEW_TITLES[activeView]}
       />
-      {isTeamView && (myTeam.playerCount > 0
+      {drafted && isScoreView && <PlayoffScoreViews view={activeView} league={league} teams={teams} scores={scores} {...shared} />}
+      {!drafted && isTeamView && (myTeam.playerCount > 0
         ? <PlayoffLineup team={myTeam} {...shared} />
         : <DraftPending draft={draft} onOpenDraft={() => onViewChange('draft')} />)}
-      {activeView === 'scores' && <PlayoffTeamList teams={teams} {...shared} />}
+      {!drafted && activeView === 'scores' && <PlayoffTeamList teams={teams} />}
       {activeView === 'rankings' && (
         <PlayoffLeagueRankings key={league.league_id} league={league} teams={teams} nflTeams={nflTeams} nflSchedule={nflSchedule} {...shared} />
       )}

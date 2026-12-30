@@ -209,6 +209,18 @@ export function getLiveWeeklyStats(season, week) {
   return getLive(`/stats/nfl/regular/${season}/${week}`);
 }
 
+/** One playoff round's player stats. Rounds count 1–4 and never mix with regular weeks. */
+export function getLivePostseasonStats(season, round) {
+  return getLive(`/stats/nfl/post/${season}/${round}`);
+}
+
+/** Every playoff game of a season: round, teams, date, and state. No kickoff time or score. */
+export async function getPostseasonSchedule(season) {
+  const res = await fetch(`https://api.sleeper.com/schedule/nfl/post/${encodeURIComponent(season)}`, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`Sleeper schedule API error: ${res.status}`);
+  return res.json();
+}
+
 /**
  * Fetch per-player weekly stats for a full season.
  * Unlike the bulk endpoint, this per-player response includes game-time

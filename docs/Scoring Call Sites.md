@@ -294,6 +294,7 @@ The shared `src/components/nflPlays/DrivePlayback.jsx` ticker scores partial and
 |---|---|
 | `src/components/companion/CompanionRoster.jsx` | `calcPointsFromTotals` and `getAvgPPG` — both pass `p.position` |
 | `src/components/companion/CompanionLeague.jsx` | `calcPointsFromTotals` and `getAvgPPG` — both pass `p.position` |
+| `src/utils/playoffLeague/playoffLeagueScores.js` | `createPointsCalculator` with the Playoff League's own `scoring_settings`, only when Sleeper has no usable round score — passes the player's position |
 | `src/utils/playoffLeague/playoffLeagueModel.js` | `createPointsCalculator` with the Playoff League's own `scoring_settings` — passes the player's position |
 | `src/components/companion/CompanionRankings.jsx` | `calcPointsFromTotals`, `createPointsCalculator`, and projected player scoring — all pass the player's position |
 | `src/components/companion/CompanionMatchup.jsx` | `calcPoints` in weekly ranks loop and `enrichPlayer` — both pass `p.position`; `getAvgPPG` passes `p.position` |

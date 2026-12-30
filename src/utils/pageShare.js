@@ -23,7 +23,7 @@ const COMPANION_DESCRIPTIONS = {
   heatmap: 'Explore fantasy production across teams, weeks, and positions.',
   defenses: 'Compare opposing defenses by player and position.',
   scoring: 'Review the scoring system behind your fantasy league.',
-  'playoff-league': 'Follow a Sleeper Playoff League: teams, rankings, and draft.',
+  'playoff-league': 'Follow a Sleeper Playoff League: live scores, teams, rankings, and draft.',
 };
 
 const TAB_DESCRIPTIONS = {

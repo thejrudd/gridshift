@@ -7,6 +7,7 @@ import {
   playoffLeagueError,
   toPlayoffLeagueError,
 } from '../../../utils/playoffLeague/playoffLeagueFormat.js';
+import StatusBadge from '../../ui/StatusBadge.jsx';
 import {
   getSavedPlayoffLeagues,
   removePlayoffLeague,
@@ -51,7 +52,7 @@ export default function PlayoffLeagueSwitcher({ activeId = null, onOpen, onRemov
 
   return (
     <section className="playoff-switcher" aria-labelledby={`${id}-heading`}>
-      <h3 id={`${id}-heading`} className="gs-text-section">Playoff Leagues</h3>
+      <h3 id={`${id}-heading`} className="gs-text-section">Playoff Leagues <StatusBadge kind="beta" size="sm" /></h3>
       {leagues.length > 0 && (
         <div className="companion-league-switcher__league-list">
           {leagues.map((league) => {

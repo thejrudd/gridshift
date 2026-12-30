@@ -72,6 +72,7 @@ async function installPlayoffLeague(page, { drafted = true, mine = true, connect
     return reply(route, null, 404);
   });
   await page.route('https://api.sleeper.app/v1/league/10000000000000*/rosters*', (route) => reply(route, rosters));
+  await page.route('https://api.sleeper.app/v1/league/10000000000000*/matchups/*', (route) => reply(route, []));
   await page.route('https://api.sleeper.app/v1/league/10000000000000*/users*', (route) => reply(route, users));
   await page.route('https://api.sleeper.app/v1/league/10000000000000*/drafts*', (route) => reply(route, [draft]));
   await page.route('https://api.sleeper.app/v1/draft/9000000000000000001/picks*', (route) => reply(route, picks));
@@ -93,6 +94,7 @@ test('adds a Playoff League by ID, survives a reload, and returns to the regular
   await installPlayoffLeague(page);
   await page.goto('/fantasy/rosters');
   await openSwitcher(page);
+  await expect(page.getByRole('heading', { name: 'Playoff Leagues Beta' })).toBeVisible();
   const input = page.getByRole('textbox', { name: 'Playoff League ID or link' });
   const add = page.getByRole('button', { name: 'Add', exact: true });
   for (const [value, message] of [
@@ -208,6 +210,7 @@ test('shows Playoff Points, and no page overflows sideways', async ({ page }) =>
   for (const name of ['My Team', 'Scores', 'Rankings', 'Draft']) {
     await tab(page, name).click();
     await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('.gs-page-header').getByText('Beta', { exact: true })).toBeVisible();
     const overflow = await page.locator('#main-content').evaluate((node) => node.scrollWidth - node.clientWidth);
     expect(overflow, name).toBeLessThanOrEqual(1);
   }
@@ -222,4 +225,130 @@ test('a failed load offers Try again', async ({ page }) => {
   fail = false;
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Snow Plows' })).toBeVisible();
+});
+
+// ── Live scores ─────────────────────────────────────────────────────────────
+const SCORE_IDS = Object.keys(basePlayers).filter((id) => ['QB', 'RB', 'WR', 'TE'].includes(basePlayers[id].position) && basePlayers[id].team).slice(0, 5);
+const TEAM_NAMES = ['Snow Plows', 'Ice Picks', 'Cold Cuts', 'Frost Bites', 'Deep Freeze'];
+
+function scoreboardEvent(id, away, home, state, scores = ['0', '0']) {
+  return {
+    id, date: '2027-01-16T21:30Z',
+    status: { period: 3, displayClock: '8:41', type: { state, completed: state === 'post', name: state === 'in' ? 'STATUS_IN_PROGRESS' : 'STATUS', shortDetail: state === 'in' ? '8:41 - 3rd' : state === 'post' ? 'Final' : 'Sat' } },
+    competitions: [{ competitors: [
+      { homeAway: 'away', score: scores[0], team: { abbreviation: away } },
+      { homeAway: 'home', score: scores[1], team: { abbreviation: home } },
+    ] }],
+  };
+}
+
+async function installLiveScores(page, { format = 2, currentRound = 1 } = {}) {
+  await installPlayoffLeague(page);
+  const live = { points: [80, 90, 70, 60, 50], failMatchups: false, eliminated: {}, state: 'in', requests: 0 };
+  const reply = (route, body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+  const base = `https://api.sleeper.app/v1/league/${LEAGUE_ID}`;
+  await page.route(base, (route) => reply(route, league(LEAGUE_ID, {
+    status: 'in_season', total_rosters: 5, settings: { type: 0, playoff_format: format }, roster_positions: ['SUPER_FLEX', 'BN'],
+  })));
+  await page.route(`${base}/rosters*`, (route) => reply(route, SCORE_IDS.map((id, index) => ({
+    roster_id: index + 1, owner_id: index === 0 ? sleeperUser.user_id : `u${index}`, players: [id], starters: [id],
+    settings: { eliminated: live.eliminated[index + 1] ?? null },
+  }))));
+  await page.route(`${base}/users*`, (route) => reply(route, SCORE_IDS.map((_, index) => ({
+    user_id: index === 0 ? sleeperUser.user_id : `u${index}`, display_name: `m${index}`, metadata: { team_name: TEAM_NAMES[index] },
+  }))));
+  await page.route(`${base}/matchups/*`, (route) => {
+    live.requests += 1;
+    if (live.failMatchups === 'malformed') return reply(route, {});
+    if (live.failMatchups) return route.abort();
+    return reply(route, SCORE_IDS.map((id, index) => ({
+      roster_id: index + 1, points: live.points[index], players: [id], starters: [id], players_points: { [id]: live.points[index] },
+    })));
+  });
+  // Round windows sit around today, so the test does not depend on its date.
+  const day = 86_400_000;
+  const entries = ['Wild Card', 'Divisional Round', 'Conference Championships', 'Super Bowl'].map((label, index) => ({
+    label, startDate: new Date(Date.now() + (index + 1 - currentRound) * 7 * day - day).toISOString(),
+  }));
+  await page.route('https://site.api.espn.com/**/scoreboard?*seasontype=3*', (route) => {
+    const week = Number(new URL(route.request().url()).searchParams.get('week'));
+    const teams = SCORE_IDS.map((id) => basePlayers[id].team);
+    const events = week === 1
+      ? [...new Set(teams)].map((team, index) => scoreboardEvent(String(index), `X${index}`, team, currentRound > 1 ? 'post' : live.state, ['3', '10']))
+      : [];
+    return reply(route, { leagues: [{ calendar: [{ value: '3', entries }] }], events });
+  });
+  return live;
+}
+
+const scoreRow = (page, name) => page.getByTestId('playoff-score-row').filter({ hasText: name });
+
+test('Chopped shows the cut line, and a live update keeps open teams open', async ({ page }) => {
+  await page.clock.install();
+  const live = await installLiveScores(page);
+  await page.goto(playoffPath('scores'));
+  await expect(page.getByTestId('playoff-cut')).toHaveText('Cut line 60.0 · Bottom 1 in danger');
+  await expect(page.getByTestId('playoff-summary')).toContainText('2nd');
+  await expect(page.getByTestId('playoff-summary')).toContainText('20.0 above the cut');
+  await expect(scoreRow(page, 'Deep Freeze')).toHaveAttribute('data-state', 'danger');
+  await expect(page.getByRole('button', { name: 'Divisional' })).toBeDisabled();
+
+  const mine = scoreRow(page, 'Snow Plows').getByRole('button').first();
+  await mine.click();
+  await expect(scoreRow(page, 'Snow Plows').getByTestId('playoff-player-row')).toContainText('8:41 - 3rd');
+  await expect(scoreRow(page, 'Snow Plows').getByTestId('playoff-player-row')).toContainText('80.0');
+
+  live.points = [40, 90, 70, 60, 50];
+  await page.clock.runFor(31_000);
+  await expect(page.getByTestId('playoff-summary')).toContainText('10.0 below the cut');
+  await expect(page.getByTestId('playoff-score-row').last()).toContainText('Snow Plows');
+  await expect(mine).toHaveAttribute('aria-expanded', 'true');
+
+  // A failed refresh keeps the scores and says so.
+  live.failMatchups = true;
+  await page.clock.runFor(31_000);
+  await expect(page.getByRole('status').filter({ hasText: 'Updates are delayed.' })).toBeVisible();
+  await expect(page.getByTestId('playoff-summary')).toContainText('10.0 below the cut');
+
+  await tab(page, 'My Team').click();
+  await expect(page.getByTestId('playoff-hero')).toContainText('5th of 5 · 10.0 below the cut');
+  await expect(page.getByTestId('playoff-hero')).toContainText('40.0');
+});
+
+test('a chopped team keeps My Team on its last round', async ({ page }) => {
+  const live = await installLiveScores(page, { currentRound: 2 });
+  live.eliminated = { 1: 1 };
+  await page.goto(playoffPath('team'));
+  await expect(page.getByTestId('playoff-hero')).toContainText('Chopped in Wild Card');
+  await expect(page.getByRole('button', { name: 'Wild Card' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('playoff-player-row')).toHaveCount(1);
+  await tab(page, 'Scores').click();
+  await expect(page.getByRole('button', { name: 'Divisional' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('playoff-summary')).toContainText('4 teams left');
+  await expect(page.getByTestId('playoff-score-row').last()).toContainText('Snow Plows');
+});
+
+test('Points ranks by total or by round and has no cut line', async ({ page }) => {
+  await installLiveScores(page, { format: 1, currentRound: 2 });
+  await page.goto(playoffPath('scores'));
+  await expect(page.getByTestId('playoff-summary')).toContainText('20.0 behind 1st');
+  await expect(page.getByTestId('playoff-cut')).toHaveCount(0);
+  await expect(scoreRow(page, 'Ice Picks')).toContainText('180.0');
+  await page.getByRole('button', { name: 'This round', exact: true }).click();
+  await expect(scoreRow(page, 'Ice Picks')).toContainText('180.0 total');
+  await tab(page, 'My Team').click();
+  await expect(page.getByTestId('playoff-hero')).toContainText('160.0');
+  await expect(page.locator('.playoff-facts')).toContainText('Divisional');
+  const overflow = await page.locator('#main-content').evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('a failed first score load offers Try again', async ({ page }) => {
+  const live = await installLiveScores(page);
+  live.failMatchups = 'malformed';
+  await page.goto(playoffPath('scores'));
+  await expect(page.getByText('Sleeper did not return scores.')).toBeVisible();
+  live.failMatchups = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByTestId('playoff-score-row')).toHaveCount(5);
 });
