@@ -368,8 +368,8 @@ export default function StatisticsScores({
       || String(fantasySeason) !== String(season)
     ) return null;
 
-    return resolveStatisticsScoresWeekId(weeks, currentFantasyWeek);
-  }, [currentFantasyWeek, fantasyLeagueId, fantasySeason, season, seasonPhase, weeks]);
+    return resolveStatisticsScoresWeekId(weeks, currentFantasyWeek, nflState);
+  }, [currentFantasyWeek, fantasyLeagueId, fantasySeason, nflState, season, seasonPhase, weeks]);
   // Do not canonicalize the bare Scores route from a persisted league week
   // before the shared live state has had a chance to replace it. Otherwise a
   // stale Week 2 snapshot can become an explicit `?week=2` route and keep the

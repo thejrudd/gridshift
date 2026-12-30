@@ -29,6 +29,7 @@ const MINUTE = 60_000;
 export const WINDOW_SETTLE_MS = 3 * MINUTE;
 const IDLE_GAMES_POLL_MS = 10 * MINUTE;
 const PREGAME_LEAD_MS = 30 * MINUTE;
+const DAY = 24 * 60 * MINUTE;
 const NFL_TYPES = PUSH_TYPES.filter((type) => type.group === 'nfl').map((type) => type.id);
 const FANTASY_TYPES = PUSH_TYPES.filter((type) => type.group === 'fantasy').map((type) => type.id);
 const OUT_STATUSES = new Map([
@@ -59,6 +60,18 @@ function rosterOwnedBy(roster, userId) {
 function teamDisplayName(users, roster) {
   const user = (users ?? []).find((entry) => String(entry.user_id) === String(roster?.owner_id));
   return user?.metadata?.team_name || user?.display_name || null;
+}
+
+/**
+ * The provider query for the games to watch. Playoff games are read by date:
+ * Sleeper numbers the Super Bowl week 4 and the provider week 5, and a playoff
+ * week number also matches that regular-season week. The days on each side
+ * cover night games, whose UTC date is one day later.
+ */
+function buildGamesQuery({ season, week, postseason, nowMs }) {
+  if (!postseason) return { season, week };
+  const date = [-1, 0, 1].map((days) => new Date(nowMs + days * DAY).toISOString().slice(0, 10)).join(',');
+  return { season, date };
 }
 
 export function createPushWatcher({
@@ -104,8 +117,8 @@ export function createPushWatcher({
     return Number(rateLimit.remainingRequests ?? 0) >= config.minRemainingRpm;
   }
 
-  function resetWeek(season, week) {
-    weekKey = `${season}:${week}`;
+  function resetWeek(key) {
+    weekKey = key;
     games.clear();
     weekGames = [];
     gamesPollAt = 0;
@@ -179,10 +192,9 @@ export function createPushWatcher({
   }
 
   /** Subscriber links to leagues: which roster is theirs and who they face this week. */
-  function buildLeagueLinks(subs) {
+  function buildLeagueLinks(fantasySubs) {
     const links = new Map();
-    subs.forEach((sub) => {
-      if (!sub.sleeperUserId || !hasAnyType(sub.prefs, FANTASY_TYPES)) return;
+    fantasySubs.forEach((sub) => {
       Object.entries(sub.prefs.leagues ?? {}).forEach(([leagueId, enabled]) => {
         if (!enabled) return;
         const list = links.get(leagueId) ?? [];
@@ -246,7 +258,7 @@ export function createPushWatcher({
       status.skippedForHeadroom += 1;
       return;
     }
-    const snapshot = await reader.getPlays(Number(game.gameId));
+    const snapshot = await reader.getPlays(Number(game.gameId), rawGame?.postseason === true ? 3 : 2);
     const rawPlays = Array.isArray(snapshot?.plays) ? snapshot.plays : [];
     const prepared = prepareGamePlays(rawPlays, game);
     const fresh = prepared.filter((item) => !entry.processed.has(item.play.id));
@@ -438,20 +450,29 @@ export function createPushWatcher({
       const nflState = await sleeper.getState();
       const season = Number(nflState?.season);
       const week = Number(nflState?.week ?? nflState?.display_week);
-      if (!['regular', 'post'].includes(nflState?.season_type) || !Number.isInteger(season) || !Number.isInteger(week) || week < 1) return;
-      if (weekKey !== `${season}:${week}`) {
-        resetWeek(season, week);
+      const postseason = nflState?.season_type === 'post';
+      if ((!postseason && nflState?.season_type !== 'regular') || !Number.isInteger(season)) return;
+      if (!postseason && (!Number.isInteger(week) || week < 1)) return;
+      const nextWeekKey = `${season}:${postseason ? 'post' : week}`;
+      if (weekKey !== nextWeekKey) {
+        resetWeek(nextWeekKey);
         leagueRefreshDue = true;
       }
 
-      const wantsLeagues = subs.some((sub) => sub.sleeperUserId && hasAnyType(sub.prefs, FANTASY_TYPES));
-      const leagueIds = new Set(subs.flatMap((sub) => (sub.sleeperUserId && hasAnyType(sub.prefs, FANTASY_TYPES)
-        ? Object.entries(sub.prefs.leagues ?? {}).filter(([, on]) => on).map(([id]) => id)
-        : [])));
+      // Regular-season leagues are over in the NFL playoffs, and a restarted
+      // week number would load their September lineups. With no fantasy
+      // subscribers, leagues left from the regular season are dropped below
+      // and every fantasy alert stays off.
+      const fantasySubs = postseason
+        ? []
+        : subs.filter((sub) => sub.sleeperUserId && hasAnyType(sub.prefs, FANTASY_TYPES));
+      const leagueIds = new Set(fantasySubs.flatMap((sub) => (
+        Object.entries(sub.prefs.leagues ?? {}).filter(([, on]) => on).map(([id]) => id)
+      )));
       [...leagues.keys()].forEach((leagueId) => { if (!leagueIds.has(leagueId)) leagues.delete(leagueId); });
       if (now() - leagueRefreshedAt >= config.leagueRefreshMs) leagueRefreshDue = true;
       const missingLeague = [...leagueIds].some((leagueId) => !leagues.has(leagueId) && !attemptedLeagues.has(leagueId));
-      if (wantsLeagues && (leagueRefreshDue || missingLeague)) {
+      if (fantasySubs.length && (leagueRefreshDue || missingLeague)) {
         const players = await sleeper.getPlayers().catch(() => null);
         if (leagueRefreshDue) attemptedLeagues.clear();
         leagueIds.forEach((leagueId) => attemptedLeagues.add(leagueId));
@@ -461,10 +482,10 @@ export function createPushWatcher({
         leagueRefreshedAt = now();
       }
       status.leagues = leagues.size;
-      const links = buildLeagueLinks(subs);
+      const links = buildLeagueLinks(fantasySubs);
 
       if (shouldPollGames() && hasHeadroom()) {
-        const { data } = await reader.getGames({ season, week });
+        const { data } = await reader.getGames(buildGamesQuery({ season, week, postseason, nowMs: now() }));
         const rawGames = Array.isArray(data) ? data : [];
         weekGames = rawGames.map(describeGame).filter(Boolean);
         weekGames.forEach((game, index) => { game.raw = rawGames[index]; });

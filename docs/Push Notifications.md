@@ -48,6 +48,8 @@ Big plays (`BIG_PLAY_RULES` in `server/pushEvents.js`): 25+ yards from scrimmage
 
 Followed games: a user follows teams (the stored favorite team is preselected) and single games. A single-game follow expires 8 hours after kickoff. Quarter alerts go only to followers. Fantasy alerts never fire at quarter ends.
 
+NFL playoffs: when Sleeper's `season_type` is `post`, only NFL alerts go out. The watcher reads no leagues, drops the leagues it still holds, and sends no fantasy alert of any type, because a restarted week number would load September lineups. It reads games by date (yesterday, today, and tomorrow in UTC), not by week: Sleeper numbers the playoffs 1–4, the provider numbers the Super Bowl week 5, and a playoff week number also matches that regular-season week. In the offseason (`off`) and preseason (`pre`) the watcher reads and sends nothing.
+
 Game windows: games whose kickoffs are within 60 minutes form one window (`groupGameWindows`, `GAME_WINDOW_GAP_MS`). A standalone broadcast (TNF, SNF, MNF, holiday games) is its own window. When every game in a window is final, the watcher waits `WINDOW_SETTLE_MS` (3 minutes) for Sleeper to settle points, then sends one update per matchup with Sleeper's official points.
 
 ## Architecture
@@ -118,14 +120,15 @@ The watcher uses the shared live data reader, so its reads hit the same cache ke
 
 - The bell is in the box score header only, not on the Scores game card. The card is a button, and an overlay there is risky.
 - Disconnecting Sleeper keeps NFL alerts and drops fantasy alerts.
-- Postseason week mapping uses the Sleeper state week. It is not verified against a live postseason.
+- Sleeper's playoff-time `/state/nfl` values and the provider's `dates[]` games filter and postseason plays (`season_type=3`) are not verified against a live postseason.
+- Statistics Scores has no playoff weeks, so a tap on a playoff alert opens Scores without that game.
 - One sidecar replica only. The watcher and store are single-process.
 
 ## Tests
 
 - `tests/unit/pushEvents.test.mjs`: event detection and copy.
 - `tests/unit/pushDelivery.test.mjs`: store, dispatcher, handlers, endpoint allowlist.
-- `tests/unit/pushWatcher.test.mjs`: idle, headroom yield, NFL and fantasy alerts, window results, cache-key sharing.
+- `tests/unit/pushWatcher.test.mjs`: idle, headroom yield, NFL and fantasy alerts, window results, cache-key sharing, and the NFL playoffs (NFL alerts only, no league reads, games by date).
 - `tests/e2e/push-notifications.spec.js`: hidden when the server does not offer push (no-key coverage), turning alerts on, and the iPhone Safari install message.
 
 Real delivery on Android, desktop, and an installed iPhone is a manual check.

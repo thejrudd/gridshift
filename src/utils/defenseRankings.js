@@ -321,6 +321,27 @@ export function buildDefenseRankingRows({
   }));
 }
 
+/**
+ * A team's regular-season games after the current fantasy week. A league can
+ * end before the last NFL week, so `regularSeasonOver` closes the list.
+ * A week absent from a team's entries is a bye, not a game.
+ */
+export function getUpcomingGames(scheduleMap, team, currentWeek, { regularSeasonOver = false } = {}) {
+  if (regularSeasonOver || !scheduleMap || !team) return [];
+  const afterWeek = Number.isFinite(currentWeek) ? currentWeek : 0;
+  const weeks = Object.keys(scheduleMap)
+    .map(Number)
+    .filter((week) => Number.isFinite(week) && week > afterWeek)
+    .sort((a, b) => a - b);
+  const games = [];
+  for (const week of weeks) {
+    const entry = scheduleMap[week]?.[team];
+    if (!entry?.opp) continue;
+    games.push({ week, opponent: entry.opp.toUpperCase(), home: Boolean(entry.home) });
+  }
+  return games;
+}
+
 export function filterDefenseRankingRows(rows, query) {
   const value = String(query ?? '').trim().toUpperCase();
   if (!value) return rows;

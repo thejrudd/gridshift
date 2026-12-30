@@ -95,6 +95,28 @@ test('Lite standings skip player data and rosters use current lineup slots', asy
   assert.ok(!calls.some((path) => path.includes('/matchups/')));
 });
 
+test('Lite keeps the league on its last week during the NFL playoffs and the offseason', async (t) => {
+  const states = [
+    ...[1, 2, 3, 4].map((week) => ({ season: '2025', season_type: 'post', leg: week, week })),
+    ...[0, 1].map((week) => ({ season: '2025', season_type: 'off', leg: week, week })),
+  ];
+  const settings = { ...league.settings, last_scored_leg: 17 };
+  for (const state of states) {
+    for (const ended of [{ ...settings, leg: 17 }, settings]) {
+      const { get, calls } = await setup(t, {
+        overrides: {
+          '/state/nfl': state,
+          '/league/123': { ...league, settings: ended },
+          '/league/123/matchups/1': [],
+          '/league/123/matchups/17': fixtures['/league/123/matchups/7'],
+        },
+      });
+      assert.equal((await (await get()).json()).week, 17, `${state.season_type} week ${state.week}`);
+      assert.ok(!calls.includes('/league/123/matchups/1'));
+    }
+  }
+});
+
 test('Lite rejects invalid inputs, reports missing leagues, and uses the league week when state fails', async (t) => {
   const { get, calls } = await setup(t, { overrides: { '/state/nfl': undefined } });
   assert.equal((await get('hello')).status, 400);

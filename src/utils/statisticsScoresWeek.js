@@ -1,4 +1,5 @@
 import { NFL_SEASON_PHASES } from './espnNflScoreboard.js';
+import { isOutsideNflRegularSeason } from './fantasySeasonWeeks.js';
 
 const NFL_SCHEDULE_TIME_ZONE = 'America/New_York';
 const NFL_CALENDAR_DAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
@@ -15,8 +16,13 @@ const NFL_CALENDAR_DAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
  * plain `N` form. Keeping that translation here lets a connected Scores view
  * consume the shared fantasy current-week value without coupling the context
  * to a provider-specific scoreboard shape.
+ *
+ * Null once Sleeper's NFL state leaves the regular season: the fantasy week
+ * then stays on the league's last week, which can be before the last NFL week,
+ * and Scores hides every week after its current one.
  */
-export function resolveStatisticsScoresWeekId(weeks, fantasyWeek) {
+export function resolveStatisticsScoresWeekId(weeks, fantasyWeek, nflState = null) {
+  if (isOutsideNflRegularSeason(nflState)) return null;
   const weekNumber = Number(fantasyWeek);
   if (!Number.isInteger(weekNumber) || weekNumber < 1) return null;
   const target = String(weekNumber);

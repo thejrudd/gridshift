@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { test } from 'node:test';
-import { createLiveDataReader } from '../../server/liveHandlers.js';
+import { buildLiveGamesParams, createLiveDataReader } from '../../server/liveHandlers.js';
 import { createPushStore } from '../../server/pushStore.js';
 import { createPushWatcher, WINDOW_SETTLE_MS } from '../../server/pushWatcher.js';
 
@@ -52,22 +52,26 @@ const TD_PLAY = {
 function harness({ remaining = 500 } = {}) {
   let now = KICKOFF - 60 * 60_000;
   const store = createPushStore({ config: CONFIG, now: () => now });
-  const state = { games: [game('Scheduled')], plays: [], remaining, gameReads: 0, playReads: 0, sleeperReads: 0 };
+  const state = {
+    games: [game('Scheduled')], plays: [], remaining, gameReads: 0, playReads: 0, sleeperReads: 0,
+    nfl: { season: '2026', week: 16, season_type: 'regular' }, gameQueries: [], leagueReads: [], playSeasonTypes: [],
+  };
   const enqueued = [];
   const reader = {
-    async getGames() { state.gameReads += 1; return { data: state.games }; },
-    async getPlays() { state.playReads += 1; return { plays: state.plays }; },
+    async getGames(query) { state.gameReads += 1; state.gameQueries.push(query); return { data: state.games }; },
+    async getPlays(gameId, seasonType) { state.playReads += 1; state.playSeasonTypes.push(seasonType); return { plays: state.plays }; },
   };
   const gateway = {
     supports: () => true,
     getStatus: () => ({ rateLimit: { remainingRequests: state.remaining, backoffUntil: null } }),
   };
   const sleeper = {
-    async getState() { state.sleeperReads += 1; return { season: '2026', week: 16, season_type: 'regular' }; },
-    async getLeague() { return { league_id: '99', name: 'Dynasty', sport: 'nfl', scoring_settings: { rush_yd: 0.1, rush_td: 6 } }; },
-    async getUsers() { return [{ user_id: '1', display_name: 'Me' }, { user_id: '2', display_name: 'Rival' }]; },
-    async getRosters() { return [{ roster_id: 3, owner_id: '1' }, { roster_id: 4, owner_id: '2' }]; },
-    async getMatchups() {
+    async getState() { state.sleeperReads += 1; return state.nfl; },
+    async getLeague() { state.leagueReads.push('league'); return { league_id: '99', name: 'Dynasty', sport: 'nfl', scoring_settings: { rush_yd: 0.1, rush_td: 6 } }; },
+    async getUsers() { state.leagueReads.push('users'); return [{ user_id: '1', display_name: 'Me' }, { user_id: '2', display_name: 'Rival' }]; },
+    async getRosters() { state.leagueReads.push('rosters'); return [{ roster_id: 3, owner_id: '1' }, { roster_id: 4, owner_id: '2' }]; },
+    async getMatchups(leagueId, week) {
+      state.leagueReads.push(`matchups:${week}`);
       return [
         { roster_id: 3, matchup_id: 1, starters: ['9509'], points: 9 },
         { roster_id: 4, matchup_id: 1, starters: ['4034'], points: 4 },
@@ -75,7 +79,7 @@ function harness({ remaining = 500 } = {}) {
     },
     async getPlayers() {
       return {
-        9509: { full_name: 'Bijan Robinson', team: 'ATL', position: 'RB' },
+        9509: { full_name: 'Bijan Robinson', team: 'ATL', position: 'RB', injury_status: state.injuryStatus ?? null },
         4034: { full_name: 'Alvin Kamara', team: 'NO', position: 'RB' },
       };
     },
@@ -88,7 +92,7 @@ function harness({ remaining = 500 } = {}) {
     store, dispatcher, reader, gateway, sleeper, config: CONFIG,
     now: () => now, logger: { warn() {}, error() {} },
   });
-  return { store, state, enqueued, watcher, advance: (ms) => { now += ms; } };
+  return { now: () => now, store, state, enqueued, watcher, advance: (ms) => { now += ms; } };
 }
 
 test('no subscribers: the watcher makes no provider or Sleeper reads', async () => {
@@ -158,6 +162,81 @@ test('the matchup result follows the last window, after the settle delay', async
   await watcher.tick();
   const [result] = enqueued.filter((event) => event.type === 'fantasy.matchupFinal');
   assert.match(result.line, /^Win 9\.00–4\.00 vs Rival$/);
+});
+
+// A playoff game from kickoff to its settled final, with a starter on each side.
+async function playPlayoffGame({ state, watcher, advance, now }, week) {
+  const kickoff = new Date(now() + 60 * 60_000).toISOString();
+  const playoff = (status, extra) => game(status, { id: 8000 + week, week, postseason: true, date: kickoff, ...extra });
+  state.plays = [];
+  state.games = [playoff('Scheduled')];
+  await watcher.tick();
+  state.games = [playoff('9:12 - 1st', { period: 1, home_team_score: 6 })];
+  state.plays = [TD_PLAY];
+  advance(65 * 60_000);
+  await watcher.tick();
+  state.games = [playoff('Final', { period: 4, home_team_score: 24, visitor_team_score: 17 })];
+  advance(3 * 60 * 60_000);
+  await watcher.tick();
+  advance(WINDOW_SETTLE_MS);
+  await watcher.tick();
+}
+
+const PLAYOFF_NFL_ALERTS = ['nfl.score', 'nfl.final'];
+
+[1, 2, 3, 4, 19].forEach((week) => {
+  test(`NFL playoffs, Sleeper week ${week}: NFL alerts go out and fantasy stays silent`, async () => {
+    const run = harness();
+    const { store, state, enqueued } = run;
+    state.nfl = { season: '2026', week, leg: week, season_type: 'post' };
+    state.injuryStatus = 'Out';
+    const follower = addSubscription(store, { teams: ['ATL'] });
+    addSubscription(store, { leagues: { 99: true }, types: { 'fantasy.opponent': true } }, '1');
+    await playPlayoffGame(run, week);
+    assert.deepEqual(enqueued.map((event) => event.type), PLAYOFF_NFL_ALERTS);
+    assert.ok(enqueued.every((event) => event.subscriptionId === follower.id));
+    assert.deepEqual(state.leagueReads, [], 'no league or matchup reads');
+    assert.deepEqual([...new Set(state.playSeasonTypes)], [3], 'plays are read as postseason plays');
+  });
+});
+
+test('league data left from the last regular week sends nothing in the playoffs', async () => {
+  const run = harness();
+  const { store, state, enqueued, watcher, advance } = run;
+  addSubscription(store, { teams: ['ATL'], leagues: { 99: true }, types: { 'fantasy.opponent': true } }, '1');
+  await watcher.tick();
+  assert.equal(watcher.getStatus().leagues, 1, 'the league is loaded in the regular season');
+  const readsBefore = state.leagueReads.length;
+
+  state.nfl = { season: '2026', week: 1, leg: 1, season_type: 'post' };
+  state.injuryStatus = 'Out';
+  advance(21 * 24 * 60 * 60_000);
+  await playPlayoffGame(run, 1);
+  assert.equal(watcher.getStatus().leagues, 0);
+  assert.equal(state.leagueReads.length, readsBefore);
+  assert.deepEqual(enqueued.map((event) => event.type), PLAYOFF_NFL_ALERTS);
+});
+
+test('the offseason reads no games or leagues and sends nothing', async () => {
+  const { store, state, enqueued, watcher } = harness();
+  addSubscription(store, { teams: ['ATL'], leagues: { 99: true } }, '1');
+  state.nfl = { season: '2026', week: 1, season_type: 'off' };
+  await watcher.tick();
+  assert.equal(state.gameReads + state.leagueReads.length + enqueued.length, 0);
+});
+
+test('playoff games are read by date, because the provider and Sleeper number playoff weeks differently', async () => {
+  const { store, state, watcher, now } = harness();
+  addSubscription(store, { teams: ['ATL'] });
+  state.nfl = { season: '2026', week: 4, season_type: 'post' }; // Super Bowl: week 4 in Sleeper, 5 at the provider
+  await watcher.tick();
+  const [query] = state.gameQueries;
+  assert.equal(query.week, undefined);
+  const day = (offset) => new Date(now() + offset * 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const params = buildLiveGamesParams(query);
+  assert.deepEqual(params.getAll('dates[]'), [day(-1), day(0), day(1)]);
+  assert.deepEqual(params.getAll('weeks[]'), []);
+  assert.deepEqual(params.getAll('seasons[]'), ['2026']);
 });
 
 test('the watcher and Fantasy Live viewers build the same provider request', async () => {

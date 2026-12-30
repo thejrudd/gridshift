@@ -8,6 +8,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Status |
 |-----|--------|
+| When the NFL playoffs start, Sleeper leagues could jump back to Week 1 in Matchups, Lite, Rankings, Compare, and other fantasy pages. Fantasy push alerts could use September lineups during NFL playoff games, and NFL alerts could miss the Super Bowl. | Open (found in v9.8.8) |
 
 ---
 

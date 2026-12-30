@@ -80,3 +80,13 @@ test('falls back to the first available week when no games have valid kickoff da
 
   assert.equal(resolveStatisticsScoresCurrentWeekId(weeks), 'pre-1');
 });
+
+test('a fantasy week sets the Scores week only during the NFL regular season', () => {
+  const weeks = [1, 17, 18].map((week) => ({ ...makeWeek(`reg-${week}`, NFL_SEASON_PHASES.REGULAR, []), week }));
+  assert.equal(resolveStatisticsScoresWeekId(weeks, 17, { season_type: 'regular' }), 'reg-17');
+  assert.equal(resolveStatisticsScoresWeekId(weeks, 17, null), 'reg-17');
+  // Scores hides every week after its current one, so a league that ended in
+  // week 17 must not hide week 18.
+  assert.equal(resolveStatisticsScoresWeekId(weeks, 17, { season_type: 'post', week: 1 }), null);
+  assert.equal(resolveStatisticsScoresWeekId(weeks, 17, { season_type: 'off', week: 1 }), null);
+});
