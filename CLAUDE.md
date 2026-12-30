@@ -89,6 +89,7 @@ Use docs/Agent Workflow.md for the full routing rubric, output contracts, comple
 - docs/League Playoffs.md — League Standings playoff picture: Sleeper seeding with divisions, safe clinch and elimination marks, phases, and a bracket that fills each round as soon as it is decided.
 - docs/Trade Engine.md and docs/Trade Proposal Cards.md — Trade architecture and card contracts.
 - docs/Scout.md — Scout architecture, APIs, importers, production data, and routing.
+- docs/Play Types.md — play classification, play mix, adjusted defense, slot and outside receiver roles, and the season play route.
 - docs/Global Search.md — global search vocabulary, matching rules, index measurements, and answer-resolver boundaries.
 - docs/Player Dashboard.md — Statistics player page tabs: data routes, identity resolution, play credit, rank pools, opponent context, and UI rules.
 - docs/Team Dashboard.md — Statistics team page: position leaders, depth chart, season tabs, data route, fantasy scoring, and UI rules.

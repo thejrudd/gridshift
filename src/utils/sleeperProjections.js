@@ -1,3 +1,4 @@
+import { isTeamDefensePosition } from './nflPlays/playerNameIndex.js';
 import { calcPoints, STAT_TO_SCORING_KEY } from './scoringEngine.js';
 
 const PRECOMPUTED_POINT_KEYS = new Set(['pts_ppr', 'pts_half_ppr', 'pts_std']);
@@ -15,16 +16,28 @@ function hasProjectedStats(stats) {
 }
 
 /**
+ * A team defense's projected `def_pr_yd` is Sleeper's kick and punt return
+ * yards together (about 113 a game against 14 gained); `pr_yd` on the same row
+ * holds the punt return yards alone. That value moves to the D/ST key and leaves its own, since
+ * a played D/ST line never carries `pr_yd` and must not score the yards twice.
+ */
+function correctTeamDefenseStats(stats) {
+  if (finite(stats.pr_yd) == null || finite(stats.def_pr_yd) == null) return stats;
+  const { pr_yd: puntReturnYards, ...rest } = stats;
+  return { ...rest, def_pr_yd: puntReturnYards };
+}
+
+/**
  * Convert one Sleeper projection row into GridShift's shared projection shape.
  * Raw projected stats are preferred so custom league scoring, including IDP,
  * remains authoritative. Rows containing only ADP/search metadata are not
  * projections and are intentionally omitted.
  */
 export function buildSleeperProjection(row, scoringSettings, player = null) {
-  const stats = row?.stats;
-  if (!hasProjectedStats(stats)) return null;
+  if (!hasProjectedStats(row?.stats)) return null;
 
   const position = row?.player?.position ?? player?.position ?? null;
+  const stats = isTeamDefensePosition(position) ? correctTeamDefenseStats(row.stats) : row.stats;
   const projected = calcPoints(stats, scoringSettings, position);
   if (!Number.isFinite(Number(projected))) return null;
 

@@ -94,6 +94,7 @@ const DEFAULT_ROUTE = {
   heatmapTeamSort: null,
   heatmapUseTeamColors: null,
   heatmapVegasView: null,
+  heatmapReceiverRole: null,
   defenseMode: null,
   defensePosition: null,
   defenseStat: null,
@@ -477,6 +478,7 @@ export function normalizeAppRoute(route = {}) {
       normalized.heatmapTeamSort = normalizeLowerToken(route.heatmapTeamSort, new Set(['alpha', 'conf', 'division']), 'alpha');
       normalized.heatmapUseTeamColors = normalizeBooleanFlag(route.heatmapUseTeamColors) ?? '0';
       normalized.heatmapVegasView = normalizeLowerToken(route.heatmapVegasView, new Set(['spread', 'ou']), 'spread');
+      normalized.heatmapReceiverRole = normalizeLowerToken(route.heatmapReceiverRole, new Set(['all', 'slot', 'outside']), 'all');
     }
 
     if (companionView === 'defenses') {
@@ -663,6 +665,7 @@ export function parseAppRoute(pathname = '/', search = '') {
         heatmapTeamSort: parseQueryValue(searchParams, 'teams'),
         heatmapUseTeamColors: parseQueryValue(searchParams, 'colors'),
         heatmapVegasView: parseQueryValue(searchParams, 'odds'),
+        heatmapReceiverRole: parseQueryValue(searchParams, 'role'),
         defenseMode: parseQueryValue(searchParams, 'mode'),
         defensePosition: parseQueryValue(searchParams, 'pos'),
         defenseStat: parseQueryValue(searchParams, 'stat'),
@@ -717,6 +720,7 @@ export function parseAppRoute(pathname = '/', search = '') {
         heatmapTeamSort: parseQueryValue(searchParams, 'teams'),
         heatmapUseTeamColors: parseQueryValue(searchParams, 'colors'),
         heatmapVegasView: parseQueryValue(searchParams, 'odds'),
+        heatmapReceiverRole: parseQueryValue(searchParams, 'role'),
         defenseMode: parseQueryValue(searchParams, 'mode'),
         defensePosition: parseQueryValue(searchParams, 'pos'),
         defenseStat: parseQueryValue(searchParams, 'stat'),
@@ -869,6 +873,7 @@ export function buildAppPath(route) {
           ['teams', normalized.heatmapTeamSort !== 'alpha' ? normalized.heatmapTeamSort : null],
           ['colors', normalized.heatmapUseTeamColors !== '0' ? normalized.heatmapUseTeamColors : null],
           ['odds', normalized.heatmapVegasView !== 'spread' ? normalized.heatmapVegasView : null],
+          ['role', normalized.heatmapReceiverRole !== 'all' ? normalized.heatmapReceiverRole : null],
         ])}`;
       }
       if (normalized.companionView === 'defenses') {
@@ -983,6 +988,7 @@ export function isSameAppRoute(a, b) {
     && left.heatmapTeamSort === right.heatmapTeamSort
     && left.heatmapUseTeamColors === right.heatmapUseTeamColors
     && left.heatmapVegasView === right.heatmapVegasView
+    && left.heatmapReceiverRole === right.heatmapReceiverRole
     && left.defenseMode === right.defenseMode
     && left.defensePosition === right.defensePosition
     && left.defenseStat === right.defenseStat

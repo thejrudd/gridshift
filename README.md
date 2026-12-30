@@ -47,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8.7 — Defense Tier Bars Fix.** The Vs defense tier bars in the Fantasy Matchups player drilldown show again for quarterbacks, wide receivers, and tight ends. A game in which a team completes no passes no longer hides them for the whole league. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.10 — Matchup Insights.** The Fantasy Matchups player drilldown shows what types of plays each player gets and what the opponent allows on them. The Heatmap can split slot and outside receivers, and Statistics adds play mix charts and an Adjusted defense rating. Team defenses and IDP players get their own scoring charts. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

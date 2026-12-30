@@ -95,6 +95,7 @@ export function createSeasonSyncWorker({
   gameDetails = null,
   teamSeasonService = null,
   playerSeasonService = null,
+  playInsights = null,
   seasonSchedule = null,
   env = process.env,
   now = () => Date.now(),
@@ -229,6 +230,15 @@ export function createSeasonSyncWorker({
           await playerSeasonService.warmCompletedWeeks(season);
         } catch {
           // Sleeper pool warm failure never blocks game archive progress.
+        }
+      }
+
+      if (playInsights?.seasonWithMeta) {
+        try {
+          // Rebuilds only when a newly archived final changes its version.
+          await playInsights.seasonWithMeta({ season });
+        } catch {
+          // Play insights never block game archive progress.
         }
       }
 

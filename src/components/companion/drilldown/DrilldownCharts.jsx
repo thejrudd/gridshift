@@ -332,7 +332,7 @@ export function TierChart({ buckets = [], highlight = null, highlightTeam = null
 
 /* Week columns linked to the stat line: bars scale (animated) to whatever the
    current filter measures, against the season-average line. */
-export function WeekColumns({ columns = [], average = null, format = fmt, selectedWeek = null, onSelect, ariaLabel, yMax: fixedMax = null }) {
+export function WeekColumns({ columns = [], stacked = false, average = null, format = fmt, selectedWeek = null, onSelect, ariaLabel, yMax: fixedMax = null }) {
   const [ref, width, compact] = useChartWidth();
   const R = compact ? 52 : 60;
   const iw = Math.max(60, width - R);
@@ -346,19 +346,33 @@ export function WeekColumns({ columns = [], average = null, format = fmt, select
   const bw = Math.min(38, slot * 0.62);
   // Deductions (sacks, interceptions, fumbles) plot below a zero line; the
   // bottom keeps room for the value label under the lowest bar.
-  const values = columns.map(column => column.value ?? 0);
-  const low = fixedMax == null ? Math.min(...values, average ?? 0, 0) * 1.15 : 0;
-  const high = fixedMax ?? Math.max(...values, average ?? 0, 0) * 1.15;
+  // Stacked columns reach past their total when a group costs points.
+  const stackTop = column => (column.segments ? column.segments.reduce((sum, item) => sum + Math.max(0, item.value), 0) : column.value ?? 0);
+  const stackLow = column => (column.segments ? column.segments.reduce((sum, item) => sum + Math.min(0, item.value), 0) : column.value ?? 0);
+  const low = fixedMax == null ? Math.min(...columns.map(stackLow), average ?? 0, 0) * 1.15 : 0;
+  const high = fixedMax ?? Math.max(...columns.map(stackTop), average ?? 0, 0) * 1.15;
   const span = high - low || 1;
   const base = T + ih;
   const plotH = ih - (low < 0 ? 14 : 0);
   const zeroY = high - low ? T + high / span * plotH : base;
   const yAt = value => zeroY - (value ?? 0) / span * plotH;
   const shift = y => `translateY(${r1(y - base)}px)`;
-  const labelShift = value => shift((value ?? 0) < 0 ? yAt(value) + 13 : yAt(value) - 8);
+  const labelShift = column => shift((column.value ?? 0) < 0 ? yAt(stackLow(column)) + 13 : yAt(stackTop(column)) - 8);
   const bar = (value) => {
     const scale = (value ?? 0) / span * plotH / ih;
     return `${shift(zeroY)} scaleY(${Math.abs(scale) < 0.004 ? 0.004 : Math.round(scale * 1000) / 1000})`;
+  };
+  // Gains stack up from the zero line, deductions down from it.
+  const stack = (segments) => {
+    let up = 0;
+    let down = 0;
+    return segments.filter(item => item.value).map((item) => {
+      const from = item.value > 0 ? up : down;
+      if (item.value > 0) up += item.value; else down += item.value;
+      const top = yAt(Math.max(from, from + item.value));
+      const height = Math.max(1, Math.abs(item.value) / span * plotH - 1);
+      return { ...item, y: top, height };
+    });
   };
   return (
     <div className="pdd-chart" ref={ref} role="figure" aria-label={ariaLabel}>
@@ -373,7 +387,7 @@ export function WeekColumns({ columns = [], average = null, format = fmt, select
           return (
             <g
               key={column.week}
-              className={`pdd-pick${column.week === selectedWeek ? ' is-sel' : ''}`}
+              className={`pdd-pick${column.week === selectedWeek ? ' is-sel' : ''}${stacked && selectedWeek == null ? ' is-open' : ''}`}
               tabIndex={onSelect ? 0 : undefined}
               role={onSelect ? 'button' : undefined}
               aria-pressed={onSelect ? column.week === selectedWeek : undefined}
@@ -383,7 +397,9 @@ export function WeekColumns({ columns = [], average = null, format = fmt, select
               onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); } }}
             >
               <rect x={cx - slot / 2} y={0} width={slot} height={H} fill="transparent" />
-              <rect
+              {column.segments ? stack(column.segments).map(item => (
+                <rect key={item.id} className="v" x={cx - bw / 2} y={item.y} width={bw} height={item.height} rx={1} style={{ fill: item.color }} />
+              )) : <rect
                 className="v pdd-anim"
                 x={cx - bw / 2}
                 y={T}
@@ -393,7 +409,8 @@ export function WeekColumns({ columns = [], average = null, format = fmt, select
                 vectorEffect="non-scaling-stroke"
                 style={{ transform: bar(value), fill }}
                 {...(column.ghost ? { stroke: 'var(--color-signature)', strokeWidth: 2, strokeDasharray: '4 3' } : column.current ? { stroke: 'var(--color-signature)', strokeWidth: 3 } : {})}
-              />
+              />}
+              {column.segments && column.current && <rect x={cx - bw / 2} y={yAt(stackTop(column))} width={bw} height={Math.max(1, yAt(stackLow(column)) - yAt(stackTop(column)))} rx={1} fill="none" stroke="var(--color-signature)" strokeWidth={3} />}
               <text className="wl" x={cx} y={H - (opponentRow ? (compact ? 21 : 22) : (compact ? 5 : 6))} textAnchor="middle">W{column.week}</text>
               {opponentRow && column.opp && <text x={cx} y={H - (compact ? 5 : 6)} textAnchor="middle">{column.opp}</text>}
             </g>
@@ -418,7 +435,7 @@ export function WeekColumns({ columns = [], average = null, format = fmt, select
               textAnchor="middle"
               pointerEvents="none"
               aria-hidden="true"
-              style={{ fill: 'var(--color-label)', transform: labelShift(value) }}
+              style={{ fill: 'var(--color-label)', transform: labelShift(column) }}
             >
               {format(value)}
             </text>
@@ -627,7 +644,7 @@ export function StatLineBars({ rows = [], total, max, selected = null, onSelect,
 }
 
 /* Where one defense sits in the league: rank 1 is the toughest. */
-export function RankStrip({ rank, teamCount, caption, ariaLabel }) {
+export function RankStrip({ rank, teamCount, caption = null, ariaLabel, low = 'Toughest', high = 'Easiest' }) {
   if (!rank || !teamCount) return null;
   const edge = Math.ceil(teamCount / 4);
   return (
@@ -637,7 +654,7 @@ export function RankStrip({ rank, teamCount, caption, ariaLabel }) {
           <i key={index} className={index + 1 === rank ? 'is-on' : index < edge || index >= teamCount - edge ? 'is-t' : undefined} />
         ))}
       </div>
-      <div className="pdd-ds__e"><span>Toughest</span><span className="pdd-ds__me">{caption}</span><span>Easiest</span></div>
+      {caption && <div className="pdd-ds__e"><span>{low}</span><span className="pdd-ds__me">{caption}</span><span>{high}</span></div>}
     </div>
   );
 }
