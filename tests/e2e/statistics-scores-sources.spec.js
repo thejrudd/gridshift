@@ -151,6 +151,22 @@ test('connected Scores uses the shared live fantasy week for its Now marker', as
   await expect(page.getByRole('tab', { name: 'W2 Week' })).toHaveAttribute('aria-selected', 'false');
 });
 
+test('connected Scores ignores the fantasy week during the NFL playoffs', async ({ page }) => {
+  await installTradeFixtures(page, {
+    persistedSleeperState: persistedSleeperState(),
+    league,
+    leaguesBySeason,
+    nflState: {
+      season: TEST_SEASON, season_type: 'post', week: 1, leg: 1, display_week: 1, league_season: TEST_SEASON,
+    },
+  });
+
+  await page.goto('/statistics/scores');
+
+  // The developer fixture's own current week, not the restarted Week 1.
+  await expect(page.getByRole('tab', { name: 'W7 Now' })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('the developer fixture opens the fully populated comparison drilldown without provider requests', async ({ page }) => {
   let providerRequests = 0;
 

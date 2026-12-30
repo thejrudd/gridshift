@@ -30,14 +30,77 @@ test('selected-week live Scores rejects unbounded query shapes before provider w
     () => validateStatisticsScoresLiveWeekQuery({ season: '2026,2027', phase: 'regular', week: '4' }),
     /Valid season, phase, and week/,
   );
+  assert.deepEqual(
+    validateStatisticsScoresLiveWeekQuery({ season: '2026', phase: 'postseason', week: '4' }),
+    { season: 2026, phase: 'postseason', week: 4 },
+  );
   assert.throws(
-    () => validateStatisticsScoresLiveWeekQuery({ season: '2026', phase: 'postseason', week: '4' }),
+    () => validateStatisticsScoresLiveWeekQuery({ season: '2026', phase: 'postseason', week: '5' }),
     /Valid season, phase, and week/,
   );
   assert.throws(
     () => validateStatisticsScoresLiveWeekQuery({ season: '2026', phase: 'regular', week: '999' }),
     /Valid season, phase, and week/,
   );
+});
+
+test('each playoff round asks the live provider for postseason games only', async () => {
+  const requests = [];
+  for (const week of [1, 2, 3, 4]) {
+    await fetchStatisticsScoresLiveWeek({
+      season: 2191, phase: 'postseason', week, env: { ...TEST_BDL_ENV },
+      fetcher: async (url) => {
+        requests.push(new URL(url).searchParams);
+        return { ok: true, status: 200, json: async () => ({ data: [] }) };
+      },
+    });
+  }
+  assert.deepEqual(requests.map((params) => params.getAll('weeks[]')), [['1'], ['2'], ['3'], ['4', '5']]);
+  assert.ok(requests.every((params) => params.getAll('season_type[]').join() === '3'));
+});
+
+test('each playoff round reads the ESPN postseason, and the Super Bowl skips the Pro Bowl week', async () => {
+  const matchup = (away, home) => ({ competitions: [{ competitors: [
+    { homeAway: 'away', team: { abbreviation: away } }, { homeAway: 'home', team: { abbreviation: home } },
+  ] }] });
+  const run = async (season, byWeek) => {
+    const weeks = [];
+    const boards = [];
+    for (const week of [1, 2, 3, 4]) {
+      const result = await fetchStatisticsScoresEspnWeek({
+        season, phase: 'postseason', week,
+        fetcher: async (url) => {
+          assert.equal(url.searchParams.get('seasontype'), '3');
+          weeks.push(url.searchParams.get('week'));
+          return { ok: true, status: 200, json: async () => ({ events: byWeek[url.searchParams.get('week')] ?? [] }) };
+        },
+      });
+      boards.push(result.scoreboard.events[0]?.competitions[0].competitors[0].team.abbreviation);
+    }
+    return { weeks, boards };
+  };
+  const early = { 1: [matchup('BUF', 'JAX')], 2: [matchup('HOU', 'NE')], 3: [matchup('LAR', 'SEA')] };
+  assert.deepEqual(await run(2188, { ...early, 4: [matchup('NFC', 'AFC')], 5: [matchup('SEA', 'NE')] }),
+    { weeks: ['1', '2', '3', '4', '5'], boards: ['BUF', 'HOU', 'LAR', 'SEA'] });
+  assert.deepEqual(await run(2189, { ...early, 4: [matchup('SEA', 'NE')] }),
+    { weeks: ['1', '2', '3', '4'], boards: ['BUF', 'HOU', 'LAR', 'SEA'] });
+});
+
+test('playoff game detail reads postseason stats and plays', async () => {
+  const types = {};
+  const result = await fetchStatisticsScoresGameDetail({
+    gameId: 990011, phase: 'postseason', env: { ...TEST_BDL_ENV },
+    fetcher: async (url) => {
+      const parsed = new URL(url);
+      types[parsed.pathname] = parsed.searchParams.get('season_type');
+      const data = parsed.pathname.endsWith('/990011') ? { id: 990011, status: 'Final' } : [];
+      return { ok: true, status: 200, json: async () => ({ data }) };
+    },
+  });
+  assert.equal(result.phase, 'postseason');
+  assert.equal(types['/nfl/v1/stats'], '3');
+  assert.equal(types['/nfl/v1/team_stats'], '3');
+  assert.equal(types['/nfl/v1/plays'], '3');
 });
 
 test('Statistics Scores aggregates paginated BALLDONTLIE detail with the correct preseason filters', async () => {

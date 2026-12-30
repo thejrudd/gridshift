@@ -8,6 +8,13 @@ import { createPublicRequestGuard } from './publicRequestGuard.js';
 import { isNflSeasonCompleted } from '../src/utils/nflSeason.js';
 import { isNflGameActive } from '../src/utils/nflGameStatus.js';
 import { isFinalGame } from '../src/utils/liveScoringFeed.js';
+import {
+  POSTSEASON_PHASE,
+  SUPER_BOWL_ROUND,
+  fetchPostseasonRoundScoreboard,
+  getPostseasonFeedWeeks,
+  getPostseasonRound,
+} from '../src/utils/nflPostseason.js';
 import { countTimeoutsRemaining } from '../src/utils/playByPlay/timeoutCounts.js';
 
 const ESPN_NFL_SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
@@ -17,6 +24,7 @@ const SCHEDULE_LIVE_TTL_MS = 60_000;
 const SCHEDULE_PREGAME_TTL_MS = 5 * 60_000;
 const SCHEDULE_IDLE_TTL_MS = 45 * 60_000;
 const GAME_LENGTH_ESTIMATE_MS = 4 * 60 * 60_000;
+const ABANDONED_WEEK_MS = 2 * 24 * 60 * 60_000;
 // Finished games' box scores can still be corrected for about a week; inside
 // that window a stored copy is rechecked every 6 hours, then kept for good.
 export const BOX_SCORE_CORRECTION_WINDOW_MS = 7 * 24 * 60 * 60_000;
@@ -37,6 +45,13 @@ const STATISTICS_SCORES_SOURCE_VALUES = new Set(Object.values(STATISTICS_SCORES_
 const STATISTICS_SCORES_PHASES = Object.freeze({
   PRESEASON: 'preseason',
   REGULAR: 'regular',
+  POSTSEASON: POSTSEASON_PHASE,
+});
+const STATISTICS_SCORES_PHASE_VALUES = new Set(Object.values(STATISTICS_SCORES_PHASES));
+const SEASON_TYPES = Object.freeze({
+  [STATISTICS_SCORES_PHASES.PRESEASON]: 1,
+  [STATISTICS_SCORES_PHASES.REGULAR]: 2,
+  [STATISTICS_SCORES_PHASES.POSTSEASON]: 3,
 });
 
 function hasValue(value) {
@@ -54,9 +69,8 @@ function normalizeSource(value) {
 }
 
 function normalizePhase(value) {
-  return String(value ?? '').trim().toLowerCase() === STATISTICS_SCORES_PHASES.PRESEASON
-    ? STATISTICS_SCORES_PHASES.PRESEASON
-    : STATISTICS_SCORES_PHASES.REGULAR;
+  const phase = String(value ?? '').trim().toLowerCase();
+  return STATISTICS_SCORES_PHASE_VALUES.has(phase) ? phase : STATISTICS_SCORES_PHASES.REGULAR;
 }
 
 function parseWeek(value) {
@@ -69,8 +83,8 @@ function parseGameId(value) {
   return Number.isInteger(gameId) && gameId > 0 ? gameId : null;
 }
 
-function getBdlSeasonType(phase) {
-  return normalizePhase(phase) === STATISTICS_SCORES_PHASES.PRESEASON ? 1 : 2;
+function getSeasonType(phase) {
+  return SEASON_TYPES[normalizePhase(phase)];
 }
 
 function resolveGateway({ gateway, fetcher = fetch, env = process.env } = {}) {
@@ -261,9 +275,11 @@ export function buildBdlLiveWeekParams(season, phase, week) {
   const params = new URLSearchParams({
     per_page: String(DEFAULT_PER_PAGE),
     'seasons[]': String(season),
-    'weeks[]': String(week),
   });
-  params.append('season_type[]', phase === STATISTICS_SCORES_PHASES.PRESEASON ? '1' : '2');
+  // A postseason `week` is the round; the Super Bowl can be either feed week.
+  const feedWeeks = phase === STATISTICS_SCORES_PHASES.POSTSEASON ? getPostseasonFeedWeeks(week) : [week];
+  feedWeeks.forEach((feedWeek) => params.append('weeks[]', String(feedWeek)));
+  params.append('season_type[]', String(getSeasonType(phase)));
   return params;
 }
 
@@ -273,7 +289,8 @@ export function validateStatisticsScoresLiveWeekQuery(query = {}) {
   const season = /^\d{4}$/.test(rawSeason) ? parseSeason(rawSeason) : null;
   const week = /^\d{1,2}$/.test(rawWeek) ? parseWeek(rawWeek) : null;
   const phase = String(query.phase ?? '').trim().toLowerCase();
-  if (!season || !week || !Object.values(STATISTICS_SCORES_PHASES).includes(phase)) {
+  const validWeek = week && (phase !== STATISTICS_SCORES_PHASES.POSTSEASON || week <= SUPER_BOWL_ROUND);
+  if (!season || !validWeek || !STATISTICS_SCORES_PHASE_VALUES.has(phase)) {
     const error = new Error('Valid season, phase, and week query parameters are required.');
     error.statusCode = 400;
     throw error;
@@ -353,7 +370,10 @@ export async function fetchStatisticsScoresGames({
 } = {}) {
   const parsedSeason = parseSeason(season);
   if (!parsedSeason) throw new Error('A valid NFL season is required.');
-  const resolvedPhase = normalizePhase(phase);
+  // The regular-season list already carries the playoff games.
+  const resolvedPhase = normalizePhase(phase) === STATISTICS_SCORES_PHASES.PRESEASON
+    ? STATISTICS_SCORES_PHASES.PRESEASON
+    : STATISTICS_SCORES_PHASES.REGULAR;
 
   const resolvedGateway = resolveGateway({ gateway, fetcher, env });
   const status = getStatisticsScoresConfigStatus(env, { source, gateway: resolvedGateway });
@@ -460,14 +480,18 @@ export async function fetchStatisticsScoresGames({
         }
       }
 
-      // Refresh postseason games once regular-season weeks are finished.
-      if (nonFinalWeeks.length === 0) {
+      // Refresh postseason games once regular-season weeks are finished. A
+      // canceled game never goes final, so an unfinished week stops counting
+      // two days after its last game.
+      if (nonFinalWeeks.every((weekRow) => computeWeekEndMs(weekRow.games) < nowMs - ABANDONED_WEEK_MS)) {
         const postWeeks = statsStore.getSeasonWeeks(parsedSeason, 'postseason');
         const allPostGames = postWeeks.flatMap((w) => w.games);
-        const postFinal = allPostGames.length > 0 && isAllFinal(allPostGames);
+        // Until the Super Bowl is played, a finished round means new matchups are due.
+        const hasSuperBowl = postWeeks.some((w) => getPostseasonRound(w.week) === SUPER_BOWL_ROUND);
+        const postFinal = hasSuperBowl && isAllFinal(allPostGames);
         const lastPostFetched = postWeeks.length ? Math.min(...postWeeks.map((w) => w.fetchedAt)) : 0;
         const postTtl = postFinal ? BOX_SCORE_REVALIDATE_MS : computeScheduleAwareGamesTtlMs(allPostGames, nowMs);
-        const postAllVerified = postWeeks.length > 0 && postWeeks.every((w) => w.verified);
+        const postAllVerified = hasSuperBowl && postWeeks.every((w) => w.verified);
         if (!postAllVerified && nowMs - lastPostFetched >= postTtl) {
           const postParams = new URLSearchParams({ per_page: String(DEFAULT_PER_PAGE), 'seasons[]': String(parsedSeason) });
           postParams.append('season_type[]', '3');
@@ -565,7 +589,7 @@ export async function fetchStatisticsScoresGamePlays({
   const resolvedGateway = resolveGateway({ gateway, fetcher, env });
   const resolvedSnapshotStore = resolveSnapshotStore({ snapshotStore, gateway: resolvedGateway });
   const resolvedPhase = normalizePhase(phase);
-  const seasonType = getBdlSeasonType(resolvedPhase);
+  const seasonType = getSeasonType(resolvedPhase);
   const result = await resolvedSnapshotStore.getPlays({ gameId: parsedGameId, seasonType });
   return {
     provider: STATISTICS_SCORES_SOURCES.BALLDONTLIE,
@@ -606,7 +630,7 @@ export async function fetchStatisticsScoresLatestPlay({
   const resolvedGateway = resolveGateway({ gateway, fetcher, env });
   const resolvedSnapshotStore = resolveSnapshotStore({ snapshotStore, gateway: resolvedGateway });
   const resolvedPhase = normalizePhase(phase);
-  const seasonType = getBdlSeasonType(resolvedPhase);
+  const seasonType = getSeasonType(resolvedPhase);
   const result = await resolvedSnapshotStore.getPlays({ gameId: parsedGameId, seasonType });
   return {
     provider: STATISTICS_SCORES_SOURCES.BALLDONTLIE,
@@ -661,7 +685,7 @@ export async function fetchStatisticsScoresGameDetail({
   const resolvedGateway = resolveGateway({ gateway, fetcher, env });
   const resolvedSnapshotStore = resolveSnapshotStore({ snapshotStore, gateway: resolvedGateway, archive, env });
   const resolvedPhase = normalizePhase(phase);
-  const seasonType = getBdlSeasonType(resolvedPhase);
+  const seasonType = getSeasonType(resolvedPhase);
   const seasonParams = new URLSearchParams({ season_type: String(seasonType) });
   const playerParams = new URLSearchParams(seasonParams);
   playerParams.append('game_ids[]', String(parsedGameId));
@@ -786,7 +810,7 @@ export async function fetchStatisticsScoresEspnWeek({
   const parsedWeek = parseWeek(week);
   if (!current && (!parsedSeason || !parsedWeek)) throw new Error('A valid NFL season and week are required.');
   const resolvedPhase = normalizePhase(phase);
-  const seasonType = resolvedPhase === STATISTICS_SCORES_PHASES.PRESEASON ? 1 : 2;
+  const seasonType = getSeasonType(resolvedPhase);
   const cacheKey = current ? 'current' : `${parsedSeason}:${resolvedPhase}:${parsedWeek}`;
   const cached = ESPN_SCORE_CACHE.get(cacheKey);
   if (cached && Date.now() - cached.storedAt < ESPN_SCORE_CACHE_TTL_MS) {
@@ -801,11 +825,11 @@ export async function fetchStatisticsScoresEspnWeek({
 
   if (ESPN_SCORE_IN_FLIGHT.has(cacheKey)) return ESPN_SCORE_IN_FLIGHT.get(cacheKey);
 
-  const request = (async () => {
+  const fetchScoreboard = async (feedWeek) => {
     const url = new URL(ESPN_NFL_SCOREBOARD_URL);
     if (!current) {
       url.searchParams.set('seasontype', String(seasonType));
-      url.searchParams.set('week', String(parsedWeek));
+      url.searchParams.set('week', String(feedWeek));
       url.searchParams.set('dates', String(parsedSeason));
     }
     const response = await fetcher(url, {
@@ -825,6 +849,13 @@ export async function fetchStatisticsScoresEspnWeek({
       throw error;
     }
     if (current && !Array.isArray(scoreboard?.events)) throw new Error('Invalid NFL scoreboard.');
+    return scoreboard;
+  };
+
+  const request = (async () => {
+    const scoreboard = resolvedPhase === STATISTICS_SCORES_PHASES.POSTSEASON
+      ? await fetchPostseasonRoundScoreboard(parsedWeek, fetchScoreboard)
+      : await fetchScoreboard(parsedWeek);
     const fetchedAt = new Date().toISOString();
     ESPN_SCORE_CACHE.set(cacheKey, { scoreboard, storedAt: Date.now(), fetchedAt });
     return {
@@ -867,6 +898,14 @@ function buildEspnCompatCache(payload, freshness) {
   };
 }
 
+function readStoredLiveWeek(statsStore, season, phase, week) {
+  if (!statsStore?.getWeek) return null;
+  const feedWeeks = phase === STATISTICS_SCORES_PHASES.POSTSEASON ? getPostseasonFeedWeeks(week) : [week];
+  return feedWeeks
+    .map((feedWeek) => statsStore.getWeek(season, phase, feedWeek))
+    .find((stored) => stored?.games?.length > 0) ?? null;
+}
+
 export async function fetchStatisticsScoresLiveWeek({
   season,
   phase,
@@ -897,7 +936,7 @@ export async function fetchStatisticsScoresLiveWeek({
   });
   const nowMs = now();
   const completed = isCompletedSeason(parsedSeason, nowMs);
-  const storedWeek = statsStore?.getWeek?.(parsedSeason, resolvedPhase, parsedWeek) ?? null;
+  const storedWeek = readStoredLiveWeek(statsStore, parsedSeason, resolvedPhase, parsedWeek);
   if (
     !providerStatus.overrideApplied
     && storedWeek?.games?.length > 0
@@ -962,7 +1001,8 @@ export async function fetchStatisticsScoresLiveWeek({
             statsStore.putWeek({
               season: parsedSeason,
               phase: resolvedPhase,
-              week: parsedWeek,
+              // The store keeps the feed's own week number.
+              week: resolvedPhase === STATISTICS_SCORES_PHASES.POSTSEASON ? Number(games[0].week) : parsedWeek,
               games,
               status: verified ? 'sealed' : 'final_unverified',
               gameEndedAt: endedAt,
@@ -977,7 +1017,7 @@ export async function fetchStatisticsScoresLiveWeek({
         games.filter(isLiveBdlGame).map(async (game) => {
           const plays = await resolvedSnapshotStore.getPlays({
             gameId: game.id,
-            seasonType: getBdlSeasonType(resolvedPhase),
+            seasonType: getSeasonType(resolvedPhase),
           });
           return {
             gameId: String(game.id),

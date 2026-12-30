@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DEFAULT_SCORING } from '../../src/utils/scoringEngine.js';
+import * as defenseRankings from '../../src/utils/defenseRankings.js';
 import {
   buildDefenseRankingRows,
   filterDefenseRankingRows,
@@ -273,5 +274,21 @@ describe('defense rankings', () => {
     assert.equal(formatDefenseRankingValue(13.56, { mode: 'stats', stat: 'rush_att', scope: 'avg' }), '14');
     assert.equal(formatDefenseRankingValue(8, { mode: 'stats', stat: 'rush_td' }), '8');
     assert.equal(formatDefenseRankingValue(8 / 17, { mode: 'fantasy', stat: 'rush_td', scope: 'avg' }), '0.5');
+  });
+});
+
+describe('upcoming games', () => {
+  const schedule = {
+    16: { BUF: { opp: 'mia', home: true } },
+    17: { BUF: { opp: 'NYJ', home: false } },
+    18: { BUF: { opp: 'NE', home: true } },
+  };
+
+  it('lists the games after the current week', () => {
+    assert.deepEqual(defenseRankings.getUpcomingGames(schedule, 'BUF', 16).map((game) => game.week), [17, 18]);
+  });
+
+  it('lists none after the NFL regular season, even for a league that ended in week 17', () => {
+    assert.deepEqual(defenseRankings.getUpcomingGames(schedule, 'BUF', 17, { regularSeasonOver: true }), []);
   });
 });

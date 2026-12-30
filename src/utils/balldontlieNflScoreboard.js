@@ -1,4 +1,11 @@
 import { NFL_SEASON_PHASES } from './espnNflScoreboard.js';
+import {
+  POSTSEASON_PHASE,
+  POSTSEASON_ROUNDS,
+  getPostseasonRound,
+  isPlayoffMatchup,
+  toSeasonWeek,
+} from './nflPostseason.js';
 import { CLOCK_QUARTER_STATUS, classifyNflGameStatus, readLivePeriod } from './nflGameStatus.js';
 import { reconcileProviderClockAnchor } from './providerAnchoredGameClock.js';
 import { NFL_SCOREBOARD_TIME_ZONE } from './statisticsScoresGrouping.js';
@@ -197,8 +204,8 @@ function getBdlGamePhase(game) {
   const explicitPhase = String(game?.season_type ?? game?.seasonType ?? '').trim().toLowerCase();
   if (explicitPhase === '1' || explicitPhase.includes('pre')) return NFL_SEASON_PHASES.PRESEASON;
   if (explicitPhase === '2' || explicitPhase.includes('reg')) return NFL_SEASON_PHASES.REGULAR;
-  if (explicitPhase === '3' || explicitPhase.includes('post')) return 'postseason';
-  if (game?.postseason === true) return 'postseason';
+  if (explicitPhase === '3' || explicitPhase.includes('post')) return POSTSEASON_PHASE;
+  if (game?.postseason === true) return POSTSEASON_PHASE;
   const kickoff = new Date(game?.date ?? '');
   if (Number.isNaN(kickoff.getTime())) return null;
   const month = kickoff.getUTCMonth();
@@ -296,12 +303,12 @@ export function normalizeBdlScoreboardSeason(payload, {
       || capabilities.plays === true
     : true;
   const playByPlayAvailable = capabilities ? capabilities.plays === true : null;
-  const sourceGames = getRawGames(payload)
-    .filter((game) => getBdlGamePhase(game) === phase);
-  const games = sourceGames
-    .map((game) => normalizeBdlGame(game, { phase, detailsAvailable, playByPlayAvailable }))
+  const normalizePhaseGames = (gamePhase) => getRawGames(payload)
+    .filter((game) => getBdlGamePhase(game) === gamePhase)
+    .map((game) => normalizeBdlGame(game, { phase: gamePhase, detailsAvailable, playByPlayAvailable }))
     .filter(Boolean)
     .map((game) => attachInitialBdlClockAnchor(game, payload, { receivedAt }));
+  const games = normalizePhaseGames(phase);
   if (phase === NFL_SEASON_PHASES.PRESEASON) {
     const sortedGames = [...games].sort((left, right) => Date.parse(left.kickoff) - Date.parse(right.kickoff));
     const ordinaryGames = sortedGames.filter((game) => !isHallOfFameGame(game));
@@ -329,10 +336,22 @@ export function normalizeBdlScoreboardSeason(payload, {
       },
     };
   }
-  const weeks = Array.from({ length: weekCount }, (_, index) => {
-    const week = index + 1;
-    return makeWeek(week, phase, games.filter((game) => game.week === week));
-  });
+  const postseasonGames = normalizePhaseGames(POSTSEASON_PHASE)
+    .filter((game) => isPlayoffMatchup(game.away.id, game.home.id));
+  const weeks = [
+    ...Array.from({ length: weekCount }, (_, index) => {
+      const week = index + 1;
+      return makeWeek(week, phase, games.filter((game) => game.week === week));
+    }),
+    // The rounds follow Week 18; one with no decided matchup is left out.
+    ...POSTSEASON_ROUNDS.map(({ round, ...labels }) => {
+      const week = toSeasonWeek(round);
+      const roundGames = postseasonGames
+        .filter((game) => getPostseasonRound(game.week) === round)
+        .map((game) => ({ ...game, week }));
+      return { ...makeWeek(week, POSTSEASON_PHASE, roundGames), ...labels };
+    }).filter((week) => week.games.length > 0),
+  ];
   return {
     season,
     phase,
@@ -340,7 +359,7 @@ export function normalizeBdlScoreboardSeason(payload, {
     provider: 'balldontlie',
     metadata: {
       provider: 'balldontlie',
-      totalGames: games.length,
+      totalGames: weeks.reduce((total, week) => total + week.games.length, 0),
       fetchedAt: new Date().toISOString(),
     },
   };

@@ -1,4 +1,6 @@
 import { NFL_SEASON_PHASES } from './espnNflScoreboard.js';
+import { isOutsideNflRegularSeason } from './fantasySeasonWeeks.js';
+import { POSTSEASON_PHASE } from './nflPostseason.js';
 
 const NFL_SCHEDULE_TIME_ZONE = 'America/New_York';
 const NFL_CALENDAR_DAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
@@ -15,8 +17,13 @@ const NFL_CALENDAR_DAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
  * plain `N` form. Keeping that translation here lets a connected Scores view
  * consume the shared fantasy current-week value without coupling the context
  * to a provider-specific scoreboard shape.
+ *
+ * Null once Sleeper's NFL state leaves the regular season: the fantasy week
+ * then stays on the league's last week, which can be before the last NFL week,
+ * and Scores hides every week after its current one.
  */
-export function resolveStatisticsScoresWeekId(weeks, fantasyWeek) {
+export function resolveStatisticsScoresWeekId(weeks, fantasyWeek, nflState = null) {
+  if (isOutsideNflRegularSeason(nflState)) return null;
   const weekNumber = Number(fantasyWeek);
   if (!Number.isInteger(weekNumber) || weekNumber < 1) return null;
   const target = String(weekNumber);
@@ -71,5 +78,19 @@ export function resolveStatisticsScoresCurrentWeekId(weeks, {
     if (!Number.isFinite(boundary) || nowValue < boundary) break;
     currentId = week.id;
   }
+
+  // A playoff round opens as soon as its matchups are set: when every game
+  // before it is final, not at its first kickoff.
+  const current = dated.findIndex((week) => week.id === currentId);
+  const next = populated.find((week) => week.id === dated[current + 1]?.id);
+  if (next?.phase === POSTSEASON_PHASE) {
+    const currentWeek = populated.find((week) => week.id === currentId);
+    if (currentWeek.games.every((game) => game.status === 'final')) return next.id;
+  }
   return currentId;
+}
+
+/** True when the week is a playoff round. */
+export function isPostseasonWeekId(weeks, weekId) {
+  return weeks.find((week) => week.id === weekId)?.phase === POSTSEASON_PHASE;
 }

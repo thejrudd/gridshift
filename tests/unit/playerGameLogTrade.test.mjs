@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { fetchPlayerGameLogRaw } from '../../src/utils/espnPlayerFetch.js';
+import { buildMetaMap, fetchPlayerGameLogRaw } from '../../src/utils/espnPlayerFetch.js';
 
 // A defender traded from TEN (ESPN team 10) to CHI (ESPN team 3) before week 8.
 const CORE = 'http://sports.core.api.espn.com/v2/sports/football/leagues/nfl';
@@ -120,4 +120,19 @@ describe('player game log: mid-season trade', () => {
     assert.equal(playoff.meta.myTeam, 'CHI');
     assert.ok(calls.some((u) => /events\/701\/competitions\/701\/competitors\/3\/roster\/99/.test(u)));
   });
+});
+
+it('playoff games are labeled by round, with the Super Bowl as feed week 4 or 5', () => {
+  const label = (week) => buildMetaMap({
+    events: [{
+      id: 'g1',
+      week: { number: week },
+      competitions: [{ competitors: [
+        { homeAway: 'home', team: { abbreviation: 'SEA' } },
+        { homeAway: 'away', team: { abbreviation: 'NE' } },
+      ] }],
+    }],
+  }, 'SEA', true).g1.roundLabel;
+  assert.deepEqual([1, 2, 3, 4, 5].map(label), ['Wild Card', 'Divisional', 'Conf. Champ.', 'Super Bowl', 'Super Bowl']);
+  assert.equal(label(undefined), 'Playoffs');
 });

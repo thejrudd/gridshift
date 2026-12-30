@@ -500,3 +500,42 @@ test('seasonSyncWorker runs only during active regular season, checks RPM headro
   statsStore.close();
   archive.close();
 });
+
+test('stored playoff rounds: a finished round looks for the next one, and the Super Bowl reads either feed week', async () => {
+  const statsStore = createNflStatsStore({ databasePath: ':memory:' });
+  const env = { GRIDSHIFT_BDL_API_KEY: 'key', GRIDSHIFT_BDL_TIER: 'goat', GRIDSHIFT_BDL_EFFECTIVE_MAX_REQ_PER_MIN: '600' };
+  const makeGame = (id, week, postseason, date, status = 'Final') => ({
+    id, season: 2026, week, postseason, date, status,
+    home_team: { abbreviation: 'NE' }, visitor_team: { abbreviation: 'SEA' }, home_team_score: 13, visitor_team_score: 29,
+  });
+  const store = (phase, week, games, verified) => statsStore.putWeek({
+    season: 2026, phase, week, games, status: verified ? 'sealed' : 'active', gameEndedAt: Date.parse(games[0].date), verified,
+  });
+  // A canceled game never goes final and must not hold back the playoffs.
+  store('regular', 17, [makeGame(17, 17, false, '2027-01-03T18:00:00Z', 'Canceled')], false);
+  store('regular', 18, [makeGame(18, 18, false, '2027-01-10T18:00:00Z')], true);
+  store('postseason', 1, [makeGame(101, 1, true, '2027-01-16T18:00:00Z')], true);
+
+  const nowMs = Date.now() + 60 * 60_000;
+  const requests = [];
+  const result = await fetchStatisticsScoresGames({
+    season: 2026, phase: 'regular', env, statsStore, now: () => Math.max(nowMs, Date.parse('2027-01-20T18:00:00Z')),
+    fetcher: async (url) => {
+      const params = new URL(url).searchParams;
+      requests.push(params.getAll('season_type[]').join());
+      const data = params.getAll('season_type[]').join() === '3'
+        ? [makeGame(101, 1, true, '2027-01-16T18:00:00Z'), makeGame(102, 2, true, '2027-01-23T18:00:00Z', 'Scheduled')]
+        : [];
+      return { ok: true, status: 200, json: async () => ({ data }) };
+    },
+  });
+  assert.ok(requests.includes('3'));
+  assert.deepEqual(result.games.filter((game) => game.postseason).map((game) => game.id), [101, 102]);
+
+  store('postseason', 5, [makeGame(105, 5, true, '2027-02-14T23:30:00Z')], true);
+  const superBowl = await fetchStatisticsScoresLiveWeek({
+    season: 2026, phase: 'postseason', week: 4, env, statsStore,
+    fetcher: async () => { throw new Error('the stored round must answer'); },
+  });
+  assert.deepEqual(superBowl.games.map((game) => game.id), [105]);
+});

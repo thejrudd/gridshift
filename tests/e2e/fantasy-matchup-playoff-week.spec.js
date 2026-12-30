@@ -20,7 +20,7 @@ const DECIDED = [...SEMIFINALS, { r: 2, m: 3, t1: 1, t2: 2 }];
 // Roster 1 has a first-round bye: every Week 16 slot is set without it.
 const BYE = [{ r: 1, m: 1, t1: 4, t2: 5 }, { r: 2, m: 3, t1: 2, t2: 3 }];
 
-async function openMatchups(page, { path = '/fantasy/matchups', displayWeek, winnersBracket, stateDelayMs = 0, lastScoredLeg = 14 }) {
+async function openMatchups(page, { path = '/fantasy/matchups', displayWeek, winnersBracket, stateDelayMs = 0, lastScoredLeg = 14, nflState = null }) {
   await page.clock.install({ time: NOW });
   const playoffLeague = {
     ...league,
@@ -39,7 +39,7 @@ async function openMatchups(page, { path = '/fantasy/matchups', displayWeek, win
     persistedSleeperState: { ...persistedSleeperState(), league: playoffLeague, leagues: [playoffLeague], leaguesBySeason },
     league: playoffLeague,
     leaguesBySeason,
-    nflState: {
+    nflState: nflState ?? {
       season: TEST_SEASON, season_type: 'regular', week: 16, leg: 16, display_week: displayWeek, league_season: TEST_SEASON,
     },
     winnersBracket,
@@ -112,6 +112,16 @@ test('Matchups opens the next playoff week once it is decided', async ({ page })
   await openMatchups(page, { displayWeek: 16, winnersBracket: DECIDED });
   await expect(page.getByRole('button', { name: /Week 16 selected/ })).toBeVisible();
 });
+
+// The saved league can date from September: nothing reloads it on open.
+[1, 16].forEach((lastScoredLeg) => test(`Matchups opens on the last league week during the NFL playoffs, saved after week ${lastScoredLeg}`, async ({ page }) => {
+  await openMatchups(page, {
+    winnersBracket: DECIDED,
+    lastScoredLeg,
+    nflState: { season: TEST_SEASON, season_type: 'post', week: 1, leg: 1, display_week: 1, league_season: TEST_SEASON },
+  });
+  await expect(page.getByRole('button', { name: /Week 16 selected/ })).toBeVisible();
+}));
 
 test('Matchups never opens the next week first while Sleeper state is still loading', async ({ page }) => {
   await openMatchups(page, { displayWeek: 15, winnersBracket: DECIDED, stateDelayMs: 1500, lastScoredLeg: 15 });

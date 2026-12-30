@@ -1,4 +1,5 @@
 import { fetchEspnScoreboardWeek, NFL_SEASON_PHASES } from '../utils/espnNflScoreboard.js';
+import { POSTSEASON_PHASE } from '../utils/nflPostseason.js';
 import { normalizeStatisticsScoresProvider } from '../utils/statisticsScoresProvider.js';
 
 async function parseScoresResponse(response, fallbackMessage) {
@@ -21,15 +22,18 @@ function appendSource(params, source) {
   return params;
 }
 
-function appendPhase(params, phase) {
-  const normalized = String(phase ?? '').trim().toLowerCase();
-  if (normalized === 'preseason' || normalized === 'regular') params.set('phase', normalized);
-  return params;
-}
+// For `postseason`, `week` is the playoff round, 1–4 (nflPostseason.js).
+const API_PHASES = new Set([...Object.values(NFL_SEASON_PHASES), POSTSEASON_PHASE]);
 
 function normalizePhase(phase) {
   const normalized = String(phase ?? '').trim().toLowerCase();
-  return normalized === 'preseason' || normalized === 'regular' ? normalized : null;
+  return API_PHASES.has(normalized) ? normalized : null;
+}
+
+function appendPhase(params, phase) {
+  const normalized = normalizePhase(phase);
+  if (normalized) params.set('phase', normalized);
+  return params;
 }
 
 export async function getStatisticsScoresStatus({ source, signal } = {}) {
