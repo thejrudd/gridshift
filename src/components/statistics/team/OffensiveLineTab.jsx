@@ -31,7 +31,7 @@ function BlockingGrade({ group, title, data, team, teamName }) {
 }
 
 function Starters({ data, roster, current, onOpenPlayer }) {
-  const starters = lineStarterStatus(data.starters, roster, { current });
+  const starters = lineStarterStatus(data.starters, roster, { current, games: data.games });
   if (!starters.length) return null;
   const title = lineStartersTitle(starters, { current });
   return (

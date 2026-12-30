@@ -71,7 +71,7 @@ test('usual starters need regular full games for this team', () => {
     lineman('4', 'Other Team', 60, 'ATL'),
     lineman('5', 'Tight End', 60, 'ARI', 'TE'),
   ]));
-  assert.deepEqual(lineStarters(weeks, 'ARI'), { games: 5, starters: [{ id: '1', name: 'Every Down', starts: 5 }] });
+  assert.deepEqual(lineStarters(weeks, 'ARI'), { games: 5, starters: [{ id: '1', name: 'Every Down', starts: 5, through: 5 }] });
 });
 
 test('starters get roster status, and a traded starter makes room', () => {
@@ -87,6 +87,24 @@ test('starters get roster status, and a traded starter makes room', () => {
   assert.equal(past.length, 5);
   assert.ok(past.some((entry) => entry.name === 'Traded Smith'));
   assert.ok(past.every((entry) => entry.status === null && !entry.out));
+});
+
+test('a starter hurt early counts on the games before the injury, but only while he is out', () => {
+  const played = { 1: 12, 2: 12, 3: 12, 4: 12, 5: 3, 6: 9, 7: 2 }; // 5 hurt early, 6 his replacement, 7 too few games
+  const from = { 6: 3 };
+  const name = (id) => `Man ${'ABCDEFG'[id - 1]}son`;
+  const weeks = Array.from({ length: 12 }, (_, index) => week(Object.entries(played)
+    .filter(([id, count]) => index >= (from[id] ?? 0) && index < (from[id] ?? 0) + count)
+    .map(([id]) => lineman(id, name(id), 60))));
+  const { games, starters } = lineStarters(weeks, 'ARI');
+  assert.deepEqual(starters.filter((entry) => entry.early), [{ id: '5', name: 'Man Eson', starts: 3, through: 3, early: true }]);
+  assert.ok(!starters.some((entry) => entry.id === '7'));
+  const roster = (status) => Object.keys(played).map((id) => ({ displayName: name(id), position: 'OT', injuryStatus: id === '5' ? status : null }));
+  const ids = (list, options) => lineStarterStatus(starters, list, { games, ...options }).map((entry) => entry.id);
+  assert.deepEqual(ids(roster('Injured Reserve')), ['1', '2', '3', '4', '5']);
+  assert.deepEqual(ids(roster(null)), ['1', '2', '3', '4', '6']);
+  assert.deepEqual(ids([]), ['1', '2', '3', '4', '6']);
+  assert.deepEqual(ids(roster('Injured Reserve'), { current: false }), ['1', '2', '3', '4', '6']);
 });
 
 test('only statuses that rule a player out count as out', () => {

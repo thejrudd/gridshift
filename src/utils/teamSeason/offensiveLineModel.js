@@ -159,27 +159,36 @@ export function buildLineGrades(weeks = []) {
   return { metrics, grades };
 }
 
-/** The team's regular starting linemen this season, most starts first. */
+/**
+ * The team's regular starting linemen this season, most starts first.
+ * `through` counts the team's games up to his last one, so a starter hurt early
+ * is judged on the games before the injury. `early` marks a man who qualifies
+ * only that way; he may also have been benched, so the roster has to decide.
+ */
 export function lineStarters(weeks = [], team) {
-  const games = weeks.filter((week) => week.teams.some((row) => row.team === team)).length;
   const people = new Map();
-  for (const { linemen } of weeks) {
+  let games = 0;
+  for (const { teams, linemen } of weeks) {
+    if (!teams.some((row) => row.team === team)) continue;
+    games += 1;
     for (const man of linemen) {
       if (man.team !== team) continue;
-      const entry = people.get(man.id) ?? { id: man.id, name: man.name, starts: 0, snaps: 0 };
+      const entry = people.get(man.id) ?? { id: man.id, name: man.name, starts: 0, snaps: 0, through: 0 };
       entry.name = man.name;
+      entry.through = games;
       entry.snaps += man.share;
       if (man.share >= START_SNAP_SHARE) entry.starts += 1;
       people.set(man.id, entry);
     }
   }
-  const needed = Math.max(MIN_STARTS, MIN_START_RATE * games);
   return {
     games,
     starters: [...people.values()]
-      .filter((entry) => entry.starts >= needed)
+      .filter((entry) => entry.starts >= Math.max(MIN_STARTS, MIN_START_RATE * entry.through))
       .sort((a, b) => b.starts - a.starts || b.snaps - a.snaps)
-      .map(({ id, name, starts }) => ({ id, name, starts })),
+      .map(({ id, name, starts, through }) => ({
+        id, name, starts, through, ...(starts < MIN_START_RATE * games && { early: true }),
+      })),
   };
 }
 
@@ -201,9 +210,10 @@ export const isOutStatus = (status) => OUT_STATUS.test(String(status ?? '').trim
 /**
  * The five usual starters with today's roster status. For the current season a
  * starter who has left the team makes room for the next one; for a past season
- * (`current` false) there is no status to show.
+ * (`current` false) there is no status to show. A starter who is out is weighed
+ * on the games before his injury, so he keeps his place over his replacement.
  */
-export function lineStarterStatus(starters = [], roster = [], { current = true } = {}) {
+export function lineStarterStatus(starters = [], roster = [], { current = true, games = 1 } = {}) {
   const byName = new Map((roster ?? []).map((player) => [nameKey(player.displayName), player]));
   const linemen = (roster ?? []).filter((player) => LINE_POSITIONS.has(player.position));
   const linked = starters.map((starter) => {
@@ -211,7 +221,12 @@ export function lineStarterStatus(starters = [], roster = [], { current = true }
     const status = current ? player?.injuryStatus ?? null : null;
     return { ...starter, player, status, out: isOutStatus(status) };
   });
-  return (current && byName.size ? linked.filter((starter) => starter.player) : linked).slice(0, LINE_SIZE);
+  const startRate = ({ out, starts, through }) => starts / (out && through ? through : games);
+  return linked
+    .filter((starter) => (starter.player || !current || !byName.size) && (starter.out || !starter.early))
+    .sort((a, b) => startRate(b) - startRate(a) || b.starts - a.starts)
+    .slice(0, LINE_SIZE)
+    .sort((a, b) => b.starts - a.starts);
 }
 
 /** Counts who is out only when a roster supplied their status. */
