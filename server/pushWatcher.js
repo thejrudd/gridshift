@@ -64,8 +64,9 @@ function teamDisplayName(users, roster) {
 
 /**
  * The provider query for the games to watch. Playoff games are read by date:
- * Sleeper numbers the Super Bowl week 4 and the provider week 5, and a playoff
- * week number also matches that regular-season week. The days on each side
+ * the provider's Super Bowl week can differ from Sleeper's week 4 (it was 5 in
+ * the 2025 season), and a playoff week number also matches that regular-season
+ * week. The days on each side
  * cover night games, whose UTC date is one day later.
  */
 function buildGamesQuery({ season, week, postseason, nowMs }) {

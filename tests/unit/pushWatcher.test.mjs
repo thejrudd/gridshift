@@ -228,7 +228,7 @@ test('the offseason reads no games or leagues and sends nothing', async () => {
 test('playoff games are read by date, because the provider and Sleeper number playoff weeks differently', async () => {
   const { store, state, watcher, now } = harness();
   addSubscription(store, { teams: ['ATL'] });
-  state.nfl = { season: '2026', week: 4, season_type: 'post' }; // Super Bowl: week 4 in Sleeper, 5 at the provider
+  state.nfl = { season: '2026', week: 4, season_type: 'post' }; // Super Bowl: week 4 in Sleeper, can be 5 at the provider
   await watcher.tick();
   const [query] = state.gameQueries;
   assert.equal(query.week, undefined);
