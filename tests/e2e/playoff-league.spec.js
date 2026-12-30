@@ -270,6 +270,8 @@ async function installLiveScores(page, { format = 2, currentRound = 1 } = {}) {
   const entries = ['Wild Card', 'Divisional Round', 'Conference Championships', 'Super Bowl'].map((label, index) => ({
     label, startDate: new Date(Date.now() + (index + 1 - currentRound) * 7 * day - day).toISOString(),
   }));
+  // The server route is live in development, so refuse it and use the mocked scoreboard below.
+  await page.route('**/api/statistics/scores/espn-week*', (route) => reply(route, { ok: false }));
   await page.route('https://site.api.espn.com/**/scoreboard?*seasontype=3*', (route) => {
     const week = Number(new URL(route.request().url()).searchParams.get('week'));
     const teams = SCORE_IDS.map((id) => basePlayers[id].team);

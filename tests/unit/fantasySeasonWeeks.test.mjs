@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import * as fantasySeasonWeeks from '../../src/utils/fantasySeasonWeeks.js';
 import {
   getFantasyCurrentWeek,
   getFantasyDisplayWeek,
@@ -11,9 +10,6 @@ import {
   isOutsideNflRegularSeason,
   isPlayoffWeekUndecided,
 } from '../../src/utils/fantasySeasonWeeks.js';
-
-// Read from the namespace so the other tests still run without this export.
-const { isOutsideNflRegularSeason } = fantasySeasonWeeks;
 
 test('active Sleeper league week follows the next leg after the last scored week', () => {
   assert.equal(getFantasyLeagueCurrentWeek({ settings: { last_scored_leg: 1 } }), 2);
