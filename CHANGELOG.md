@@ -1913,3 +1913,4 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Scoring vs opponent** - Shows the player's average in each scoring group beside where this week's opponent ranks in points allowed there.
 - **Vs opponent tier** - Shows a team defense's points per game against stingy, average, and generous opponents.
 - **Team defense projections** - Projections from Sleeper no longer overstate punt return yards.
+- **Earlier playoff clinches** - Statistics Standings and Playoff Picture mark a clinched berth as soon as the remaining games guarantee it, including when rivals still play each other.
