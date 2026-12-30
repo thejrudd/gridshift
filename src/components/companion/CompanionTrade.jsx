@@ -15,6 +15,7 @@ import { getFantasyAdp } from '../../api/fantasyAdpApi';
 import { getFantasyProjections } from '../../api/fantasyProjectionsApi.js';
 import { getPlayerDesignations } from '../../api/playerDesignationsApi.js';
 import { getNflState } from '../../api/sleeperApi.js';
+import { isOutsideNflRegularSeason } from '../../utils/fantasySeasonWeeks.js';
 import { buildDraftAssistantViewModel } from '../../utils/draftAssistant';
 import { mapFantasyAdpToSleeperPlayers } from '../../utils/fantasyAdp';
 import { getFantasyRankingsDataMode } from '../../utils/seasonAvailability';
@@ -531,6 +532,9 @@ export default function CompanionTrade({ initialPlayer, onConsumeInitialPlayer, 
     const loadOptionalBdlContext = async () => {
       try {
         const nflState = await getNflState();
+        // Weekly projections and designations cover regular-season weeks only,
+        // and Sleeper restarts its week at 1 in the playoffs.
+        if (isOutsideNflRegularSeason(nflState)) return;
         const bdlSeason = Number(nflState?.season);
         const bdlWeek = Number(nflState?.week);
         if (bdlSeason !== Number(season) || !Number.isInteger(bdlWeek) || bdlWeek < 1 || bdlWeek > 18) return;

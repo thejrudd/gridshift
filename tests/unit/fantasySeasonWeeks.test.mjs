@@ -7,6 +7,7 @@ import {
   getFantasyLeagueCurrentWeek,
   getFantasyLeagueMaxWeek,
   getSleeperCurrentWeek,
+  isOutsideNflRegularSeason,
   isPlayoffWeekUndecided,
 } from '../../src/utils/fantasySeasonWeeks.js';
 
@@ -108,4 +109,14 @@ test('a playoff week is undecided until every opponent is known or its first gam
   assert.equal(isPlayoffWeekUndecided(rows, upcoming, Date.parse('2026-12-25T01:20:00Z')), false);
   assert.equal(isPlayoffWeekUndecided([{ roster_id: 1, matchup_id: null }], upcoming, now), false);
   assert.equal(isPlayoffWeekUndecided(null, upcoming, now), false);
+});
+
+test('the NFL playoffs and offseason are outside the regular season at every week', () => {
+  for (const week of [1, 2, 3, 4]) {
+    assert.equal(isOutsideNflRegularSeason({ season_type: 'post', week }), true);
+  }
+  assert.equal(isOutsideNflRegularSeason({ season_type: 'off', week: 0 }), true);
+  assert.equal(isOutsideNflRegularSeason({ season_type: 'regular', week: 1 }), false);
+  assert.equal(isOutsideNflRegularSeason({ season_type: 'pre', week: 1 }), false);
+  assert.equal(isOutsideNflRegularSeason(null), false);
 });

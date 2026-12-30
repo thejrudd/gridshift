@@ -8,6 +8,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Status |
 |-----|--------|
+| During the NFL playoffs, Fantasy Injuries and Trade could show injury designations and practice reports from the first weeks of the regular season as current. Trade could also use old weekly projections, so trade values could change. | Open (found in v9.8.8) |
 
 ---
 

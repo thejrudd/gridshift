@@ -15,6 +15,7 @@ import {
   isFantasyInjuryCurrentSeason,
   isFantasyInjuryLeagueSnapshotReady,
 } from '../../utils/fantasyInjuries.js';
+import { isOutsideNflRegularSeason } from '../../utils/fantasySeasonWeeks.js';
 import EmptyState from '../ui/EmptyState.jsx';
 import LoadingSwap, { SkeletonRows } from '../ui/LoadingSwap.jsx';
 import CompanionPlayerRow, { CompanionPlayerStatus } from './CompanionPlayerRow.jsx';
@@ -253,6 +254,9 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
     responseKey: cachedDesignationResponse ? initialDesignationKey : null,
     error: null,
   }));
+  // Weekly designations cover regular-season weeks only, and Sleeper restarts
+  // its week at 1 in the playoffs, so there is no current report to load.
+  const outsideRegularSeason = isOutsideNflRegularSeason(nflState);
   const [refreshKey, setRefreshKey] = useState(0);
   const [position, setPosition] = useState('ALL');
   const [rosterFilter, setRosterFilter] = useState({ scope: '', ids: [] });
@@ -279,7 +283,7 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
   }, [loadPlayers]);
 
   useEffect(() => {
-    if (!selectedLeagueId) return undefined;
+    if (!selectedLeagueId || outsideRegularSeason) return undefined;
     if (!leagueSnapshotReady || !players) return undefined;
 
     const controller = new AbortController();
@@ -362,6 +366,7 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
     nflState,
     nflStateError,
     nflStateLoading,
+    outsideRegularSeason,
     players,
     refreshKey,
     season,
@@ -525,6 +530,14 @@ export default function CompanionInjuries({ initialPlayerId = null, onClearPlaye
       return next;
     });
   };
+
+  if (outsideRegularSeason) {
+    return (
+      <div className="page-frame-data pb-6 fantasy-injuries-page" data-testid="fantasy-injuries-page">
+        <EmptyState title="Injuries returns with the next regular season." />
+      </div>
+    );
+  }
 
   if (!loading && scopedSourceState.status === 'out-of-scope') {
     return (

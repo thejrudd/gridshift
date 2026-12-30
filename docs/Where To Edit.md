@@ -172,7 +172,7 @@ Rules: the current NFL week and earlier weeks of that season (finished weeks loa
 | `src/api/playerDesignationsApi.js` | Browser request to the fixed server designation route |
 | `server/playerDesignationHandlers.js` | Query validation, actionable-row sanitization, unified all-32-teams 32-page snapshot filtered in memory |
 
-Rules: Sleeper roster status and BALLDONTLIE weekly status remain separate evidence. Match designations only through unique name + canonical NFL team + compatible position-family identity. A missing or `null` designation is unknown, including on bye weeks. `starter` and `did_not_play` are postgame facts, never projections. The current season/week comes only from Sleeper `/state/nfl`.
+Rules: Sleeper roster status and BALLDONTLIE weekly status remain separate evidence. Match designations only through unique name + canonical NFL team + compatible position-family identity. A missing or `null` designation is unknown, including on bye weeks. `starter` and `did_not_play` are postgame facts, never projections. The current season/week comes only from Sleeper `/state/nfl`. Outside the regular season (`season_type` `post` or `off`), the page shows one message and requests no designations, because Sleeper restarts its week at 1.
 
 ## Fantasy Schedule
 

@@ -56,6 +56,15 @@ export function getFantasyLeagueCurrentWeek(league) {
 }
 
 /**
+ * True when Sleeper reports the NFL playoffs or the offseason. Its week then
+ * does not count regular-season weeks (the playoffs restart at 1), so it must
+ * never set a regular-season league's week.
+ */
+export function isOutsideNflRegularSeason(state) {
+  return state?.season_type === 'post' || state?.season_type === 'off';
+}
+
+/**
  * Resolve Sleeper's live NFL week for a selected league season.
  * `leg` is the fantasy-relevant regular-season week; `display_week` is a UI
  * hint and can intentionally differ from the current NFL week.
