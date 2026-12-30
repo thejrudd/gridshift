@@ -1,5 +1,6 @@
 import { NFL_SEASON_PHASES } from './espnNflScoreboard.js';
 import { isOutsideNflRegularSeason } from './fantasySeasonWeeks.js';
+import { POSTSEASON_PHASE } from './nflPostseason.js';
 
 const NFL_SCHEDULE_TIME_ZONE = 'America/New_York';
 const NFL_CALENDAR_DAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
@@ -77,5 +78,19 @@ export function resolveStatisticsScoresCurrentWeekId(weeks, {
     if (!Number.isFinite(boundary) || nowValue < boundary) break;
     currentId = week.id;
   }
+
+  // A playoff round opens as soon as its matchups are set: when every game
+  // before it is final, not at its first kickoff.
+  const current = dated.findIndex((week) => week.id === currentId);
+  const next = populated.find((week) => week.id === dated[current + 1]?.id);
+  if (next?.phase === POSTSEASON_PHASE) {
+    const currentWeek = populated.find((week) => week.id === currentId);
+    if (currentWeek.games.every((game) => game.status === 'final')) return next.id;
+  }
   return currentId;
+}
+
+/** True when the week is a playoff round. */
+export function isPostseasonWeekId(weeks, weekId) {
+  return weeks.find((week) => week.id === weekId)?.phase === POSTSEASON_PHASE;
 }

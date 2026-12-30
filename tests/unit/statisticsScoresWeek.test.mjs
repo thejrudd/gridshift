@@ -90,3 +90,19 @@ test('a fantasy week sets the Scores week only during the NFL regular season', (
   assert.equal(resolveStatisticsScoresWeekId(weeks, 17, { season_type: 'post', week: 1 }), null);
   assert.equal(resolveStatisticsScoresWeekId(weeks, 17, { season_type: 'off', week: 1 }), null);
 });
+
+test('each playoff round opens when the round before it is final', () => {
+  const ids = ['reg-18', 'wc', 'div', 'conf', 'sb'];
+  const kickoffs = ['2027-01-10T18:00:00Z', '2027-01-16T18:00:00Z', '2027-01-23T18:00:00Z', '2027-01-31T18:00:00Z', '2027-02-14T23:30:00Z'];
+  const weeksWith = (finals) => ids.map((id, index) => ({
+    id,
+    phase: index ? 'postseason' : 'regular',
+    games: [{ kickoff: kickoffs[index], status: index < finals ? 'final' : 'scheduled' }],
+  }));
+  ids.slice(1).forEach((id, index) => {
+    // The day after the last game of the week before.
+    const now = Date.parse(kickoffs[index]) + 24 * 60 * 60_000;
+    assert.equal(resolveStatisticsScoresCurrentWeekId(weeksWith(index + 1), { phase: 'regular', now }), id);
+    assert.equal(resolveStatisticsScoresCurrentWeekId(weeksWith(index), { phase: 'regular', now }), ids[index]);
+  });
+});

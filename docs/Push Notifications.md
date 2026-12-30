@@ -121,7 +121,7 @@ The watcher uses the shared live data reader, so its reads hit the same cache ke
 - The bell is in the box score header only, not on the Scores game card. The card is a button, and an overlay there is risky.
 - Disconnecting Sleeper keeps NFL alerts and drops fantasy alerts.
 - Sleeper's playoff-time `/state/nfl` values and the provider's `dates[]` games filter and postseason plays (`season_type=3`) are not verified against a live postseason.
-- Statistics Scores has no playoff weeks, so a tap on a playoff alert opens Scores without that game.
+- An NFL alert links with `phase=regular`, and a playoff alert names its round (`week=wc|div|conf|sb`), because its week number is also a regular-season week (`gameUrl()`).
 - One sidecar replica only. The watcher and store are single-process.
 
 ## Tests

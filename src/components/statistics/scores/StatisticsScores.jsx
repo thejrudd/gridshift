@@ -8,6 +8,8 @@ import {
 } from '../../../api/statisticsScoresApi';
 import { getHistoricalSeasons } from '../../../api/historyApi';
 import { isNflSeasonCompleted } from '../../../utils/nflSeason.js';
+import { getCurrentSeason } from '../../../utils/espnPlayerFetch.js';
+import { getScoresWeekQuery } from '../../../utils/nflPostseason.js';
 import useMediaQuery from '../../../hooks/useMediaQuery';
 import useHorizontalScrollCue from '../../../hooks/useHorizontalScrollCue';
 import HorizontalScrollCue from '../../HorizontalScrollCue';
@@ -35,6 +37,7 @@ import {
 import { isStatisticsScoresDrilldownStatus } from '../../../utils/statisticsScoresDrilldown';
 import { createVisiblePoller, isPageActive } from '../../../utils/visiblePolling.js';
 import {
+  isPostseasonWeekId,
   resolveStatisticsScoresCurrentWeekId,
   resolveStatisticsScoresWeekId,
 } from '../../../utils/statisticsScoresWeek';
@@ -56,7 +59,8 @@ const LOAD_DEVELOPER_FIXTURES = import.meta.env.DEV
   : null;
 let developerFixturesPromise = null;
 let tourFixturesPromise = null;
-const PRODUCTION_SEASON = new Date().getFullYear();
+// January and February still belong to the season that started in September.
+const PRODUCTION_SEASON = getCurrentSeason();
 const EMPTY_FEED_STATE = Object.freeze({ status: 'loading', data: null, error: null, updatedAt: null });
 const DEVELOPER_SOURCES = Object.freeze([
   { id: STATISTICS_SCORES_PROVIDERS.FIXTURE, label: 'Fixture' },
@@ -379,12 +383,15 @@ export default function StatisticsScores({
     && String(fantasySeason) === String(season)
     && !nflState
     && !nflStateError;
-  const currentWeekId = seasonPhase === NFL_SEASON_PHASES.PRESEASON
-    ? resolveStatisticsScoresCurrentWeekId(weeks, { phase: seasonPhase })
-    : sharedFantasyCurrentWeekId
-      ?? (currentSeason && activeProvider === STATISTICS_SCORES_PROVIDERS.FIXTURE
-        ? regularState.data?.currentWeekId ?? null
-        : resolveStatisticsScoresCurrentWeekId(weeks, { phase: seasonPhase }));
+  const scoreboardCurrentWeekId = currentSeason
+    && seasonPhase === NFL_SEASON_PHASES.REGULAR
+    && activeProvider === STATISTICS_SCORES_PROVIDERS.FIXTURE
+    ? regularState.data?.currentWeekId ?? null
+    : resolveStatisticsScoresCurrentWeekId(weeks, { phase: seasonPhase });
+  // The fantasy week never leaves the regular season, so an open playoff round wins.
+  const currentWeekId = isPostseasonWeekId(weeks, scoreboardCurrentWeekId)
+    ? scoreboardCurrentWeekId
+    : sharedFantasyCurrentWeekId ?? scoreboardCurrentWeekId;
   const visibleWeeks = useMemo(() => {
     const currentIndex = weeks.findIndex((week) => week.id === currentWeekId);
     return currentIndex < 0 ? weeks : weeks.slice(0, currentIndex + 1);
@@ -562,7 +569,7 @@ export default function StatisticsScores({
       inFlight = true;
       try {
         const { scoreboard } = await getStatisticsScoresEspnWeek({
-          season, phase: seasonPhase, week: selectedWeekNumber, signal: controller.signal,
+          season, ...getScoresWeekQuery(selectedWeekNumber, seasonPhase), signal: controller.signal,
         });
         if (!controller.signal.aborted && scoreboard) {
           setEspnMetadata({ season, phase: seasonPhase, week: selectedWeekNumber, scoreboard });
@@ -618,16 +625,14 @@ export default function StatisticsScores({
         const payload = activeProvider === STATISTICS_SCORES_PROVIDERS.BALLDONTLIE
           ? await getStatisticsScoresLiveWeek({
             season,
-            week: selectedWeekNumber,
-            phase: seasonPhase,
+            ...getScoresWeekQuery(selectedWeekNumber, seasonPhase),
             signal: controller.signal,
           })
           : {
             provider: STATISTICS_SCORES_PROVIDERS.ESPN,
             ...await getStatisticsScoresEspnWeek({
               season,
-              week: selectedWeekNumber,
-              phase: seasonPhase,
+              ...getScoresWeekQuery(selectedWeekNumber, seasonPhase),
               signal: controller.signal,
             }),
           };

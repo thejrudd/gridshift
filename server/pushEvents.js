@@ -4,6 +4,7 @@
 // See docs/Push Notifications.md.
 
 import { buildAppPath } from '../src/utils/appRoutes.js';
+import { getPostseasonWeekId } from '../src/utils/nflPostseason.js';
 import { getTeamAbbr } from '../src/utils/liveScoringFeed.js';
 import { classifyNflGameStatus, NFL_GAME_STATUS, readLivePeriod } from '../src/utils/nflGameStatus.js';
 import { classifyPlay as classifyFieldPlay } from '../src/utils/nflPlays/fieldGeometry.js';
@@ -57,6 +58,7 @@ export function describeGame(game) {
     kickoffMs: Number.isFinite(kickoffMs) ? kickoffMs : null,
     week: finiteOrNull(game.week),
     season: finiteOrNull(game.season),
+    postseason: game.postseason === true,
   };
 }
 
@@ -64,12 +66,15 @@ export function scoreTitle(game, { awayScore = game.awayScore, homeScore = game.
   return `${game.awayTeam} ${awayScore}, ${game.homeTeam} ${homeScore}${suffix ? ` · ${suffix}` : ''}`;
 }
 
+// The phase is explicit so a saved Preseason choice cannot hide the game, and
+// a playoff game names its round: its week number is also a regular week.
 export function gameUrl(game) {
   return buildAppPath({
     activeTab: 'statistics',
     statisticsView: 'scores',
     statisticsScoresSeason: game.season ?? undefined,
-    statisticsScoresWeek: game.week ?? undefined,
+    statisticsScoresPhase: 'regular',
+    statisticsScoresWeek: (game.postseason ? getPostseasonWeekId(game.week) : game.week) ?? undefined,
     statisticsScoresGameId: game.gameId,
   });
 }
