@@ -402,7 +402,7 @@ Read first: [[Team Dashboard]]. It reuses the player dashboard's components and 
 | `src/components/statistics/team/TeamDashboard.jsx` | Season picker, fantasy switch, tabs, name linking, game and player navigation |
 | `src/components/statistics/team/TeamTop.jsx` | Position leader cards and the depth chart (formation and table) |
 | `src/components/statistics/team/TeamTabs.jsx`, `TeamCharts.jsx` | Season, Players, League tabs; results tape, quarter bars and scoring filters, drive bars, trends, spark bars |
-| `server/offensiveLineHandlers.js`, `src/utils/teamSeason/offensiveLineModel.js`, `src/hooks/useOffensiveLine.js`, `src/components/statistics/team/OffensiveLineTab.jsx` | O-line tab: blocking grades and usual starters (Sleeper stats, no key) |
+| `server/offensiveLineHandlers.js`, `src/utils/teamSeason/offensiveLineModel.js`, `src/hooks/useOffensiveLine.js`, `src/components/statistics/team/OffensiveLineTab.jsx`, `src/components/companion/HeatmapBlocking.jsx` | O-line tab, and the Heatmap's blocking stats and line details: blocking grades and usual starters (Sleeper stats, no key) |
 | `server/playInsightsService.js`, `src/components/statistics/plays/` | Play mix and Adjusted defense: [[Play Types]] |
 | `src/index.css` (`.team-dash-*`) | Team dashboard styles |
 

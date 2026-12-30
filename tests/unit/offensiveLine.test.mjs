@@ -5,9 +5,11 @@ import { gzipSync } from 'node:zlib';
 import express from 'express';
 import {
   buildLineGrades,
+  buildLineWeeks,
   compactLineWeek,
   gradeLetter,
   isOutStatus,
+  lineGameRate,
   lineStarters,
   lineStarterStatus,
   lineStartersTitle,
@@ -57,6 +59,18 @@ test('a game without contact charting is left out, not read as zero', () => {
 test('no grades before four games', () => {
   assert.deepEqual(buildLineGrades([week(), week(), week()]), { metrics: [], grades: {} });
   assert.deepEqual(buildLineGrades([]), { metrics: [], grades: {} });
+});
+
+test('the Heatmap table keeps every game, and its average is a season rate', () => {
+  const uncharted = week(TEAMS.map((_, index) => teamRow(index, { rush_yac: undefined })));
+  const { ARI } = buildLineWeeks([week(), uncharted, week([teamRow(0, { pass_att: 0, pass_sack: 0 })])]);
+  assert.deepEqual(Object.keys(ARI), ['1', '2', '3']);
+  assert.equal(ARI[2].before, null);
+  assert.equal(lineGameRate([ARI[2]], 'ol_before_contact'), null);
+  assert.equal(lineGameRate(Object.values(ARI), 'ol_before_contact'), (ARI[1].before + ARI[3].before) / (ARI[1].rushAtt + ARI[3].rushAtt));
+  assert.equal(lineGameRate([], 'ol_qb_hit'), null);
+  const even = { hits: 2, dropbacks: 10 };
+  assert.equal(lineGameRate([even, { hits: 6, dropbacks: 40 }, { hits: null, dropbacks: 50 }], 'ol_qb_hit'), 16);
 });
 
 test('letters are centered on the league', () => {
@@ -283,6 +297,11 @@ test('the route caches a past season for long only when every week is whole', as
   const gap = await get('/b/offensive-line?season=2024&team=ARI');
   assert.equal(gap.headers.get('cache-control'), 'public, max-age=30, s-maxage=30');
   assert.equal((await gap.json()).complete, false);
+  const weeks = await (await get('/a/offensive-line/weeks?season=2024')).json();
+  assert.equal(weeks.ok, true);
+  assert.equal(Object.keys(weeks.teams).length, 32);
+  assert.equal(Object.keys(weeks.teams.ARI).length, 18);
+  assert.equal((await get('/a/offensive-line/weeks?season=2019')).status, 400);
   const refused = await get('/a/offensive-line?season=2024');
   assert.equal(refused.status, 400);
   assert.equal(refused.headers.get('cache-control'), 'no-store');

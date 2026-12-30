@@ -27,6 +27,9 @@ import CompanionPlayerPreviewSheet from './CompanionPlayerPreviewSheet';
 import { CompanionSelectorButton } from './CompanionSelectorControls.jsx';
 import CompanionPlayerRow from './CompanionPlayerRow.jsx';
 import HeatmapPlayerResults from './HeatmapPlayerResults.jsx';
+import { HeatmapBlockingGame, HeatmapLineDetails } from './HeatmapBlocking.jsx';
+import { useOffensiveLineWeeks } from '../../hooks/useOffensiveLine.js';
+import { LINE_HEATMAP_STATS, lineGameRate } from '../../utils/teamSeason/offensiveLineModel.js';
 import Modal from '../Modal.jsx';
 import SeasonHintBanner from '../ui/SeasonHintBanner';
 import LoadingSwap, { SkeletonRows } from '../ui/LoadingSwap.jsx';
@@ -100,6 +103,7 @@ function filterHeatmapPositions(positionOrder, leaguePositions) {
 const HEATMAP_DEFENSE_TABLE_CACHE = new WeakMap();
 const SHARED_GAME_STAT_MODES = new Set(['game_score', 'vegas_odds']);
 const POSITIONLESS_GAME_STAT_MODES = new Set(['game_score', 'vegas_odds']);
+const BLOCKING_MIN_SEASON = 2022; // see server/offensiveLineHandlers.js
 const HEATMAP_FILTER_LABEL_WIDTH = 62;
 const MOBILE_FILTER_LABEL_WIDTH = HEATMAP_FILTER_LABEL_WIDTH;
 
@@ -116,6 +120,9 @@ const STAT_MODES = [
   // A QB's total includes their passing TDs; the ALL view leaves passing out so each
   // TD pass is counted once, as the receiver's Rec TD (see resolveHeatmapOffenseStatMode).
   { id: 'total_td',   label: 'Total TD', statKey: 'total_td', positions: ['QB', 'RB', 'WR', 'TE'], includeAll: true, scoringKeys: ['pass_td', 'rush_td', 'rec_td'], valueLabel: 'TDs' },
+  // Offensive line stats for the whole team, from /api/statistics/teams/offensive-line/weeks.
+  { id: 'ol_qb_hit',  label: 'QB Hit %', lowerIsBetter: true, minSeason: BLOCKING_MIN_SEASON },
+  { id: 'ol_before_contact', label: 'Yds Before Contact', minSeason: BLOCKING_MIN_SEASON },
   { id: 'game_score', label: 'Score' },
   { id: 'vegas_odds', label: 'Spread' },
 ];
@@ -194,9 +201,10 @@ function modeMatchesOffensePosition(mode, position) {
   return mode.positions.includes(position);
 }
 
-function getAvailableOffenseStatModes(scoringSettings, position) {
+function getAvailableOffenseStatModes(scoringSettings, position, season) {
   return STAT_MODES.filter(mode => (
-    modeHasScoringValue(mode, scoringSettings)
+    !(Number(season) < mode.minSeason)
+    && modeHasScoringValue(mode, scoringSettings)
     && modeMatchesOffensePosition(mode, position)
   ));
 }
@@ -868,9 +876,13 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
     futurePlayerNavigationTokenRef.current += 1;
   }, []);
   const [receiverRole, setReceiverRole] = useState('all');
+  // Blocking stats belong to the whole offense, so they use no position or player rows.
+  const blockingStat = viewMode === 'offense' && LINE_HEATMAP_STATS[statMode] ? statMode : null;
+  const blockingWeeks = useOffensiveLineWeeks({ season, enabled: Boolean(blockingStat) });
+  const blockingTable = blockingWeeks.data?.teams ?? null;
   // Slot or Outside narrows every table, cell, and player list on the page to
   // receivers in that role; the grid itself keeps its shape.
-  const receiverRoleApplies = viewMode === 'offense' && pos === 'WR' && !SHARED_GAME_STAT_MODES.has(statMode);
+  const receiverRoleApplies = viewMode === 'offense' && pos === 'WR' && !SHARED_GAME_STAT_MODES.has(statMode) && !blockingStat;
   const players = receiverRoleApplies && receiverRole !== 'all' ? playersInReceiverRole(allPlayers, receiverRole) : allPlayers;
   const [previewPlayerId, setPreviewPlayerId] = useState(null);
   const [useTeamColors, setUseTeamColors] = useState(false);
@@ -898,8 +910,8 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
     [leaguePositionFilters],
   );
   const offenseStatModes = useMemo(
-    () => getAvailableOffenseStatModes(activeScoringSettings, pos),
-    [activeScoringSettings, pos],
+    () => getAvailableOffenseStatModes(activeScoringSettings, pos, season),
+    [activeScoringSettings, pos, season],
   );
   const defenseStatModes = useMemo(
     () => getAvailableDefenseStatModes(activeScoringSettings, defensePositions),
@@ -1083,10 +1095,10 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
   const offenseAllowedTable = useMemo(() => {
     if (statsEnhancing) return null;
     if (!weeklyStats || !players || !scheduleMap) return null;
-    if (statMode === 'game_score' || statMode === 'vegas_odds') return {};
+    if (statMode === 'game_score' || statMode === 'vegas_odds' || blockingStat) return {};
     const offenseStatMode = statMode === 'pts_allowed' ? 'pts' : statMode;
     return getCachedOffenseAllowedTable(weeklyStats, players, scheduleMap, activeScoringSettings, resolveHeatmapOffenseStatMode(offenseStatMode, pos), liveStatsReadyWeek);
-  }, [statsEnhancing, weeklyStats, players, scheduleMap, activeScoringSettings, statMode, pos, liveStatsReadyWeek]);
+  }, [statsEnhancing, weeklyStats, players, scheduleMap, activeScoringSettings, statMode, blockingStat, pos, liveStatsReadyWeek]);
 
   // Defense-scored table: keyed by the defensive player's own team
   const defenseScoredTable = useMemo(() => {
@@ -1107,7 +1119,8 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
     () => new Set(activePositions.filter(position => position !== 'ALL')),
     [activePositions],
   );
-  const isGameStatMode = SHARED_GAME_STAT_MODES.has(viewMode === 'offense' ? statMode : defStatMode);
+  // Whole-team views: no positions, player lists, or matchup ranks.
+  const isGameStatMode = Boolean(blockingStat) || SHARED_GAME_STAT_MODES.has(viewMode === 'offense' ? statMode : defStatMode);
   const matchupPointsMode = viewMode === 'offense'
     ? statMode === 'pts' || statMode === 'pts_allowed'
     : defStatMode === 'pts' || defStatMode === 'pts_allowed';
@@ -1218,6 +1231,22 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
       });
     }
 
+    // Blocking modes: a rate per finished game, and the season rate (not a mean of games).
+    if (blockingStat) {
+      return ALL_TEAMS.map(team => {
+        const weekPts = {};
+        const games = [];
+        for (const week of getHeatmapCompletedGameWeeks(scheduleMap, team, fantasySeasonWeeks, weekMatchesLocation)) {
+          const game = blockingTable?.[team]?.[week];
+          const value = game ? lineGameRate([game], blockingStat) : null;
+          if (value == null) continue;
+          weekPts[week] = value;
+          games.push(game);
+        }
+        return { team, weekPts, avg: lineGameRate(games, blockingStat) };
+      });
+    }
+
     // Game Score mode: pull actual points-allowed directly from scheduleMap
     if (statMode === 'game_score') {
       return ALL_TEAMS.map(team => {
@@ -1270,7 +1299,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
       const avg = completedWeeks.length > 0 ? total / completedWeeks.length : null;
       return { team, weekPts: weekData, avg };
     });
-  }, [activeTable, activePos, activePositions, viewMode, statMode, defStatMode, isFantasyPointsAllowed, scheduleMap, weekMatchesLocation, vegasOddsView, fantasySeasonWeeks, liveStatsReadyWeek, liveGameTeams]);
+  }, [activeTable, activePos, activePositions, viewMode, statMode, blockingStat, blockingTable, defStatMode, isFantasyPointsAllowed, scheduleMap, weekMatchesLocation, vegasOddsView, fantasySeasonWeeks, liveStatsReadyWeek, liveGameTeams]);
 
   const rows = useMemo(() => {
     if (sortKey === 'team') {
@@ -1645,6 +1674,12 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
     matchupWindow, players, rosterDataReady, rosteredPlayerIds, scheduleMap, seasonPlayerForm, statMode,
     unrosteredMatchupOnly, viewMode]);
 
+  const drilldownGame = drilldown ? scheduleMap?.[drilldown.week]?.[drilldown.team] : null;
+  const drilldownOpponent = drilldownGame?.opp?.toUpperCase() ?? null;
+  // Away team first, like the dialog title.
+  const drilldownTeams = drilldownGame?.home
+    ? [drilldownOpponent, drilldown.team]
+    : [drilldown?.team, drilldownOpponent];
   const upcomingPlayers = drilldown?.isFutureOpponent && !isGameStatMode;
   const statId = viewMode === 'offense' ? statMode : defStatMode;
   const selectedStat = (viewMode === 'offense' ? offenseStatModes : defenseStatModes).find(mode => mode.id === statId);
@@ -1820,8 +1855,9 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  const loaded = isGameStatMode ? !!scheduleMap : (viewMode === 'offense' ? !!offenseAllowedTable : !!defenseScoredTable);
-  const hasHeatmapData = baseRows.some((row) => Object.keys(row.weekPts).length > 0);
+  const loaded = blockingStat ? !!scheduleMap && blockingWeeks.status !== 'loading' : isGameStatMode ? !!scheduleMap : (viewMode === 'offense' ? !!offenseAllowedTable : !!defenseScoredTable);
+  // The blocking views load on their own, so the filters must stay up while they do.
+  const hasHeatmapData = Boolean(blockingStat) || baseRows.some((row) => Object.keys(row.weekPts).length > 0);
   const showAvg = statMode !== 'vegas_odds';
   const heatmapFilterLabelWidth = useMobilePreviewSheet ? MOBILE_FILTER_LABEL_WIDTH : HEATMAP_FILTER_LABEL_WIDTH;
 
@@ -2038,7 +2074,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
             background: avg != null ? cellBg(avg, team, null) : rowBg,
             color: avg != null ? '#000' : 'var(--color-label)',
           },
-          value: avg != null ? avg.toFixed(2) : '—',
+          value: avg != null ? avg.toFixed(LINE_HEATMAP_STATS[blockingStat]?.dp ?? 2) : '—',
         }
       : {
           style: {
@@ -2058,6 +2094,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
       avgCell,
     };
   }), [
+    blockingStat,
     cellBg,
     darkMode,
     defStatModeHasStatKey,
@@ -2208,13 +2245,13 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
 
             <FilterGroup label="Position" labelWidth={heatmapFilterLabelWidth}>
               {activePositions.map(p => {
-                const disabled = POSITIONLESS_GAME_STAT_MODES.has(statMode);
+                const disabled = POSITIONLESS_GAME_STAT_MODES.has(statMode) || Boolean(blockingStat);
                 return (
                   <Btn
                     key={p}
                     active={!disabled && activePos === p}
                     disabled={disabled}
-                    title={disabled ? 'Position filters are not used for score or odds views.' : undefined}
+                    title={disabled ? 'Position filters are not used for blocking, score, or odds views.' : undefined}
                     onClick={() => { setActivePos(p); resetSort(); }}
                   >
                     {getPositionFilterLabel(p)}
@@ -2379,7 +2416,9 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
           </div>
         )}
       >
-        <div className="companion-heatmap-scroll-frame">
+        {blockingStat && blockingWeeks.status === 'error' ? (
+          <div className="companion-heatmap-blocking-empty" role="status">{blockingWeeks.error}</div>
+        ) : <div className="companion-heatmap-scroll-frame">
           <div
             ref={setTableContainerRef}
             className="companion-heatmap-table-scroller"
@@ -2406,7 +2445,7 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
               onCellDrilldown={handleCellDrilldown}
             />
           </div>
-        </div>
+        </div>}
       </LoadingSwap>
 
       {/* Drilldown modal */}
@@ -2451,10 +2490,10 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
                       <span className="companion-heatmap-drilldown-matchup-team">{secondTeam ?? '—'}</span>
                       {secondTeam && <img src={getBundledNflTeamLogoUrl(secondTeam)} width="40" height="40" alt="" />}
                     </div>
-                    {!isGameStatMode && (
+                    {(!isGameStatMode || blockingStat) && (
                       <div className="companion-heatmap-drilldown-subtitle">
-                        {activePos === 'ALL' ? (viewMode === 'offense' ? 'All positions' : 'All defense') : activePosLabel}
-                        {' · '}{selectedStat?.label}
+                        {blockingStat ? 'Offensive line' : <>{activePos === 'ALL' ? (viewMode === 'offense' ? 'All positions' : 'All defense') : activePosLabel}
+                        {' · '}{selectedStat?.label}</>}
                       </div>
                     )}
                   </div>
@@ -2541,7 +2580,10 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
                 )}
               </FilterGroup>
             )}
-            {drilldown.isFutureOpponent && !isGameStatMode ? (
+            {blockingStat ? (drilldown.isFutureOpponent
+              ? <HeatmapLineDetails team={drilldown.team} season={season} emptyText="No offensive line grades yet." />
+              : <HeatmapBlockingGame teams={drilldownTeams} week={drilldown.week} blocking={blockingTable} />
+            ) : drilldown.isFutureOpponent && !isGameStatMode ? (
               <>
                 {matchupPointsMode && activePos !== 'ALL' && (() => {
                   const opponent = scheduleMap?.[drilldown.week]?.[drilldown.team]?.opp?.toUpperCase();
@@ -2634,6 +2676,12 @@ export default function CompanionHeatmap({ onViewPlayer, routeState = null, onRo
                     </div>
                   );
                 })()}
+                {viewMode === 'offense' && activePos !== 'K' && (
+                  <HeatmapLineDetails
+                    team={isFantasyPointsAllowed ? drilldownOpponent : drilldown.team}
+                    season={season}
+                  />
+                )}
                 {futurePlayerNavigationId && (
                   <div aria-live="polite" style={{ fontSize: 'var(--type-label)', color: 'var(--color-label-secondary)', padding: '0 0 10px' }}>
                     Opening {players?.[futurePlayerNavigationId]?.full_name || 'player'} statistics…

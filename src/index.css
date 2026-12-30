@@ -18458,6 +18458,36 @@ button.team-dash-tape__col:hover { background: var(--color-fill-tertiary); }
   border-bottom: 1px solid var(--color-separator);
 }
 
+/* Offensive line: grades and usual starters out, under the matchup figures. */
+.companion-heatmap-line {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-separator);
+  text-align: left;
+}
+.companion-heatmap-line__grades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin: 0; }
+.companion-heatmap-line__grades dt { font-size: var(--type-meta); font-weight: 600; color: var(--color-label-secondary); }
+.companion-heatmap-line__grades dd { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; font-size: var(--type-label); font-weight: 700; color: var(--color-label-secondary); }
+.companion-heatmap-line__grades b {
+  font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+  font-size: var(--type-heading-lg);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-label);
+}
+.companion-heatmap-line__out h3 { margin: 0 0 4px; font-size: var(--type-meta); font-weight: 700; color: var(--color-label); }
+.companion-heatmap-line__out ul { margin: 0; padding: 0; list-style: none; }
+.companion-heatmap-line__out li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; font-size: var(--type-meta); font-weight: 600; color: var(--color-label); }
+.companion-heatmap-line__out small { margin-left: 4px; font-size: var(--type-label); color: var(--color-label-secondary); }
+
+.companion-heatmap-blocking-game { width: 100%; border-collapse: collapse; font-size: var(--type-meta); text-align: right; font-variant-numeric: tabular-nums; color: var(--color-label); }
+.companion-heatmap-blocking-game th,
+.companion-heatmap-blocking-game td { padding: 9px 0 9px 16px; border-bottom: 1px solid var(--color-separator); font-weight: 700; }
+.companion-heatmap-blocking-game tbody th { padding-left: 0; text-align: left; font-weight: 600; color: var(--color-label-secondary); }
+.companion-heatmap-blocking-empty { padding: 48px 16px; text-align: center; font-size: var(--type-body); color: var(--color-label-secondary); }
+
 /* The adjusted rating is an extra third figure; it takes its own row on a phone. */
 .companion-heatmap-drilldown-stat.is-adjusted { grid-column: 1 / -1; }
 

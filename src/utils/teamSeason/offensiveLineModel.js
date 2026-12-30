@@ -71,33 +71,69 @@ export function compactLineWeek(rows = []) {
 
 const rate = (part, whole, scale = 1) => (whole > 0 ? (scale * part) / whole : null);
 
+/**
+ * Every team's blocking numbers for one week. `hits` is null without the
+ * opponent's row, and `before` (yards before contact) when the game was not charted.
+ */
+function weekBlocking({ teams }) {
+  const byTeam = new Map(teams.map((row) => [row.team, row]));
+  return teams.map((row) => ({
+    team: row.team,
+    dropbacks: row.passAtt + row.sacked,
+    sacked: row.sacked,
+    hits: byTeam.get(row.opp)?.hitsMade ?? null,
+    rushAtt: row.rushAtt,
+    stuffed: row.stuffed,
+    before: row.afterContact == null ? null : row.rushYd - row.afterContact,
+  }));
+}
+
+/** `{ [team]: { [week]: numbers } }` for the Heatmap; `weeks` start at week 1. */
+export function buildLineWeeks(weeks = []) {
+  const table = {};
+  weeks.forEach((week, index) => {
+    for (const { team, ...game } of weekBlocking(week)) (table[team] ??= {})[index + 1] = game;
+  });
+  return table;
+}
+
 function teamTotals(weeks) {
   const totals = new Map();
-  for (const { teams } of weeks) {
-    const byTeam = new Map(teams.map((row) => [row.team, row]));
-    for (const row of teams) {
-      if (!totals.has(row.team)) {
-        totals.set(row.team, { games: 0, dropbacks: 0, sacked: 0, hits: 0, hitDropbacks: 0, rushAtt: 0, stuffed: 0, before: 0, chartedAtt: 0 });
+  for (const week of weeks) {
+    for (const game of weekBlocking(week)) {
+      if (!totals.has(game.team)) {
+        totals.set(game.team, { games: 0, dropbacks: 0, sacked: 0, hits: 0, hitDropbacks: 0, rushAtt: 0, stuffed: 0, before: 0, chartedAtt: 0 });
       }
-      const sum = totals.get(row.team);
-      const dropbacks = row.passAtt + row.sacked;
+      const sum = totals.get(game.team);
       sum.games += 1;
-      sum.dropbacks += dropbacks;
-      sum.sacked += row.sacked;
-      sum.rushAtt += row.rushAtt;
-      sum.stuffed += row.stuffed;
-      const opponent = byTeam.get(row.opp);
-      if (opponent) {
-        sum.hits += opponent.hitsMade;
-        sum.hitDropbacks += dropbacks;
+      sum.dropbacks += game.dropbacks;
+      sum.sacked += game.sacked;
+      sum.rushAtt += game.rushAtt;
+      sum.stuffed += game.stuffed;
+      if (game.hits != null) {
+        sum.hits += game.hits;
+        sum.hitDropbacks += game.dropbacks;
       }
-      if (row.afterContact != null) {
-        sum.before += row.rushYd - row.afterContact;
-        sum.chartedAtt += row.rushAtt;
+      if (game.before != null) {
+        sum.before += game.before;
+        sum.chartedAtt += game.rushAtt;
       }
     }
   }
   return totals;
+}
+
+/** The two Heatmap stats: a rate over any set of games, or null when none has it. */
+export const LINE_HEATMAP_STATS = {
+  ol_qb_hit: { part: 'hits', whole: 'dropbacks', scale: 100, dp: 1 },
+  ol_before_contact: { part: 'before', whole: 'rushAtt', scale: 1, dp: 1 },
+};
+
+export function lineGameRate(games, statId) {
+  const { part, whole, scale } = LINE_HEATMAP_STATS[statId];
+  const usable = games.filter((game) => game?.[part] != null);
+  const sum = (key) => usable.reduce((total, game) => total + game[key], 0);
+  return rate(sum(part), sum(whole), scale);
 }
 
 function rankBy(entries, dir) {

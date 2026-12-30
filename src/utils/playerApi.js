@@ -60,9 +60,6 @@ function normalizePlayer(athlete, teamId, rosterGroup) {
 
 const rosterCacheKey = (teamId) => `roster_v5_${teamId}`;
 
-/** The last stored roster, whatever its age, or null. For when ESPN cannot answer. */
-export const peekRoster = (teamId) => peekCached(rosterCacheKey(teamId));
-
 /**
  * Fetch the roster for a team.
  * Returns normalized player array with bio measurements when ESPN supplies them.
@@ -88,6 +85,20 @@ export async function fetchRoster(teamId, { ttl = TTL.roster } = {}) {
     }
     return athletes;
   }, ttl);
+}
+
+/**
+ * A roster fresh enough for injury status (hourly), or the last stored one when
+ * ESPN cannot answer: an older roster beats none.
+ */
+export async function fetchCurrentRoster(teamId) {
+  try {
+    return await fetchRoster(teamId, { ttl: TTL.stats });
+  } catch (error) {
+    const stored = peekCached(rosterCacheKey(teamId));
+    if (stored?.length) return stored;
+    throw error;
+  }
 }
 
 /**

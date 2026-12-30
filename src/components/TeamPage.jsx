@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { fetchRoster, fetchDepthChartUnits, peekRoster, CURRENT_SEASON } from '../utils/playerApi';
-import { TTL } from '../utils/playerCache.js';
+import { fetchCurrentRoster, fetchDepthChartUnits, CURRENT_SEASON } from '../utils/playerApi';
 import { TEAM_COLORS } from '../data/teamColors.js';
 import { TEAM_HISTORY } from '../data/teamHistory.js';
 import { useTheme } from '../context/ThemeContext';
@@ -53,12 +52,7 @@ export default function TeamPage({
   useEffect(() => {
     setLoading(true);
     Promise.all([
-      // Hourly, because the O-line tab shows injury status. An older roster beats no page.
-      fetchRoster(team.id, { ttl: TTL.stats }).catch((error) => {
-        const stored = peekRoster(team.id);
-        if (stored?.length) return stored;
-        throw error;
-      }),
+      fetchCurrentRoster(team.id), // the O-line tab shows injury status
       fetchDepthChartUnits(team.id).catch(() => []),
     ])
       .then(([players, units]) => { setRoster(players); setDepthUnits(units); })

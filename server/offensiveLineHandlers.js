@@ -1,4 +1,5 @@
 // GET /api/statistics/teams/offensive-line?season=2026&team=SEA
+// GET /api/statistics/teams/offensive-line/weeks?season=2026
 //
 // Pass- and run-blocking grades with league ranks, and the team's usual
 // starting linemen, from Sleeper's public weekly stats. Works with no provider
@@ -8,7 +9,7 @@ import express from 'express';
 import { gunzipSync } from 'node:zlib';
 import { getTeamAbbr } from '../src/utils/liveScoringFeed.js';
 import { resolveStatsWeekRange } from '../src/utils/sleeperWeekTeams.js';
-import { buildLineGrades, compactLineWeek, lineStarters } from '../src/utils/teamSeason/offensiveLineModel.js';
+import { buildLineGrades, buildLineWeeks, compactLineWeek, lineStarters } from '../src/utils/teamSeason/offensiveLineModel.js';
 import { sendCachedJson } from './httpCache.js';
 import { isCompletedSeason, seasonCacheControl } from './statisticsScoresHandlers.js';
 
@@ -132,27 +133,37 @@ export function createOffensiveLineService({ fetchImpl = globalThis.fetch, stats
     return pending;
   }
 
+  async function loadSeason(query) {
+    const season = Number.parseInt(String(query.season ?? ''), 10);
+    if (!Number.isInteger(season) || season < MIN_SEASON || season > new Date(now()).getUTCFullYear() + 1) {
+      throw badRequest(`A season from ${MIN_SEASON} on is required.`);
+    }
+    const range = await weekRange(season);
+    const weeks = new Array(range.throughWeek);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(WEEK_CONCURRENCY, weeks.length) }, async () => {
+      while (next < weeks.length) {
+        const index = next++;
+        weeks[index] = await getWeek(season, index + 1, range);
+      }
+    }));
+    const complete = range.known && weeks.every((data, index) => index + 1 === range.currentWeek || isWholeWeek(data));
+    return { season, weeks, complete };
+  }
+
   return {
     async line(query = {}) {
-      const season = Number.parseInt(String(query.season ?? ''), 10);
-      if (!Number.isInteger(season) || season < MIN_SEASON || season > new Date(now()).getUTCFullYear() + 1) {
-        throw badRequest(`A season from ${MIN_SEASON} on is required.`);
-      }
       const rawTeam = String(query.team ?? '').trim();
       if (!/^[A-Za-z]{2,3}$/.test(rawTeam)) throw badRequest('A team abbreviation is required.');
       const team = getTeamAbbr(rawTeam);
-
-      const range = await weekRange(season);
-      const weeks = new Array(range.throughWeek);
-      let next = 0;
-      await Promise.all(Array.from({ length: Math.min(WEEK_CONCURRENCY, weeks.length) }, async () => {
-        while (next < weeks.length) {
-          const index = next++;
-          weeks[index] = await getWeek(season, index + 1, range);
-        }
-      }));
-      const complete = range.known && weeks.every((data, index) => index + 1 === range.currentWeek || isWholeWeek(data));
+      const { season, weeks, complete } = await loadSeason(query);
       return { season, team, complete, ...lineStarters(weeks, team), ...buildLineGrades(weeks) };
+    },
+
+    /** Every team's blocking numbers by week, for the Heatmap. */
+    async weeks(query = {}) {
+      const { season, weeks, complete } = await loadSeason(query);
+      return { season, complete, teams: buildLineWeeks(weeks) };
     },
   };
 }
@@ -160,9 +171,9 @@ export function createOffensiveLineService({ fetchImpl = globalThis.fetch, stats
 export function createOffensiveLineRouter({ service, now = () => Date.now(), ...options } = {}) {
   const router = express.Router();
   const line = service ?? createOffensiveLineService({ now, ...options });
-  router.get('/offensive-line', async (req, res) => {
+  const answer = (load) => async (req, res) => {
     try {
-      const payload = await line.line(req.query);
+      const payload = await load(req.query);
       return sendCachedJson(req, res, {
         payload: { ok: true, ...payload },
         cacheControl: seasonCacheControl(payload.season, { complete: payload.complete, idle: true, nowMs: now() }),
@@ -174,6 +185,8 @@ export function createOffensiveLineRouter({ service, now = () => Date.now(), ...
         error: status >= 500 ? 'Offensive line stats are unavailable right now.' : error.message,
       });
     }
-  });
+  };
+  router.get('/offensive-line', answer((query) => line.line(query)));
+  router.get('/offensive-line/weeks', answer((query) => line.weeks(query)));
   return router;
 }
