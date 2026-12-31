@@ -1909,3 +1909,13 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Scoring vs opponent** - Shows the player's average in each scoring group beside where this week's opponent ranks in points allowed there.
 - **Vs opponent tier** - Shows a team defense's points per game against stingy, average, and generous opponents.
 - **Team defense projections** - Projections from Sleeper no longer overstate punt return yards.
+
+## v9.8.16 - Unusual Play Credit Fixes
+*2026-12-30*
+
+- **Fumbles credit the right yards and scores** - A player who recovers his own fumble in the end zone keeps the touchdown. Runs before a fumble, and gains on a lost fumble, now count to the correct spot.
+- **Fake kicks count tackles** - A defender who stops a fake punt or fake field goal gets the tackle at any position.
+- **Punts after a bad snap** - The snapper or punter is charged with the fumble only, and the defense no longer gets a fourth-down stop.
+- **Intentional grounding on fourth down** - The defense now gets the fourth-down stop.
+- **First downs lost to a penalty** - A holding or blocking foul that leaves the gain short of the line no longer gives a first down.
+- **Kick return fumbles** - The kicking team gets the yards after it recovers, and only the tackler who stopped the returner gets the special teams tackle.

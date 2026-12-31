@@ -149,6 +149,14 @@ export function isKickFiledUnderFumble(play) {
   return KICK_LEAD_PATTERN.test(text) && !/\bNo Play\b/i.test(text);
 }
 
+// A punt that got away after a loose snap ("N.Moore to BLT 19 for -14 yards.
+// FUMBLES, recovered by BLT-R.Eckley at BLT 19. R.Eckley punts 30 yards"): the
+// offense gave the ball up by kicking it, so the fourth down was not stopped.
+export function isPuntAfterLooseSnap(play) {
+  const text = authoritativeText(play?.rawText ?? play?.raw?.text ?? play?.description ?? '');
+  return /\bFUMBLES\b[^]*?\brecover(?:s|ed by)\b[^]*?\bpunts -?\d+ yards?\b/.test(text) && !/\bNo Play\b|\bRECOVERED by\b/.test(text);
+}
+
 /**
  * A kick for possession and scoring: the slug's kicks (`isKickPossessionPlay`)
  * plus a punt or kickoff filed under a fumble slug.
@@ -217,7 +225,7 @@ function isPossessionChangingPlay(play, context = {}) {
   // Unless the kicking team then took it back on a fumble or muff: the gamebook
   // capitalizes RECOVERED for a change of possession ("Z.Branch MUFFS catch,
   // RECOVERED by CHI-J.Blackwell"), and `team` already names the kicking team.
-  if (isKickPlay(play)) return !kickingTeamRecovered(play);
+  if (isKickPlay(play) || isPuntAfterLooseSnap(play)) return !kickingTeamRecovered(play);
   // Every turnover on the snap, counted through the chain: a pick returned and
   // fumbled back to the passing team, or a recovery fumbled away again, hands
   // the ball over more than once, and possession changed only if it did so an
@@ -317,7 +325,7 @@ export function isTurnoverOnDowns(play) {
   // That correction is shared with `groupBdlPlaysIntoDrives`, so the drive broke
   // in two at the flag and every play after it was filed under, and drawn
   // attacking toward, the wrong end of the field.
-  if (/penalty/.test(slug)) return false;
+  if (/penalty/.test(slug) || isPuntAfterLooseSnap(play)) return false;
   // Nor is a play that put points on the board, whatever the down fields say.
   if (play?.scoring === true) return false;
   // A flag enforced after the snap (an offensive foul after a fourth-down
@@ -327,7 +335,11 @@ export function isTurnoverOnDowns(play) {
   const penalty = play?.narrative?.penalty;
   // An accepted flag on the side that does not have the ball after the snap
   // (roughing the passer on fourth-and-22) gave the offense its first down.
+  // Intentional grounding is the passer's own foul and costs the down, so on
+  // fourth down the flag and the change of possession go together (W16 SF at
+  // KC: B.Purdy on fourth and 2).
   if (penalty && !penalty.declined && penalty.team && play?.team
+    && !/intentional grounding/i.test(String(penalty.infraction ?? ''))
     && canonicalTeam(penalty.team) !== canonicalTeam(play.team)) return false;
   const credited = Number(play?.narrative?.creditedYards);
   const gained = penalty && !penalty.declined && play?.narrative?.creditedYards != null && Number.isFinite(credited)

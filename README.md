@@ -47,7 +47,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8.8 — Defensive Player Charts.** The Fantasy Matchups player drilldown now shows how team defenses and IDP players score, week by week and against each opponent, using your league's rules. Team defense projections from Sleeper no longer overstate punt return yards. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.8.16 — Unusual Play Credit Fixes.** The Fantasy Live play feed gives the correct credit on more unusual plays, such as recovered fumbles, fake kicks, and punts after a bad snap. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

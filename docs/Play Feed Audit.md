@@ -45,4 +45,10 @@ v9.8.6 (weeks 1–15 of 2026): player mismatches 817 → 589, team defense
 passes Sleeper's own lines to the namesake rule, as the app does, so a namesake
 line is not independent evidence that the parser is right.
 
+Weeks 1–16 of 2026, with official stats downloaded again on 2026-12-30: player
+mismatches 616 → 594, team defense 103 → 97, nothing broken. The rules are in
+[[Play-By-Play Normalization]] ("Audit fixes, weeks 1–16 of 2026"). These counts
+do not compare with the v9.8.6 ones: Sleeper corrected weeks 9–12, 14 and 15
+after they were first cached, and the play text never followed.
+
 A weekly scheduled run audits the latest completed week every Wednesday morning and publishes a report. It changes no code: clear causes come with a proposed fix, and unclear ones are written up for a decision.
