@@ -1924,3 +1924,9 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Injuries and Trade in the NFL playoffs** - Injury reports and weekly projections from September no longer show as current.
 - **Super Bowl label** - Player game logs label this season's Super Bowl correctly.
 - **Team statistics after January 1** - The NFL matchup view keeps refreshing the current season during the day.
+- **Fumbles credit the right yards and scores** - A player who recovers their own fumble in the end zone keeps the touchdown. Runs before a fumble, and gains on a lost fumble, count to the correct spot.
+- **Fake kicks count tackles** - A defender who stops a fake punt or fake field goal gets the tackle at any position.
+- **Punts after a bad snap** - The snapper or punter is charged with the fumble only, and the defense no longer gets a fourth-down stop.
+- **Intentional grounding on fourth down** - The defense now gets the fourth-down stop.
+- **First downs lost to a penalty** - A holding or blocking foul that leaves the gain short of the line no longer gives a first down.
+- **Kick return fumbles** - The kicking team gets the yards after it recovers, and only the tackler who stopped the returner gets the special teams tackle.

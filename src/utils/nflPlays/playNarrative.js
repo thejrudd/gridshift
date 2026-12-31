@@ -1456,6 +1456,14 @@ function fumbleContinues(rawText) {
   return new RegExp(`\\b${name}\\s+(?:pass|ran|scrambles|to [A-Z]{2,3}\\b|(?:left|right|up)\\b)`, 'i').test(text.slice(at));
 }
 
+// The run itself is written before the fumble ("Bi.Robinson up the middle to
+// ATL 48 for -6 yards (J.Dean). FUMBLES (J.Dean), and recovers at ATL 47.
+// Bi.Robinson to ATL 47 for no gain"), so no loose snap is being retold.
+function runsBeforeFumble(rawText) {
+  const text = authoritativeText(rawText);
+  return /\b(?:up the middle|(?:left|right) (?:end|tackle|guard)|scrambles)\b[^]*\([^)]+\)\. FUMBLES \(/.test(text.slice(0, text.search(/\bFUMBLES\b/) + 9));
+}
+
 // "C.Humphrey" for "Creed Humphrey": first initial and surname, suffix ignored.
 // "Ca.Jones" and "Bry.Thomas" carry more than one letter of the first name to
 // tell teammates apart; a jersey prefix ("28-J.Jobe") is dropped.
@@ -1893,6 +1901,25 @@ function chainFumbleSentence(event, play, compact, { touchdown }) {
   return `${fumbler} fumbled${forced} and ${recoverer} recovered it${advance}${score}.`;
 }
 
+/**
+ * A ball that came loose and was next touched behind the runner costs him the
+ * difference: Sleeper and the compact text both credit the gain only to that
+ * spot. The compact text says so itself except when a scoring summary
+ * replaced it (W5 MIN at NO, M.Price 7 → 6; W16 CLE at BAL, D.Henry 5 → 0).
+ */
+function looseBallAdjustment(rawText, gain) {
+  const text = authoritativeText(rawText);
+  const match = new RegExp(`\\b(?:to|ob at) ((?:[A-Z]{2,3} )?-?\\d+) for (?:-?\\d+ yards?|no gain)(?: \\([^)]*\\))?(?: \\[[^\\]]*\\])?\\. FUMBLES(?: \\([^)]*\\))?(?: \\[[^\\]]*\\])?, (?:touched at|RECOVERED by [A-Z]{2,3}-\\S+ at) ((?:[A-Z]{2,3} )?-?\\d+)`).exec(text);
+  if (!match || !gain) return 0;
+  const parse = (spot) => { const parts = spot.split(' '); return { team: parts.length > 1 ? parts[0] : null, yard: Number(parts.at(-1)) }; };
+  const [down, loose] = [parse(match[1]), parse(match[2])];
+  const recoveredBy = /\bRECOVERED by ([A-Z]{2,3})-/.exec(text)?.[1];
+  if (!recoveredBy) return 0;
+  // Yards from the goal line the offense attacks (the recovering side's).
+  const toGo = ({ team, yard }) => (yard === 50 ? 50 : team === recoveredBy ? yard : 100 - yard);
+  return Math.min(0, toGo(down) - toGo(loose));
+}
+
 function turnoverChainMatch(play, rawText, compact, chain, { gamebookBase = false } = {}) {
   const first = chain.events[0];
   // The compact text first, for the officially credited gain; the gamebook
@@ -1900,6 +1927,7 @@ function turnoverChainMatch(play, rawText, compact, chain, { gamebookBase = fals
   const base = (!gamebookBase && compact ? chainBaseFromCompact(compact, first) : null)
     ?? chainBaseFromGamebook(rawText, first, play, compact);
   if (!base) return null;
+  if (gamebookBase && Number.isFinite(base.parsed?.yards)) base.parsed.yards += looseBallAdjustment(rawText, base.parsed.yards);
   const fumbleEvents = chain.events.filter((event) => event.type === 'fumble');
   // The recovery that changed hands carries the recovery's own advance.
   const firstFumble = fumbleEvents.find((event) => event.changed) ?? fumbleEvents[0];
@@ -1993,7 +2021,7 @@ export function parsePlayNarrative(play) {
   // in the wrong order, unless the gamebook shows the snap came first.
   const matched = chainMatched
     ?? matchGrammar(base)
-    ?? (split && (split.fumble.snap || !fumbleContinues(rawText)) ? split : null)
+    ?? (split && (split.fumble.snap || !fumbleContinues(rawText) || runsBeforeFumble(rawText)) ? split : null)
     ?? splitMuffedPunt(base, rawText)
     ?? lateralNarrative(play, rawText, compact)
     ?? snapLateralNarrative(play, rawText, compact);

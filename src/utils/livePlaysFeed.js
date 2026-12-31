@@ -9,6 +9,7 @@
 import { getTeamAbbr, isFinalGame, normalizeName } from './liveScoringFeed.js';
 import { authoritativeText, collectPlayNames, PLAY_ROLES, parseFumbleCredit, parseTackleShares, parseTurnoverChain } from './nflPlays/playNarrative.js';
 import { possessionTextToPercent } from './nflPlays/fieldSpots.js';
+import { isPuntAfterLooseSnap } from './nflPlays/fieldGeometry.js';
 import { findNamesakes, groupBySurname, pickNamesake, withNamesakeEvidence } from './nflPlays/namesakes.js';
 import { buildPlayerNameIndex, lookupPlayerByName } from './nflPlays/playerNameIndex.js';
 import { enrichPlaySequenceContext } from './nflPlays/playSequenceContext.js';
@@ -240,6 +241,10 @@ function getFantasyRoleForActor(actorRole, playerMeta, play, actor = null) {
   // (`isKickFiledUnderFumble`), so its sides are no longer swapped here.
   if (actorRole === PLAY_ROLES.TACKLER && !isSpecialTeamsPlay(play)
     && playerMeta?.team && playerMeta.team === play.offenseTeamAbbr) return 'defense';
+  // A return man on the field for a fake punt makes the stop from any position
+  // (W4 C.Heyward, W9 T.Martin, W11 M.Washington, W16 L.Larison).
+  if (actorRole === PLAY_ROLES.TACKLER && /^\s*\((?:Punt|Field Goal) formation\)/i.test(authoritativeText(play?.raw?.text ?? ''))
+    && playerMeta?.team && playerMeta.team === play.defenseTeamAbbr) return 'defense';
   // On a kick, coverage and return-team players at any position earn
   // special-teams credit (a running back's coverage tackle is `st_tkl_solo`).
   if (isSpecialTeamsPlay(play) && [PLAY_ROLES.TACKLER, PLAY_ROLES.FORCER, PLAY_ROLES.RECOVERER].includes(actorRole)) {
@@ -475,6 +480,15 @@ function withFumbleCredit(matches, play, nameIndex) {
   }
   const fumble = parseFumbleCredit(play?.raw?.text ?? play?.description);
   if (!fumble?.fumbledBy) return matches;
+  // The snapper or punter who lost the ball before the punt got away: Sleeper
+  // charges `fum` and nothing else (W9 and W12 of 2026: B.Mann, M.Araiza; W16: N.Moore).
+  if (isPuntAfterLooseSnap({ rawText: play?.raw?.text ?? play?.description })) {
+    const playerId = getIndexedPlayerId(nameIndex, lookupPlayerByName(nameIndex, fumble.fumbledBy, { team: play.offenseTeamAbbr, normalize: normalizeStarterName }));
+    if (!playerId) return matches;
+    return [...matches.filter((match) => match.playerId !== playerId), {
+      playerId, role: 'rusher', textPos: 100, detail: null, attributionRoles: [], lateral: { onlyFumble: true }, fumble: { lost: false },
+    }];
+  }
   const record = lookupFumbler(nameIndex, fumble.fumbledBy, isKickReturnPlay(play) ? play.defenseTeamAbbr : play.offenseTeamAbbr, matches);
   const playerId = getIndexedPlayerId(nameIndex, record);
   return matches.map((match) => (
