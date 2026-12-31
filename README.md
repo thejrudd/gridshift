@@ -12,6 +12,7 @@ Plan the season, follow your matchups, prepare for your draft, and explore the n
 - **Save data with [GridShift Lite](https://gridshiftapp.com/lite/).** Read NFL scores, matchups, rosters and standings in a text-only view with manual refresh.
 
 - **Follow your fantasy league.** Connect a Sleeper league to explore rosters, scoring, weekly matchups, schedules, standings with a live playoff bracket, league history, and trade tools.
+- **Follow a Playoff League (Beta).** Add a Sleeper Playoff Points or Playoff Chopped league for live scores, the cut line, rosters, rankings, and the draft.
 - **See the story behind a matchup.** Compare projections and game context. Fantasy Live (Alpha) adds scoring plays, a replay bar, and win chance for enabled leagues with the required data access.
 - **Prepare for draft day.** Use the Draft Assistant (Beta) for rankings, a draft board, and team blueprints; explore prospects and comparisons in Scout (Beta).
 - **Plan the NFL season.** Pick game outcomes, project standings and playoff seeds, and share your predictions.
@@ -47,7 +48,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.8.8 — Defensive Player Charts.** The Fantasy Matchups player drilldown now shows how team defenses and IDP players score, week by week and against each opponent, using your league's rules. Team defense projections from Sleeper no longer overstate punt return yards. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.9.0 — Playoff Leagues.** Follow a Sleeper Playoff League (Beta) with live scores and the Chopped cut line. Players get play type and role insights, and teams get offensive line grades and an Adjusted defense rating. Scores, alerts, and fantasy weeks now work through the NFL playoffs. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

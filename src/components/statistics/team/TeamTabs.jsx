@@ -3,6 +3,8 @@ import { fmt, ordinal, passerRating } from '../../../utils/playerSeason/dashboar
 import { gameWon, quarterPoints, scoringBreakdown, scoringPartsOf } from '../../../utils/teamSeason/teamDashboardModel.js';
 import { FilterChip, RankStrips, SectionHead, TeamMark } from '../player/DashboardParts.jsx';
 import { tipAttrs } from '../player/dashboardUi.js';
+import AdjustedDefense from '../plays/AdjustedDefense.jsx';
+import PlayMix from '../plays/PlayMix.jsx';
 import { DriveBars, QuarterBars, ResultsTape, TrendTiles } from './TeamCharts.jsx';
 
 const z = (value) => Number(value) || 0;
@@ -10,7 +12,7 @@ const sum = (values) => values.reduce((total, value) => total + (Number(value) |
 
 /* ---------- Season ---------- */
 
-export function SeasonTab({ data, team, teamName, darkMode, onOpenGame }) {
+export function SeasonTab({ data, team, teamName, insights = null, darkMode, onOpenGame }) {
   const [pickQuarter, setPickQuarter] = useState(null);
   const [pickType, setPickType] = useState(null);
   const games = data.games;
@@ -142,6 +144,13 @@ export function SeasonTab({ data, team, teamName, darkMode, onOpenGame }) {
         </div>
       </div>
 
+      {insights?.teams[team] && (
+        <div className="player-dash-block">
+          <SectionHead title="Play mix" />
+          <PlayMix sides={[{ label: team, mix: insights.teams[team].mix }, { label: 'NFL', mix: insights.league }]} />
+        </div>
+      )}
+
       <div className="player-dash-block">
         <SectionHead title="Scoring and drives" />
         <div className="player-dash-grid">
@@ -261,7 +270,7 @@ export function PlayersTab({ totals, fantasy, openByEntry, leaders }) {
 
 /* ---------- League ranks ---------- */
 
-export function RanksTab({ data, team, teamName }) {
+export function RanksTab({ data, team, teamName, insights = null }) {
   const teams = data.teams ?? {};
   const toStrips = (unit) => data.ranks.filter((rank) => rank.unit === unit).map((rank) => ({
     ...rank,
@@ -279,6 +288,7 @@ export function RanksTab({ data, team, teamName }) {
           <RankStrips ranks={toStrips(unit)} playerId={team} playerName={teamName} />
         </div>
       ))}
+      {insights && <AdjustedDefense insights={insights} team={team} teams={teams} />}
     </div>
   );
 }

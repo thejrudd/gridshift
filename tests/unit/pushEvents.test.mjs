@@ -9,6 +9,7 @@ import {
   buildStarterPlayAlert,
   describeGame,
   detectGameStateEvents,
+  gameUrl,
   groupGameWindows,
   prepareGamePlays,
 } from '../../server/pushEvents.js';
@@ -153,4 +154,11 @@ test('matchup summaries say leading, trailing, win, or loss', () => {
   const final = buildMatchupSummaryAlert({ type: 'fantasy.matchupFinal', leagueId: '1', rosterId: '2', week: 16, myPoints: 70, opponentPoints: 99 });
   assert.match(final.line, /^Loss 70\.00–99\.00/);
   assert.equal(final.key, 'fantasy.matchupFinal:1:2:16');
+});
+
+test('a playoff alert opens its round, never the regular week with the same number', () => {
+  const url = (week, postseason) => gameUrl(describeGame(rawGame({ week, postseason })));
+  assert.deepEqual([1, 2, 3, 4, 5].map((week) => url(week, true)), ['wc', 'div', 'conf', 'sb', 'sb']
+    .map((round) => `/statistics/scores?season=2026&phase=regular&week=${round}&game=7001`));
+  assert.equal(url(1, false), '/statistics/scores?season=2026&phase=regular&week=1&game=7001');
 });

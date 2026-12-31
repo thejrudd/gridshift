@@ -204,6 +204,7 @@ test('fetches all regular-season weeks from ESPN', async () => {
   const requestUrls = [];
   const season = await fetchEspnRegularSeason({
     season: 2026,
+    nowMs: Date.parse('2026-12-30T12:00:00.000Z'),
     fetcher: async (url) => {
       requestUrls.push(url);
       return { ok: true, json: async () => ({ events: [] }) };
@@ -215,6 +216,35 @@ test('fetches all regular-season weeks from ESPN', async () => {
   assert.ok(requestUrls.every((url) => url.includes('seasontype=2')));
   assert.ok(requestUrls.some((url) => url.includes('week=18')));
 });
+
+// The Super Bowl is ESPN week 4 in the 2026 season and week 5 in 2025, after
+// the Pro Bowl.
+[[2025, 5], [2026, 4]].forEach(([year, superBowlWeek]) => test(`adds all four playoff rounds to the ${year} season`, async () => {
+  const matchup = (id, away, home) => ({ id, date: `${year + 1}-01-20T21:30:00.000Z`, competitions: [{ competitors: [
+    { homeAway: 'away', team: { abbreviation: away } }, { homeAway: 'home', team: { abbreviation: home } },
+  ] }] });
+  const postseason = {
+    1: [matchup('wc-1', 'BUF', 'JAX')],
+    2: [matchup('div-1', 'HOU', 'NE'), matchup('div-2', 'TBD', 'SEA')],
+    3: [matchup('conf-1', 'NE', 'DEN')],
+    4: [matchup('pro-bowl', 'NFC', 'AFC')],
+    [superBowlWeek]: [matchup('sb-1', 'SEA', 'NE')],
+  };
+  const season = await fetchEspnRegularSeason({
+    season: year,
+    nowMs: Date.UTC(year + 1, 1, 20),
+    fetcher: async (url) => {
+      const params = new URL(url).searchParams;
+      return { ok: true, json: async () => ({ events: params.get('seasontype') === '3' ? postseason[params.get('week')] ?? [] : [] }) };
+    },
+  });
+  assert.deepEqual(season.weeks.slice(18).map((week) => [week.id, week.week, week.games.map((game) => game.id)]), [
+    ['wc', 19, ['wc-1']], ['div', 20, ['div-1']], ['conf', 21, ['conf-1']], ['sb', 22, ['sb-1']],
+  ]);
+  const refreshed = replaceEspnScoreboardWeek(season, { events: [matchup('sb-1', 'SEA', 'NE')] }, 22);
+  assert.equal(refreshed.weeks.at(-1).id, 'sb');
+  assert.equal(refreshed.weeks[18].games[0].id, 'wc-1');
+}));
 
 test('replaces one live week without discarding neighboring weeks', () => {
   const season = normalizeEspnScoreboardSeason([

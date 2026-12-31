@@ -1902,10 +1902,31 @@ All notable changes, oldest first. Add new entries at the bottom.
 
 - **Vs defense tier** - The points-per-game bars in the Fantasy Matchups player drilldown show again for quarterbacks, wide receivers, and tight ends. One game without a completed pass had hidden them for the whole league.
 
-## v9.8.8 - Defensive Player Charts
-*2026-12-24*
+## v9.9.0 - Playoff Leagues
+*2026-12-30*
 
+- **Playoff Leagues (Beta)** - Add a Sleeper Playoff League by ID or link in Switch League. See the teams, draft, rosters, and player rankings for Playoff Points and Playoff Chopped leagues.
+- **Live playoff scores** - Scores ranks every team by round or by total points and updates during games. Open a team to see each player. My Team shows your rank and lineup.
+- **Chopped cut line** - Playoff Chopped leagues show the cut line, the points between each team and the cut, and the teams in danger.
+- **Play profile** - The Fantasy Matchups player drilldown shows how often a quarterback, running back, receiver, or tight end sees each play type, the points scored on it, and how much this week's opponent allows. It follows your league's scoring. It also shows snap share, target share, red zone chances, and points against expected points.
+- **Slot and outside receivers** - The drilldown shows a receiver's role and how many points the opponent allows to each role. The Heatmap can show only slot or only outside receivers.
+- **Play mix** - Team pages, quarterback pages, and games in Statistics Scores show what an offense calls: short and deep passes, inside and edge runs, shotgun, under center, and no huddle, with a success rate for each.
+- **Adjusted defense** - A new rating of all 32 defenses grades each play against the league average for its situation and corrects for the opponents faced. It is on the team page League tab, in the Heatmap, and in the drilldown.
+- **Offensive line** - Team pages have an O-line tab with pass and run blocking grades, league ranks, and the usual starters with their injury status.
+- **Blocking in the Heatmap and drilldown** - The Heatmap adds QB Hit % and Yds Before Contact. The player drilldown compares the offensive line with the opposing defense.
 - **Recent form for defenses and IDP** - The Fantasy Matchups player drilldown splits each week of a team defense or IDP player into scoring groups that follow your league's rules. Select a week to see the points for each stat and where that opponent ranks in points allowed to the position.
 - **Scoring vs opponent** - Shows the player's average in each scoring group beside where this week's opponent ranks in points allowed there.
 - **Vs opponent tier** - Shows a team defense's points per game against stingy, average, and generous opponents.
 - **Team defense projections** - Projections from Sleeper no longer overstate punt return yards.
+- **Earlier playoff clinches** - Statistics Standings and Playoff Picture mark a clinched berth as soon as the remaining games guarantee it, including when rivals still play each other.
+- **NFL playoffs in Statistics Scores** - Scores shows every playoff round, and playoff alerts open the correct game. From January 1, Scores stays on the current season.
+- **Fantasy weeks in the NFL playoffs** - Sleeper leagues keep their own week when the NFL playoffs start. Fantasy alerts stop after the regular season, and NFL alerts include the Super Bowl.
+- **Injuries and Trade in the NFL playoffs** - Injury reports and weekly projections from September no longer show as current.
+- **Super Bowl label** - Player game logs label this season's Super Bowl correctly.
+- **Team statistics after January 1** - The NFL matchup view keeps refreshing the current season during the day.
+- **Fumbles credit the right yards and scores** - A player who recovers their own fumble in the end zone keeps the touchdown. Runs before a fumble, and gains on a lost fumble, count to the correct spot.
+- **Fake kicks count tackles** - A defender who stops a fake punt or fake field goal gets the tackle at any position.
+- **Punts after a bad snap** - The snapper or punter is charged with the fumble only, and the defense no longer gets a fourth-down stop.
+- **Intentional grounding on fourth down** - The defense now gets the fourth-down stop.
+- **First downs lost to a penalty** - A holding or blocking foul that leaves the gain short of the line no longer gives a first down.
+- **Kick return fumbles** - The kicking team gets the yards after it recovers, and only the tackler who stopped the returner gets the special teams tackle.

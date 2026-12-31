@@ -719,6 +719,33 @@ Each rule has its real play in `tests/unit/playFeedStatFixes.test.mjs`.
 Known differences left: Nakobe Dean's tackle in week 2 (LV at LAC) and one
 loose-snap tackle for loss in week 9 (DEN at CAR) follow the text, not Sleeper.
 
+## Audit fixes, weeks 1–16 of 2026
+
+Each rule has its real play in `tests/unit/playFeedStatFixes.test.mjs`.
+
+- **Own fumble recovered for a score** ("FUMBLES (X), and recovers at CIN 0.
+  TOUCHDOWN"): the runner or receiver keeps the touchdown.
+- **Run after an own recovery**: a run the gamebook describes before FUMBLES is
+  a run, not a loose snap (`runsBeforeFumble`).
+- **Yards on a lost fumble whose summary dropped them** (`looseBallAdjustment`):
+  a ball first touched behind the runner ends the gain there. The compact text
+  does the same on all 48 such plays that carry their own yards.
+- **Fake kicks**: on "(Punt formation)" or "(Field Goal formation)" a tackler on
+  the defending team counts at any position.
+- **Punt after a loose snap** (`isPuntAfterLooseSnap`): the snapper or punter is
+  charged `fum` only, the sides follow the punt, and it is no stop on downs.
+- **Intentional grounding on fourth down** is still a turnover on downs: the
+  foul is the offense's own.
+- **First down lost to the offense's foul**: holding or a block during the play
+  that leaves the gain short of the line earns none. Fouls after the play do not
+  count against it.
+- **Kick return fumbles the coverage team recovers**: the run after the recovery
+  is the team's `fum_ret_yd`, and only tacklers named before FUMBLES decide
+  `def_st_tkl_solo`.
+
+Left alone: two quarterback scrambles with defensive holding (W9 M.Penix, W11
+J.McCarthy) have no rushing first down in Sleeper, and seven like them do.
+
 ## Game context, penalties, and the remaining shapes (v9.3.8, second pass)
 
 Over weeks 6–9 of 2026 every one of 7,939 rows now parses.

@@ -11,7 +11,7 @@
 // an empty delta and it is the consumer's choice whether to drop it.
 
 import { calcPoints } from '../scoringEngine.js';
-import { PLAY_ROLES, authoritativeText, parseTurnoverChain } from '../nflPlays/playNarrative.js';
+import { PLAY_ROLES, authoritativeText, parseTackleShares, parseTurnoverChain } from '../nflPlays/playNarrative.js';
 import {
   isInterceptionSummaryRow, isKickFiledUnderFumble, isKickPlay, isKickPossessionPlay, kickingTeamRecovered,
 } from '../nflPlays/fieldGeometry.js';
@@ -54,7 +54,13 @@ export function isWipedOut(play) {
 export function getKickCoverageCredit(play) {
   if (!isSpecialTeamsPlay(play)) return null;
   const actors = play?.defensiveActors ?? [];
-  const tacklers = actors.filter((actor) => actor.role === PLAY_ROLES.TACKLER).length;
+  // On a return that ends in a fumble the coverage tackle is the one before the
+  // ball came loose; the group after the recovery is the returning side's
+  // (W16 NE at NYJ, M.Moore).
+  const text = authoritativeText(playText(play));
+  const recoveredAt = kickingTeamRecovered({ rawText: text }) ? text.search(/\bFUMBLES\b/) : -1;
+  const before = recoveredAt >= 0 ? parseTackleShares(text.slice(0, recoveredAt)).length : null;
+  const tacklers = before || actors.filter((actor) => actor.role === PLAY_ROLES.TACKLER).length;
   const returnYards = Number(play?.narrative?.returnYards);
   const credit = {
     // A lone stop counts on any return, including one for no gain.
@@ -119,6 +125,13 @@ export function isFirstDownPlay(play) {
   const gain = (wholeSnap ? firstFinite(play?.raw?.stat_yardage, play?.yards) : null)
     ?? credited ?? firstFinite(play?.yards);
   if (distance != null && gain != null && gain < distance) return false;
+  // A foul by the offense during the play moves the ball back from its spot; a
+  // gain that no longer reaches the line earns nothing (W6 LAC at KC, X.Worthy;
+  // W16 BUF at DEN, J.Cook). A foul after the play leaves the first down alone.
+  const flag = play?.narrative?.penalty;
+  if (flag && !flag.declined && /holding|illegal block|block in the back|chop block|clipping|trip/i.test(String(flag.infraction ?? ''))
+    && flag.team && play?.offenseTeamAbbr && canonicalTeam(flag.team) === canonicalTeam(play.offenseTeamAbbr)
+    && Number.isFinite(Number(flag.yards)) && distance != null && credited != null && credited - Number(flag.yards) < distance) return false;
   return endDown === 1;
 }
 
@@ -529,6 +542,9 @@ function buildInvolvementDelta(play, role, roleDetail, attributionRoles, fumble,
   const touchdown = play.scoring && !(play.narrative?.turnover && ['passer', 'receiver', 'rusher'].includes(role)) && (
     /touchdown|return td/i.test(description)
     || /touchdown|return-touchdown|return_td/.test(type)
+    // The runner or receiver who fell on his own fumble in the end zone keeps
+    // the score, though the row is filed as a recovery (W16 CIN at IND, J.Taylor).
+    || (role !== 'defense' && /\bFUMBLES\b(?: \([^)]*\))?(?: \[[^\]]*\])?, and recovers at [^.]*\.\s*TOUCHDOWN\b(?! NULLIFIED)/.test(authoritativeText(playText(play))))
   );
   // A row that is itself a two-point try. A touchdown row that also carries
   // its try ("... TOUCHDOWN. TWO-POINT CONVERSION ATTEMPT ...") is scored as
@@ -786,6 +802,10 @@ export function buildTeamDefensePlayDelta(play, detail = null) {
     if (credit.tackle) delta.def_st_tkl_solo = 1;
     if (credit.forced) delta.def_st_ff = 1;
     if (credit.recovered) delta.def_st_fum_rec = 1;
+    // The recovery run back is the coverage side's `fum_ret_yd` (W11 PIT at
+    // PHI, C.Bruener 2; W16 NE at NYJ, M.Moore 7).
+    const advance = credit.recovered ? Number(play?.narrative?.fumble?.returnYards) : 0;
+    if (advance) delta.fum_ret_yd = advance;
     if (credit.touchdown) delta.def_st_td = 1;
     return delta;
   }

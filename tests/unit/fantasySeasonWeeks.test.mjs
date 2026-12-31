@@ -7,6 +7,7 @@ import {
   getFantasyLeagueCurrentWeek,
   getFantasyLeagueMaxWeek,
   getSleeperCurrentWeek,
+  isOutsideNflRegularSeason,
   isPlayoffWeekUndecided,
 } from '../../src/utils/fantasySeasonWeeks.js';
 
@@ -45,6 +46,69 @@ test('shared fantasy week keeps historical leagues on their own snapshot', () =>
     state: { season: '2026', leg: 3, week: 3 },
     league: { season: '2025', settings: { last_scored_leg: 11 } },
   }), 12);
+});
+
+// Sleeper restarts postseason stats and schedules at week 1. Whether its state
+// restarts or continues, a regular-season league keeps its own week.
+const POST_STATES = [
+  ...[1, 2, 3, 4].map((week) => ({ season: '2026', season_type: 'post', season_start_date: '2026-09-09', leg: week, week, display_week: week })),
+  ...[19, 20, 21, 22].map((week) => ({ season: '2026', season_type: 'post', leg: week, week, display_week: week })),
+];
+const OFF_STATES = [0, 1].map((week) => ({ season: '2026', season_type: 'off', season_start_date: '2026-09-09', leg: week, week, display_week: week }));
+const JANUARY = Date.parse('2027-01-16T18:00:00Z');
+const ENDED_LEAGUE = { season: '2026', settings: { leg: 17, last_scored_leg: 17, playoff_week_start: 15, playoff_teams: 6 } };
+
+test('a postseason or offseason state never sets the week of a regular-season league', () => {
+  [...POST_STATES, ...OFF_STATES].forEach((state) => {
+    const label = `${state.season_type} week ${state.week}`;
+    assert.equal(getSleeperCurrentWeek(state, '2026'), null, label);
+    assert.equal(getFantasyCurrentWeek({ state, league: ENDED_LEAGUE, season: '2026', nowMs: JANUARY }), 17, label);
+
+    const withoutLeg = { ...ENDED_LEAGUE, settings: { ...ENDED_LEAGUE.settings, leg: undefined } };
+    assert.equal(getFantasyCurrentWeek({ state, league: withoutLeg, season: '2026', nowMs: JANUARY }), 17, label);
+  });
+});
+
+test('a league snapshot saved early in the season still resolves to its last week once the season is over', () => {
+  const septemberSnapshot = { ...ENDED_LEAGUE, settings: { ...ENDED_LEAGUE.settings, leg: 2, last_scored_leg: 1 } };
+  [...POST_STATES, ...OFF_STATES].forEach((state) => {
+    assert.equal(getFantasyCurrentWeek({ state, league: septemberSnapshot, season: '2026', nowMs: JANUARY }), 17);
+  });
+});
+
+test('an offseason state before the season starts keeps the league on its own week', () => {
+  const state = { season: '2027', season_type: 'off', week: 1, leg: 1, season_start_date: '2027-09-09' };
+  const league = { season: '2027', settings: { leg: 1, playoff_week_start: 15, playoff_teams: 6 } };
+  assert.equal(getFantasyCurrentWeek({ state, league, season: '2027', nowMs: Date.parse('2027-06-01T00:00:00Z') }), 1);
+});
+
+test('Matchups opens on the league week, not the display week, after the regular season', () => {
+  [...POST_STATES, ...OFF_STATES].forEach((state) => {
+    const currentWeek = getFantasyCurrentWeek({ state, league: ENDED_LEAGUE, season: '2026', nowMs: JANUARY });
+    assert.equal(getFantasyDisplayWeek({ state, currentWeek, season: '2026' }), 17);
+  });
+});
+
+test('historical leagues keep their own week during the postseason', () => {
+  POST_STATES.forEach((state) => {
+    assert.equal(getFantasyCurrentWeek({
+      season: '2025', state, league: { season: '2025', settings: { leg: 16, last_scored_leg: 16 } },
+    }), 16);
+  });
+});
+
+test('regular, preseason, and untyped states still set the week', () => {
+  const league = { season: '2026', settings: { leg: 2, last_scored_leg: 1 } };
+  ['regular', 'pre', undefined].forEach((season_type) => {
+    assert.equal(getFantasyCurrentWeek({ season: '2026', league, state: { season: '2026', season_type, leg: 3, week: 3 } }), 3);
+  });
+});
+
+test('only post and off states are outside the NFL regular season', () => {
+  assert.equal(isOutsideNflRegularSeason({ season_type: 'post' }), true);
+  assert.equal(isOutsideNflRegularSeason({ season_type: 'off' }), true);
+  ['regular', 'pre', undefined].forEach((season_type) => assert.equal(isOutsideNflRegularSeason({ season_type }), false));
+  assert.equal(isOutsideNflRegularSeason(null), false);
 });
 
 test('sleeper league ends at the final playoff week', () => {
@@ -108,4 +172,14 @@ test('a playoff week is undecided until every opponent is known or its first gam
   assert.equal(isPlayoffWeekUndecided(rows, upcoming, Date.parse('2026-12-25T01:20:00Z')), false);
   assert.equal(isPlayoffWeekUndecided([{ roster_id: 1, matchup_id: null }], upcoming, now), false);
   assert.equal(isPlayoffWeekUndecided(null, upcoming, now), false);
+});
+
+test('the NFL playoffs and offseason are outside the regular season at every week', () => {
+  for (const week of [1, 2, 3, 4]) {
+    assert.equal(isOutsideNflRegularSeason({ season_type: 'post', week }), true);
+  }
+  assert.equal(isOutsideNflRegularSeason({ season_type: 'off', week: 0 }), true);
+  assert.equal(isOutsideNflRegularSeason({ season_type: 'regular', week: 1 }), false);
+  assert.equal(isOutsideNflRegularSeason({ season_type: 'pre', week: 1 }), false);
+  assert.equal(isOutsideNflRegularSeason(null), false);
 });

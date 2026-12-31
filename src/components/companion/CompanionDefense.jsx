@@ -13,6 +13,7 @@ import {
   getDefenseRankingStatOption,
   getDefenseRankingStatOptions,
   getDefenseStatValue,
+  getUpcomingGames,
   normalizeDefenseRankingDir,
   normalizeDefenseRankingMode,
   normalizeDefenseRankingPosition,
@@ -21,6 +22,7 @@ import {
 } from '../../utils/defenseRankings.js';
 import { calcPoints } from '../../utils/scoringEngine.js';
 import { getCompanionInitials, getCompanionPlayerImageUrl, getNflTeamLogoUrl } from '../../utils/companionAssetVisuals.js';
+import { isOutsideNflRegularSeason } from '../../utils/fantasySeasonWeeks.js';
 import { isNflRegularSeasonStarted } from '../../utils/seasonAvailability.js';
 import { getTeamVisualTheme } from '../../utils/teamVisualTheme.js';
 import Modal from '../Modal.jsx';
@@ -146,24 +148,6 @@ function getDefenseSummaryText({ valueLabel, sort, dir, query }) {
   return `${valueLabel} - season to date - ${sortPhrase}${queryPhrase}`;
 }
 
-// Every remaining scheduled opponent for a team, read straight off the season
-// scheduleMap. A week absent from a team's entries is a bye, not a game.
-function getUpcomingGames(scheduleMap, team, currentWeek) {
-  if (!scheduleMap || !team) return [];
-  const afterWeek = Number.isFinite(currentWeek) ? currentWeek : 0;
-  const weeks = Object.keys(scheduleMap)
-    .map(Number)
-    .filter((week) => Number.isFinite(week) && week > afterWeek)
-    .sort((a, b) => a - b);
-  const games = [];
-  for (const week of weeks) {
-    const entry = scheduleMap[week]?.[team];
-    if (!entry?.opp) continue;
-    games.push({ week, opponent: entry.opp.toUpperCase(), home: Boolean(entry.home) });
-  }
-  return games;
-}
-
 // A contributor's own season line, independent of which defense they faced —
 // used for the "season average" shown beside their value against this defense.
 function getPlayerStatSeasonAverage(playerId, players, weeklyStats, mode, stat, scoringSettings) {
@@ -284,6 +268,7 @@ export default function CompanionDefense({
     loadSeasonStats,
     activeScoringSettings,
     currentFantasyWeek,
+    nflState,
   } = useSleeperBase();
   const { darkMode } = useTheme();
   const compactRows = useMediaQuery(COMPACT_ROW_QUERY);
@@ -361,8 +346,10 @@ export default function CompanionDefense({
   );
   const detailWeeks = useMemo(() => groupContributionsByWeek(selectedRow), [selectedRow]);
   const upcomingGames = useMemo(
-    () => getUpcomingGames(scheduleMap, selectedRow?.team, currentFantasyWeek),
-    [scheduleMap, selectedRow, currentFantasyWeek],
+    () => getUpcomingGames(scheduleMap, selectedRow?.team, currentFantasyWeek, {
+      regularSeasonOver: isOutsideNflRegularSeason(nflState),
+    }),
+    [scheduleMap, selectedRow, currentFantasyWeek, nflState],
   );
   const selectedTeamTheme = useMemo(
     () => (selectedRow ? getTeamVisualTheme(selectedRow.team, darkMode) : null),

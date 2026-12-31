@@ -11,6 +11,7 @@
 //     name: 'Feature name',      // modal list label
 //     description: '...',        // one sentence shown in the modal
 //     supersedes: ['older-id'],   // optional older features omitted when both versions are crossed
+//     digestOnly: true,          // optional: list in the modal only; steps must then be []
 //     steps: [{                  // interactive tour steps, in walk order
 //       route: { activeTab, companionView, ... } | null,  // applyRoute shape; null = stay on current view
 //       anchor: '[data-tour="..."]',   // CSS selector; resolver picks the visible match
@@ -822,6 +823,65 @@ export const WHATS_NEW = [
           body: 'Open Notifications to choose your teams, Sleeper leagues, alert types, and quiet hours. To follow one game, tap the bell in its box score.',
           placement: 'auto',
         }],
+      },
+    ],
+  },
+  {
+    version: '9.9.0',
+    title: 'Playoff Leagues',
+    features: [
+      {
+        id: 'playoff-leagues',
+        name: 'Playoff Leagues (Beta)',
+        description: 'Follow a Sleeper Playoff League with live round scores, the Chopped cut line, rosters, rankings, and the draft.',
+        steps: [{
+          route: { activeTab: 'fantasy', companionView: 'matchups' },
+          anchor: '[data-tour="league-switcher"]',
+          anchorMobile: '[data-tour="app-menu"]',
+          title: 'Add a Playoff League',
+          body: 'Open Switch League, find Playoff Leagues, and paste the league ID or link from Sleeper.',
+          placement: 'auto',
+        }],
+      },
+      {
+        id: 'play-insights',
+        name: 'Play insights',
+        description: 'See which play types each player gets, what the opponent allows on them, how receivers do in the slot and outside, and what each offense calls.',
+        steps: [{
+          route: { activeTab: 'fantasy', companionView: 'matchups' },
+          anchor: '[data-tour="matchup-player-insights"]',
+          anchorMobile: null,
+          title: 'See how a player is used',
+          body: 'Open a starter. When play data is available, the details show the play types they get, their role, and what this week\'s opponent allows.',
+          placement: 'auto',
+        }],
+      },
+      {
+        id: 'offensive-line-grades',
+        name: 'Offensive line',
+        description: 'Compare pass and run blocking on team pages, in the Heatmap, and beside the opposing defense in the player details.',
+        steps: [{
+          route: { activeTab: 'statistics', statisticsView: 'team', statisticsTeamId: 'KC' },
+          anchor: '[data-tour="statistics-team-tab-line"]',
+          anchorMobile: null,
+          title: 'Grade the offensive line',
+          body: 'Open O-line for pass and run blocking grades, league ranks, and the usual starters with their injury status.',
+          placement: 'auto',
+        }],
+      },
+      {
+        id: 'adjusted-defense',
+        name: 'Adjusted defense',
+        description: 'Rank all 32 defenses with a rating that corrects for the opponents they faced.',
+        digestOnly: true,
+        steps: [],
+      },
+      {
+        id: 'defense-idp-charts',
+        name: 'Defense and IDP charts',
+        description: 'See how team defenses and IDP players score each week, and how this week\'s opponent compares.',
+        digestOnly: true,
+        steps: [],
       },
     ],
   },

@@ -96,6 +96,10 @@ for (const [entryIndex, entry] of WHATS_NEW.entries()) {
     featureRecords.push({ feature, entryIndex, version: entry.version, location: featureLocation });
     requireText(feature.name, `${featureLocation}.name`);
     requireText(feature.description, `${featureLocation}.description`);
+    if (feature.digestOnly === true) {
+      if (!Array.isArray(feature.steps) || feature.steps.length > 0) fail(`${featureLocation}.steps`, 'must be an empty array when digestOnly is set');
+      continue;
+    }
     if (!Array.isArray(feature.steps) || feature.steps.length === 0) {
       fail(`${featureLocation}.steps`, 'must contain at least one step');
       continue;

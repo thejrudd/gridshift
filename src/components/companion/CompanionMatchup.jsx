@@ -3725,7 +3725,7 @@ function HeadToHeadRow({ mine, opp, bench, showStats = true, slotPos, emptyLabel
         </div>
 
       {/* Opponent — right (mirrored) */}
-      <div className="matchup-row-cell" data-hover-player={!bench && opp?.id ? opp.id : undefined}>
+      <div className="matchup-row-cell" data-hover-player={!bench && opp?.id ? opp.id : undefined} data-tour={tourAnchor ? 'matchup-player-insights' : undefined}>
         <MatchupPlayerRow
           showStats={showStats}
           player={opp}

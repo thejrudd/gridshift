@@ -280,3 +280,30 @@ test('Team stats endpoint validates input, caches ESPN, and maps teams to ESPN i
     server.close();
   }
 });
+
+test('team statistics keep the current season on the short cache through February', async () => {
+  let nowMs = Date.parse('2027-01-15T18:00:00Z');
+  const seasons = [];
+  const app = express();
+  app.use('/team-stats', createNflTeamStatsRouter({
+    now: () => nowMs,
+    fetcher: async (url) => {
+      seasons.push(Number(/seasons\/(\d+)/.exec(url)[1]));
+      return Response.json({});
+    },
+  }));
+  const server = app.listen(0);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/team-stats?team=BUF&season=`;
+    const readBoth = async () => {
+      assert.equal((await fetch(`${base}2026`)).status, 200);
+      assert.equal((await fetch(`${base}2025`)).status, 200);
+    };
+    await readBoth();
+    nowMs += 11 * 60_000;
+    await readBoth();
+    assert.deepEqual(seasons, [2026, 2025, 2026], 'only the current season is read again');
+  } finally {
+    await new Promise((resolve) => { server.close(resolve); });
+  }
+});

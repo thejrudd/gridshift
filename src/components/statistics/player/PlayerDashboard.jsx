@@ -9,6 +9,9 @@ import {
   seasonPlays,
 } from '../../../utils/playerSeason/dashboardModel.js';
 import { getTeamAbbr } from '../../../utils/liveScoringFeed.js';
+import { usePlayInsights } from '../../../hooks/usePlayInsights.js';
+import PlayMix from '../plays/PlayMix.jsx';
+import { SectionHead } from './DashboardParts.jsx';
 import { DashboardTipProvider } from './DashboardTip.jsx';
 import { OverviewTab, StatRail } from './OverviewTab.jsx';
 import { KickingTab, PassingTab, ReceivingTab, RushingTab } from './OffenseTabs.jsx';
@@ -72,6 +75,8 @@ export default function PlayerDashboard({
   });
   const seasonData = data.season;
   const team = seasonData?.team ?? getTeamAbbr(teamAbbr);
+  const insights = usePlayInsights({ season, enabled: group === 'QB' && activeTab === 'passing' });
+  const teamMix = insights?.teams[team]?.mix;
   const plays = useMemo(() => seasonPlays(seasonData), [seasonData]);
   const box = useMemo(() => seasonBox(seasonData), [seasonData]);
   // Sleeper's ID and position group, as the server resolved them, drive the ranks.
@@ -164,7 +169,17 @@ export default function PlayerDashboard({
           />
         );
       case 'passing':
-        return <PassingTab key={zoneJump ?? 'all'} plays={plays} box={box} team={team} people={seasonData.people} initialZone={zoneJump} listProps={listProps} />;
+        return (
+          <>
+            <PassingTab key={zoneJump ?? 'all'} plays={plays} box={box} team={team} people={seasonData.people} initialZone={zoneJump} listProps={listProps} />
+            {teamMix && (
+              <div className="player-dash-block">
+                <SectionHead title={`${team} play mix`} />
+                <PlayMix sides={[{ label: team, mix: teamMix }, { label: 'NFL', mix: insights.league }]} />
+              </div>
+            )}
+          </>
+        );
       case 'rushing':
         return <RushingTab plays={plays} box={box} group={group} team={team} jersey={jersey} listProps={listProps} />;
       case 'receiving':

@@ -1317,6 +1317,64 @@ test('Heatmap mobile shows future weeks by default and averages finalized games 
   await expect(sanFranciscoRow.locator('td').last()).toHaveText('9.40');
 });
 
+test('Heatmap blocking stats show season rates, the game numbers, and starters who are out', async ({ page }) => {
+  const game = (hits, dropbacks) => ({ dropbacks, sacked: 2, hits, rushAtt: 20, stuffed: 3, before: 30 });
+  let available = true;
+  await page.route('**/api/statistics/teams/offensive-line**', async (route) => {
+    if (!available) return route.fulfill({ status: 500, json: { ok: false, error: 'Blocking stats are unavailable right now.' } });
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/weeks')) {
+      return route.fulfill({ json: { ok: true, season: 2026, complete: true, teams: { SF: { 1: game(2, 10), 2: game(4, 40) }, LAR: { 1: game(5, 25), 2: game(6, 30) } } } });
+    }
+    const team = url.searchParams.get('team');
+    return route.fulfill({ json: {
+      ok: true, season: 2026, team, complete: true, games: 2, metrics: [],
+      starters: [{ id: '1', name: 'Left Tackle', starts: 2, through: 2 }, { id: '2', name: 'Right Guard', starts: 2, through: 2 }],
+      grades: { pass: [{ id: team, r: 1, letter: 'A' }], run: [{ id: team, r: 1, letter: 'B' }] },
+    } });
+  });
+  await page.route('https://site.api.espn.com/**/teams/*/roster*', (route) => route.fulfill({ json: { athletes: [
+    { position: 'offense', items: [{ id: '1', displayName: 'Left Tackle', position: { abbreviation: 'OT' } }] },
+    { position: 'injuredReserveOrOut', items: [{ id: '2', displayName: 'Right Guard', position: { abbreviation: 'G' } }] },
+  ] } }));
+  await page.route('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard*', (route) => {
+    const week = Number(new URL(route.request().url()).searchParams.get('week'));
+    return route.fulfill({ json: { events: week <= 3 ? [{
+      id: `blocking-week-${week}`,
+      date: `2026-09-${13 + (week - 1) * 7}T18:00:00.000Z`,
+      week: { number: week },
+      competitions: [{
+        status: { type: { completed: week <= 2 } },
+        competitors: [
+          { homeAway: 'away', team: { abbreviation: 'SF', id: '25' }, score: week <= 2 ? '20' : '' },
+          { homeAway: 'home', team: { abbreviation: 'LAR', id: '14' }, score: week <= 2 ? '17' : '' },
+        ],
+      }],
+    }] : [] } });
+  });
+
+  await page.goto('/fantasy/heatmap?stat=ol_qb_hit');
+  await dismissWhatsNew(page);
+  const row = page.locator('tbody tr').filter({ hasText: /^SF/ });
+  await expect(row.locator('td[data-heatmap-week="1"] div').first()).toHaveText('20.0');
+  await expect(row.locator('td').last()).toHaveText('12.0');
+
+  const dialog = page.getByRole('dialog', { name: 'Heatmap drilldown' });
+  await row.locator('td[data-heatmap-week="1"]').click();
+  await expect(dialog.getByRole('row', { name: /^QB hit %/ })).toHaveText(/20\.0%\s*20\.0%/);
+  await page.getByRole('button', { name: 'Close heatmap drilldown' }).click();
+  await row.locator('td[data-heatmap-week="3"]').click();
+  await expect(dialog.getByRole('heading', { name: '1 of 2 usual starters out' })).toBeVisible();
+  await expect(dialog.getByText('Right Guard')).toBeVisible();
+  await expect(dialog.getByText('Left Tackle')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close heatmap drilldown' }).click();
+
+  available = false;
+  await page.reload();
+  await expect(page.getByText('Blocking stats are unavailable right now.')).toBeVisible();
+  await expect(page.locator('.companion-heatmap-filter-toggle')).toBeVisible();
+});
+
 test('Heatmap matchup filters keep historical scores and drilldowns consistent', async ({ page }) => {
   test.setTimeout(45_000);
   const base = responsiveFixtureOverrides();

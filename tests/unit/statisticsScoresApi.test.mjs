@@ -92,7 +92,7 @@ test('Statistics Scores browser API does not serialize unsupported source names'
 test('Statistics Scores browser API does not serialize unsupported phase names', async () => {
   const request = await captureRequest(() => getStatisticsScoresGames({
     season: 2026,
-    phase: 'postseason',
+    phase: 'synthetic',
     source: 'balldontlie',
   }));
   assert.equal(request.url, '/api/statistics/scores/games?season=2026&source=balldontlie');

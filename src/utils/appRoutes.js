@@ -1,5 +1,7 @@
+import { PLAYOFF_LEAGUE_VIEWS, isPlayoffLeagueId } from './playoffLeague/playoffLeagueFormat.js';
+
 const PREDICTIONS_VIEWS = new Set(['predictions', 'playoffs']);
-const FANTASY_VIEWS = new Set(['rosters', 'rankings', 'matchups', 'schedule', 'injuries', 'heatmap', 'defenses', 'scoring']);
+const FANTASY_VIEWS = new Set(['rosters', 'rankings', 'matchups', 'schedule', 'injuries', 'heatmap', 'defenses', 'scoring', 'playoff-league']);
 const FANTASY_VIEW_ALIASES = new Map([
   ['roster', 'rosters'],
   ['league', 'rosters'],
@@ -62,6 +64,8 @@ const DEFAULT_ROUTE = {
   statisticsScheduleFilter: null,
   statisticsScheduleGameId: null,
   companionView: 'matchups',
+  playoffLeagueId: null,
+  playoffLeagueView: null,
   leagueView: 'standings',
   rankingsPosition: null,
   rankingsRosterId: null,
@@ -94,6 +98,7 @@ const DEFAULT_ROUTE = {
   heatmapTeamSort: null,
   heatmapUseTeamColors: null,
   heatmapVegasView: null,
+  heatmapReceiverRole: null,
   defenseMode: null,
   defensePosition: null,
   defenseStat: null,
@@ -418,7 +423,10 @@ export function normalizeAppRoute(route = {}) {
 
   if (activeTab === 'fantasy') {
     const legacyWaiversRoute = route.companionView === 'waivers' || route.companionView === 'waiver';
-    const companionView = normalizeCompanionView(route.companionView);
+    const requestedView = normalizeCompanionView(route.companionView);
+    const companionView = requestedView === 'playoff-league' && !isPlayoffLeagueId(route.playoffLeagueId)
+      ? DEFAULT_ROUTE.companionView
+      : requestedView;
     const normalized = {
       ...DEFAULT_ROUTE,
       activeTab: 'fantasy',
@@ -448,6 +456,12 @@ export function normalizeAppRoute(route = {}) {
       normalized.matchupRosterId = normalizePlayerId(route.matchupRosterId);
     }
 
+    // A Playoff League is read by ID and never becomes the selected league.
+    if (companionView === 'playoff-league') {
+      normalized.playoffLeagueId = String(route.playoffLeagueId);
+      normalized.playoffLeagueView = normalizeLowerToken(route.playoffLeagueView, new Set(PLAYOFF_LEAGUE_VIEWS), null);
+    }
+
     if (companionView === 'injuries') {
       normalized.injuriesPlayerId = normalizePlayerId(route.injuriesPlayerId);
     }
@@ -468,7 +482,7 @@ export function normalizeAppRoute(route = {}) {
       normalized.heatmapFutureOpponents = normalizeBooleanFlag(route.heatmapFutureOpponents) ?? '1';
       normalized.heatmapPosition = normalizePosition(route.heatmapPosition);
       normalized.heatmapDefensePosition = normalizePosition(route.heatmapDefensePosition);
-      normalized.heatmapStatMode = normalizeLowerToken(route.heatmapStatMode, new Set(['pts', 'pts_allowed', 'rec_yd', 'rush_yd', 'pass_td', 'rec_td', 'rush_td', 'total_td', 'pass_sack', 'pass_int', 'game_score', 'vegas_odds']), 'pts');
+      normalized.heatmapStatMode = normalizeLowerToken(route.heatmapStatMode, new Set(['pts', 'pts_allowed', 'rec_yd', 'rush_yd', 'pass_td', 'rec_td', 'rush_td', 'total_td', 'pass_sack', 'pass_int', 'ol_qb_hit', 'ol_before_contact', 'game_score', 'vegas_odds']), 'pts');
       normalized.heatmapDefenseStatMode = normalizeLowerToken(route.heatmapDefenseStatMode, new Set(['pts', 'pts_allowed', 'sack', 'int', 'def_td', 'safe', 'tkl_loss', 'qb_hit', 'idp_sack', 'idp_int', 'idp_ff', 'idp_tkl_loss', 'idp_pd', 'idp_qbhit', 'idp_def_td']), 'pts');
       normalized.heatmapScope = normalizeLowerToken(route.heatmapScope, new Set(['overall', 'week', 'team']), 'overall');
       normalized.heatmapLocation = normalizeLowerToken(route.heatmapLocation, new Set(['all', 'home', 'away']), 'all');
@@ -477,6 +491,7 @@ export function normalizeAppRoute(route = {}) {
       normalized.heatmapTeamSort = normalizeLowerToken(route.heatmapTeamSort, new Set(['alpha', 'conf', 'division']), 'alpha');
       normalized.heatmapUseTeamColors = normalizeBooleanFlag(route.heatmapUseTeamColors) ?? '0';
       normalized.heatmapVegasView = normalizeLowerToken(route.heatmapVegasView, new Set(['spread', 'ou']), 'spread');
+      normalized.heatmapReceiverRole = normalizeLowerToken(route.heatmapReceiverRole, new Set(['all', 'slot', 'outside']), 'all');
     }
 
     if (companionView === 'defenses') {
@@ -631,6 +646,8 @@ export function parseAppRoute(pathname = '/', search = '') {
       return normalizeAppRoute({
         activeTab: 'fantasy',
         companionView: subview,
+        playoffLeagueId: parseQueryValue(searchParams, 'league'),
+        playoffLeagueView: parseQueryValue(searchParams, 'view'),
         rankingsPosition: parseQueryValue(searchParams, 'pos'),
         rankingsRosterId: parseQueryValue(searchParams, 'team'),
         rankingsQuery: parseQueryValue(searchParams, 'q'),
@@ -663,6 +680,7 @@ export function parseAppRoute(pathname = '/', search = '') {
         heatmapTeamSort: parseQueryValue(searchParams, 'teams'),
         heatmapUseTeamColors: parseQueryValue(searchParams, 'colors'),
         heatmapVegasView: parseQueryValue(searchParams, 'odds'),
+        heatmapReceiverRole: parseQueryValue(searchParams, 'role'),
         defenseMode: parseQueryValue(searchParams, 'mode'),
         defensePosition: parseQueryValue(searchParams, 'pos'),
         defenseStat: parseQueryValue(searchParams, 'stat'),
@@ -717,6 +735,7 @@ export function parseAppRoute(pathname = '/', search = '') {
         heatmapTeamSort: parseQueryValue(searchParams, 'teams'),
         heatmapUseTeamColors: parseQueryValue(searchParams, 'colors'),
         heatmapVegasView: parseQueryValue(searchParams, 'odds'),
+        heatmapReceiverRole: parseQueryValue(searchParams, 'role'),
         defenseMode: parseQueryValue(searchParams, 'mode'),
         defensePosition: parseQueryValue(searchParams, 'pos'),
         defenseStat: parseQueryValue(searchParams, 'stat'),
@@ -836,6 +855,12 @@ export function buildAppPath(route) {
           ['team', normalized.matchupRosterId],
         ])}`;
       }
+      if (normalized.companionView === 'playoff-league') {
+        return `${basePath}${buildQueryString([
+          ['league', normalized.playoffLeagueId],
+          ['view', normalized.playoffLeagueView],
+        ])}`;
+      }
       if (normalized.companionView === 'injuries') {
         return `${basePath}${buildQueryString([
           ['player', normalized.injuriesPlayerId],
@@ -869,6 +894,7 @@ export function buildAppPath(route) {
           ['teams', normalized.heatmapTeamSort !== 'alpha' ? normalized.heatmapTeamSort : null],
           ['colors', normalized.heatmapUseTeamColors !== '0' ? normalized.heatmapUseTeamColors : null],
           ['odds', normalized.heatmapVegasView !== 'spread' ? normalized.heatmapVegasView : null],
+          ['role', normalized.heatmapReceiverRole !== 'all' ? normalized.heatmapReceiverRole : null],
         ])}`;
       }
       if (normalized.companionView === 'defenses') {
@@ -951,6 +977,8 @@ export function isSameAppRoute(a, b) {
     && left.statisticsScheduleFilter === right.statisticsScheduleFilter
     && left.statisticsScheduleGameId === right.statisticsScheduleGameId
     && left.companionView === right.companionView
+    && left.playoffLeagueId === right.playoffLeagueId
+    && left.playoffLeagueView === right.playoffLeagueView
     && left.leagueView === right.leagueView
     && left.rankingsPosition === right.rankingsPosition
     && left.rankingsRosterId === right.rankingsRosterId
@@ -983,6 +1011,7 @@ export function isSameAppRoute(a, b) {
     && left.heatmapTeamSort === right.heatmapTeamSort
     && left.heatmapUseTeamColors === right.heatmapUseTeamColors
     && left.heatmapVegasView === right.heatmapVegasView
+    && left.heatmapReceiverRole === right.heatmapReceiverRole
     && left.defenseMode === right.defenseMode
     && left.defensePosition === right.defensePosition
     && left.defenseStat === right.defenseStat

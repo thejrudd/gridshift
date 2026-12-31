@@ -6,6 +6,7 @@ import {
   groupBdlPlaysIntoDrives,
   normalizeBdlScoreboardGame,
   normalizeBdlScoreboardSeason,
+  overlayBdlScoreboardWeek,
   normalizeBdlScoreboardWeek,
 } from '../../src/utils/balldontlieNflScoreboard.js';
 import {
@@ -194,7 +195,7 @@ test('honors numeric BALLDONTLIE season types before using date inference', () =
   assert.equal(regular.metadata.totalGames, 1);
 });
 
-test('keeps postseason games out of both preseason and regular-season boards', () => {
+test('keeps an undated-round postseason game out of the preseason board and the regular weeks', () => {
   const playoff = { ...game, id: 7301, date: '2027-01-16T01:00:00.000Z', postseason: true };
 
   const preseason = normalizeBdlScoreboardSeason(
@@ -207,8 +208,41 @@ test('keeps postseason games out of both preseason and regular-season boards', (
   );
 
   assert.equal(preseason.metadata.totalGames, 0);
-  assert.equal(regular.metadata.totalGames, 0);
+  assert.ok(regular.weeks.filter((week) => week.phase === NFL_SEASON_PHASES.REGULAR)
+    .every((week) => week.games.length === 0));
 });
+
+[4, 5].forEach((superBowlWeek) => test(`adds all four playoff rounds after Week 18 with the Super Bowl in feed week ${superBowlWeek}`, () => {
+  const playoff = (id, week, away, home) => ({
+    ...game, id, week, season_type: 3, postseason: true, date: `2027-01-${10 + week}T20:00:00.000Z`,
+    visitor_team: { abbreviation: away }, home_team: { abbreviation: home },
+  });
+  const season = normalizeBdlScoreboardSeason({ games: [
+    playoff(1, 1, 'BUF', 'JAX'),
+    playoff(2, 2, 'BUF', 'DEN'),
+    playoff(3, 3, 'NE', 'DEN'),
+    playoff(4, superBowlWeek, 'SEA', 'NE'),
+    playoff(5, 4, 'NFC', 'AFC'),
+    playoff(6, 2, 'TBD', 'SEA'),
+  ] }, { season: 2026, phase: NFL_SEASON_PHASES.REGULAR });
+
+  assert.deepEqual(
+    season.weeks.slice(18).map((week) => [week.id, week.week, week.shortLabel, week.phase, week.games.map((entry) => entry.bdlGameId)]),
+    [
+      ['wc', 19, 'WC', 'postseason', ['1']],
+      ['div', 20, 'DIV', 'postseason', ['2']],
+      ['conf', 21, 'CONF', 'postseason', ['3']],
+      ['sb', 22, 'SB', 'postseason', ['4']],
+    ],
+  );
+  assert.ok(season.weeks.slice(0, 18).every((week) => week.games.length === 0));
+
+  const live = overlayBdlScoreboardWeek(season, { games: [
+    { ...playoff(4, superBowlWeek, 'SEA', 'NE'), status: 'Final', visitor_team_score: 29, home_team_score: 13 },
+  ] }, 22);
+  assert.equal(live.weeks.at(-1).games[0].score.away, 29);
+  assert.equal(live.weeks[18].games.length, 1);
+}));
 
 test('separates HOF and Preseason Week 1 by date and venue when raw week values collide', () => {
   const season = normalizeBdlScoreboardSeason({ games: [

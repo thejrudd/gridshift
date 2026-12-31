@@ -1,4 +1,5 @@
 import express from 'express';
+import { getCurrentSeason } from '../src/utils/espnPlayerFetch.js';
 
 // ESPN core API team statistics — season totals and per-game values for one
 // NFL team (third-down and red-zone rates, time of possession, turnover
@@ -98,7 +99,7 @@ export function createNflTeamStatsRouter({ fetcher = fetch, now = () => Date.now
           stats: flattenEspnTeamStatistics(payload),
           fetchedAt: new Date(now()).toISOString(),
         };
-        const currentSeason = new Date(now()).getFullYear();
+        const currentSeason = getCurrentSeason(new Date(now()));
         const ttl = season >= currentSeason ? CURRENT_SEASON_TTL_MS : PAST_SEASON_TTL_MS;
         cache.set(key, { entry, expiresAt: now() + ttl });
         return entry;

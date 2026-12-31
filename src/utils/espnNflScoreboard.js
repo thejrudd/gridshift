@@ -1,5 +1,14 @@
 import { NFL_SCOREBOARD_TIME_ZONE } from './statisticsScoresGrouping.js';
 import { reconcileProviderClockAnchor } from './providerAnchoredGameClock.js';
+import {
+  POSTSEASON_PHASE,
+  POSTSEASON_ROUNDS,
+  fetchPostseasonRoundScoreboard,
+  getSeasonWeekRound,
+  hasPostseasonStarted,
+  isPlayoffMatchup,
+  toSeasonWeek,
+} from './nflPostseason.js';
 
 const ESPN_NFL_SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
 
@@ -11,6 +20,7 @@ export const NFL_SEASON_PHASES = Object.freeze({
 export const ESPN_SEASON_TYPES = Object.freeze({
   [NFL_SEASON_PHASES.PRESEASON]: 1,
   [NFL_SEASON_PHASES.REGULAR]: 2,
+  [POSTSEASON_PHASE]: 3,
 });
 
 export const PRESEASON_WEEK_COUNT = 4;
@@ -221,7 +231,18 @@ function getSeasonCalendar(payload, phase) {
   return calendar.find((entry) => String(entry?.value) === String(ESPN_SEASON_TYPES[phase]))?.entries ?? [];
 }
 
+function normalizePostseasonWeek(payload, weekNumber, { id, label, shortLabel }) {
+  const games = (payload?.events ?? [])
+    .map((event) => normalizeEspnScoreboardEvent(event, { phase: POSTSEASON_PHASE }))
+    .filter((game) => game && isPlayoffMatchup(game.away.id, game.home.id))
+    .sort((left, right) => Date.parse(left.kickoff) - Date.parse(right.kickoff));
+  return { id, week: weekNumber, label, shortLabel, phase: POSTSEASON_PHASE, dateRange: null, games };
+}
+
+// `weekNumber` is the season week: playoff rounds are 19–22 (nflPostseason.js).
 function normalizeWeek(payload, weekNumber, phase) {
+  const round = getSeasonWeekRound(weekNumber);
+  if (round) return normalizePostseasonWeek(payload, weekNumber, round);
   const calendarEntry = getSeasonCalendar(payload, phase)[weekNumber - 1];
   const fallback = phase === NFL_SEASON_PHASES.PRESEASON
     ? PRESEASON_WEEK_FALLBACKS[weekNumber - 1] ?? {
@@ -252,10 +273,17 @@ export function normalizeEspnScoreboardSeason(payloads, {
   season = new Date().getFullYear(),
   phase = NFL_SEASON_PHASES.PRESEASON,
   observedAt,
+  // One scoreboard per playoff round, in order. A round with no decided
+  // matchup is left out.
+  postseasonPayloads = [],
 } = {}) {
   const entries = Array.isArray(payloads) ? payloads : [];
-  const weeks = entries.map((payload, index) => {
-    const week = normalizeWeek(payload, index + 1, phase);
+  const weeks = [
+    ...entries.map((payload, index) => normalizeWeek(payload, index + 1, phase)),
+    ...postseasonPayloads
+      .map((payload, index) => normalizeWeek(payload, toSeasonWeek(index + 1), phase))
+      .filter((week) => week.games.length > 0),
+  ].map((week) => {
     if (observedAt == null) return week;
     return {
       ...week,
@@ -290,14 +318,17 @@ export async function fetchEspnScoreboardWeek({
     throw new Error('A valid NFL season, phase, and week are required.');
   }
 
-  const params = new URLSearchParams({
-    seasontype: String(seasonType),
-    week: String(week),
-    dates: String(season),
-  });
-  const response = await fetcher(`${ESPN_NFL_SCOREBOARD_URL}?${params}`, { signal });
-  if (!response?.ok) throw new Error(`ESPN scoreboard request failed (${response?.status ?? 'unknown'}).`);
-  return response.json();
+  const fetchWeek = async (feedWeek) => {
+    const params = new URLSearchParams({
+      seasontype: String(seasonType),
+      week: String(feedWeek),
+      dates: String(season),
+    });
+    const response = await fetcher(`${ESPN_NFL_SCOREBOARD_URL}?${params}`, { signal });
+    if (!response?.ok) throw new Error(`ESPN scoreboard request failed (${response?.status ?? 'unknown'}).`);
+    return response.json();
+  };
+  return phase === POSTSEASON_PHASE ? fetchPostseasonRoundScoreboard(week, fetchWeek) : fetchWeek(week);
 }
 
 export async function fetchEspnPreseason({
@@ -324,13 +355,16 @@ export async function fetchEspnPreseason({
   });
 }
 
+/** Weeks 1–18, then each playoff round whose matchups are set. */
 export async function fetchEspnRegularSeason({
   season,
   fetcher = fetch,
   signal,
+  nowMs = Date.now(),
 } = {}) {
-  const payloads = await Promise.all(
-    Array.from({ length: REGULAR_WEEK_COUNT }, (_, index) => (
+  const rounds = hasPostseasonStarted(season, nowMs) ? POSTSEASON_ROUNDS : [];
+  const [payloads, postseasonPayloads] = await Promise.all([
+    Promise.all(Array.from({ length: REGULAR_WEEK_COUNT }, (_, index) => (
       fetchEspnScoreboardWeek({
         season,
         week: index + 1,
@@ -338,13 +372,17 @@ export async function fetchEspnRegularSeason({
         fetcher,
         signal,
       })
-    )),
-  );
+    ))),
+    Promise.all(rounds.map(({ round }) => (
+      fetchEspnScoreboardWeek({ season, week: round, phase: POSTSEASON_PHASE, fetcher, signal })
+    ))),
+  ]);
 
   return normalizeEspnScoreboardSeason(payloads, {
     season,
     phase: NFL_SEASON_PHASES.REGULAR,
     observedAt: Date.now(),
+    postseasonPayloads,
   });
 }
 

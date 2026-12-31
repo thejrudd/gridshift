@@ -8,6 +8,10 @@
 //     from already-archived game details or SQLite week rows before hitting
 //     BALLDONTLIE, and completed snapshots are gzipped in SQLite with ETag
 //     and public Cache-Control headers.
+//
+//   GET /plays?season=2026
+//     Every team's play mix, adjusted ratings, and what it allows by play
+//     type, and every QB, RB, WR, and TE's own splits (playInsightsService.js).
 
 import express from 'express';
 import process from 'node:process';
@@ -518,6 +522,24 @@ export function createTeamSeasonRouter(options = {}) {
       return res.status(status).set('Cache-Control', 'no-store').json({
         ok: false,
         error: status >= 500 ? 'The depth chart is unavailable right now.' : error.message,
+      });
+    }
+  });
+  router.get('/plays', async (req, res) => {
+    try {
+      if (!options.playInsights) return res.set('Cache-Control', 'no-store').json({ ok: true, available: false });
+      const result = await options.playInsights.seasonWithMeta(req.query);
+      return sendCachedJson(req, res, {
+        payload: result.snapshot ? null : result.payload,
+        gzipBody: result.snapshot?.bodyGz ?? null,
+        etag: result.snapshot?.etag ?? null,
+        cacheControl: seasonCacheControl(result.season, { complete: result.complete, nowMs: now() }),
+      });
+    } catch (error) {
+      const status = error.statusCode ?? 500;
+      return res.status(status).set('Cache-Control', 'no-store').json({
+        ok: false,
+        error: status >= 500 ? 'Play type data is unavailable right now.' : error.message,
       });
     }
   });

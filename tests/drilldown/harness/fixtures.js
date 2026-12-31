@@ -48,12 +48,12 @@ export function buildFixture({ phase = 'pregame', source = 'balldontlie', bench 
     scheduleMap[week] = games;
   }
 
-  const players = { receiver: { full_name: 'Test Receiver', position: 'WR', team: 'CIN', years_exp: 5 } };
+  const players = { receiver: { full_name: 'Test Receiver', position: 'WR', team: 'CIN', years_exp: 5, depth_chart_position: 'SWR' } };
   const weeklyStats = {};
   TEAMS.forEach((team) => {
     ['WR', 'WR', 'RB', 'TE', 'QB'].forEach((position, index) => {
       const id = `${team}-${position}-${index}`;
-      players[id] = { full_name: `${team} ${position} ${index}`, position, team, depth_chart_order: 1 };
+      players[id] = { full_name: `${team} ${position} ${index}`, position, team, depth_chart_order: 1, depth_chart_position: position === 'WR' ? ['SWR', 'LWR'][index] : position };
       weeklyStats[id] = Array.from({ length: WEEK - 1 }, (unused, offset) => ({
         week: offset + 1,
         team,
@@ -141,6 +141,25 @@ export function buildFixture({ phase = 'pregame', source = 'balldontlie', bench 
       },
     },
   };
+}
+
+const POSITION_PROJECTIONS = {
+  QB: { projected: 18.6, projectedStats: { pass_yd: 252, pass_td: 1.8, pass_int: 0.6, rush_yd: 14 } },
+  RB: { projected: 14.2, projectedStats: { rush_yd: 68, rush_td: 0.5, rec: 2.4, rec_yd: 20 } },
+  TE: { projected: 11.4, projectedStats: { rec: 4.6, rec_yd: 50, rec_td: 0.3 } },
+};
+
+/** Features one of the league's other players on the same team, with his own season. */
+export function applyPosition(fixture, position) {
+  const { players } = fixture.sleeper;
+  const playerId = Object.keys(players).find(id => id.startsWith(`CIN-${position}-`));
+  const { enrichedPlayer } = fixture.props;
+  Object.assign(fixture.props, {
+    playerId,
+    projection: { ...fixture.props.projection, min: null, max: null, ...POSITION_PROJECTIONS[position] },
+    benchComparison: null,
+    enrichedPlayer: { ...enrichedPlayer, rank: { ...enrichedPlayer.rank, posLabel: position }, opponentFantasyContext: { ...enrichedPlayer.opponentFantasyContext, position } },
+  });
 }
 
 export const DEFENDER_SCORING = {

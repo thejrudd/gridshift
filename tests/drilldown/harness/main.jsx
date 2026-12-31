@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import '../../../src/index.css';
 import PlayerMatchupBreakdown from '../../../src/components/companion/PlayerMatchupBreakdown.jsx';
-import { applyDefender, buildFixture } from './fixtures.js';
+import { applyDefender, applyPosition, buildFixture } from './fixtures.js';
 
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
@@ -13,6 +13,10 @@ const fixture = buildFixture({
   sparse: params.get('sparse') === '1',
   dip: params.get('dip') === '1',
 });
+// ?position=QB|RB|TE features that position instead of the receiver.
+if (params.get('position')) applyPosition(fixture, params.get('position'));
+// ?week=bye or unknown removes this week's opponent.
+if (params.get('week')) fixture.props.enrichedPlayer = { ...fixture.props.enrichedPlayer, oppTeam: params.get('week') === 'bye' ? 'BYE' : null };
 // ?status=Q tags the player with an injury designation.
 if (params.get('status')) fixture.props.enrichedPlayer = { ...fixture.props.enrichedPlayer, availabilityStatus: params.get('status') };
 // ?defense=1 lists the player as Sleeper lists a team defense: no full_name.

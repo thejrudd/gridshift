@@ -6,6 +6,8 @@
 // ESPN traffic through its throttled upstream client while the browser passes
 // window.fetch.
 
+import { getPostseasonRound, SUPER_BOWL_ROUND } from './nflPostseason.js';
+
 export const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl';
 export const ESPN_CORE = 'https://sports.core.api.espn.com/v2/sports/football/leagues/nfl';
 
@@ -180,10 +182,9 @@ export async function fetchPlayerCareerStatsRaw(fetchImpl, playerId, { currentSe
 
 // ── Schedule metadata ─────────────────────────────────────────────────────────
 
-// Playoff week number → round label
+// ESPN playoff week number → round label
 function playoffRoundLabel(weekNum) {
-  // Week 4 is the bye between Conference Championships and the Super Bowl
-  return { 1: 'Wild Card', 2: 'Divisional', 3: 'Conf. Champ.', 5: 'Super Bowl' }[weekNum] ?? 'Playoffs';
+  return { 1: 'Wild Card', 2: 'Divisional', 3: 'Conf. Champ.', [SUPER_BOWL_ROUND]: 'Super Bowl' }[getPostseasonRound(weekNum)] ?? 'Playoffs';
 }
 
 // Build an eventId → meta map from a site-API schedule response

@@ -18,6 +18,7 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Prediction picks, playoff seeding, and share cards | [Predictions And Share Cards](#predictions-and-share-cards) |
 | Live layer in Matchups (replay bar, win chance chart, scoring plays, hover cards) | [Fantasy Live](#fantasy-live) |
 | Rostered weekly injuries and player designations | [Fantasy Injuries](#fantasy-injuries) |
+| Sleeper Playoff Leagues (Points and Chopped) | [[Playoff Leagues]] |
 | Season-long fantasy pairings by week | [Fantasy Schedule](#fantasy-schedule) |
 | Current-season fantasy playoff race, clinch marks, and live bracket (League Standings) | [[League Playoffs]] |
 | NFL scoreboard, box scores, play-by-play visuals | [Statistics Scores And NFL Plays](#statistics-scores-and-nfl-plays) |
@@ -29,7 +30,7 @@ Routing table: match the task to a section, open the listed files, and read the 
 | Statistics Standings seeds, clinch marks, Playoff Picture tab | [[Playoff Picture]] |
 | ESPN player search, profiles, stat tables | [ESPN Player Data And Profiles](#espn-player-data-and-profiles) |
 | Player page tabs: Overview, position tabs, Every play | [Statistics Player Dashboard](#statistics-player-dashboard) |
-| Team page: Season / Players (position leaders, stat tables) / Depth / League tabs | [Statistics Team Dashboard](#statistics-team-dashboard) |
+| Team page: Season / Players (position leaders, stat tables) / Depth / O-line / League tabs | [Statistics Team Dashboard](#statistics-team-dashboard) |
 | Fantasy point calculation or projections | [Scoring And Projections](#scoring-and-projections) |
 | Compare tab panels | [Compare Tab](#compare-tab) |
 | Trade values, proposals, picks, KTC, IDP | [Trade Value, Picks, And KTC](#trade-value-picks-and-ktc) |
@@ -147,6 +148,7 @@ The live layer inside Fantasy Matchups (the separate Live tab was retired; `/fan
 | `src/components/companion/TeamScoringDrilldown.jsx` / `.css` | Team scoring drilldown from a team scorecard (Projection board / Scoreboard / Beat or missed) |
 | `src/components/companion/matchup/MatchupPointSourcesCard.jsx`, `src/utils/matchupPointSources.js` | Scorecard hover card: points by position (projected pregame, scored so far live, official vs projection final), summing to the masthead total |
 | `src/utils/defensiveScoringMatchup.js`, `src/components/companion/drilldown/DefensiveMatchup.jsx` | Player drilldown for team defenses and IDP: scoring groups, week breakdown, opponent ranks and tiers |
+| `src/components/companion/drilldown/PlayProfile.jsx`, `src/utils/playTypes/` | Player drilldown Play profile, receiver roles, play mix, adjusted defense: [[Play Types]] |
 | `src/utils/teamScoringDrilldownModel.js` | Team drilldown model: lineup spots, grouped projected/actual categories, totals matching the masthead |
 | `src/utils/livePlaysFeed.js` | Starter roles over the shared actor matcher, feed events, play → 0..1 game progress (`getPlayProgress()`); play normalization, actor matching, ordering, clock maths, and stat deltas come from `playByPlay/` |
 | `scripts/play-feed-audit.mjs` (`npm run audit:plays`) | Rebuilds completed weeks' stat lines from the play feed and diffs them against official stats; read [[Play Feed Audit]] before changing play parsing or pricing |
@@ -172,7 +174,7 @@ Rules: the current NFL week and earlier weeks of that season (finished weeks loa
 | `src/api/playerDesignationsApi.js` | Browser request to the fixed server designation route |
 | `server/playerDesignationHandlers.js` | Query validation, actionable-row sanitization, unified all-32-teams 32-page snapshot filtered in memory |
 
-Rules: Sleeper roster status and BALLDONTLIE weekly status remain separate evidence. Match designations only through unique name + canonical NFL team + compatible position-family identity. A missing or `null` designation is unknown, including on bye weeks. `starter` and `did_not_play` are postgame facts, never projections. The current season/week comes only from Sleeper `/state/nfl`.
+Rules: Sleeper roster status and BALLDONTLIE weekly status remain separate evidence. Match designations only through unique name + canonical NFL team + compatible position-family identity. A missing or `null` designation is unknown, including on bye weeks. `starter` and `did_not_play` are postgame facts, never projections. The current season/week comes only from Sleeper `/state/nfl`. Outside the regular season (`season_type` `post` or `off`), the page shows one message and requests no designations, because Sleeper restarts its week at 1.
 
 ## Fantasy Schedule
 
@@ -184,7 +186,7 @@ Rules: Sleeper roster status and BALLDONTLIE weekly status remain separate evide
 | `src/utils/appRoutes.js` | `scheduleMode`, `scheduleWeek`, `scheduleRosterId` |
 | `src/index.css` | `.companion-schedule-*` table, pair, and week-group styles |
 
-Rules: the view fetches weeks 1 through the last regular-season week once per league/season and caches the result; playoff weeks are never fetched or seeded here. Its default current week comes from `useSleeperLeague().currentFantasyWeek`, which is backed by the shared live Sleeper `/state/nfl` snapshot with a selected-league fallback. A week the provider has not returned is pending, a week returned without this roster is unscheduled, and a single-sided group is a bye — the three are distinct and none of them renders as another. A matchup is only treated as played when it is behind the league's current week and a side has an official score from `getOfficialMatchupRowPoints()` (Sleeper `custom_points` replaces `points`), because unscored rows read 0. Past rows show the opponent's record and PPG entering that week, plus the result when scored; their Edge is the pregame PPG gap. Week 1 starts at 0–0 and has no prior PPG or Edge. If any earlier matchup is missing or unscored, historical values remain unavailable rather than partial. Other current and future rows use the latest roster summaries, and completed scores are labeled explicitly as points for/against.
+Rules: the view fetches weeks 1 through the last regular-season week once per league/season and caches the result; playoff weeks are never fetched or seeded here. Its default current week comes from `useSleeperLeague().currentFantasyWeek`, which is backed by the shared live Sleeper `/state/nfl` snapshot with a selected-league fallback. The state week counts only in the regular season and preseason; in `post` and `off` the league stays on its last week (`src/utils/fantasySeasonWeeks.js`). A week the provider has not returned is pending, a week returned without this roster is unscheduled, and a single-sided group is a bye — the three are distinct and none of them renders as another. A matchup is only treated as played when it is behind the league's current week and a side has an official score from `getOfficialMatchupRowPoints()` (Sleeper `custom_points` replaces `points`), because unscored rows read 0. Past rows show the opponent's record and PPG entering that week, plus the result when scored; their Edge is the pregame PPG gap. Week 1 starts at 0–0 and has no prior PPG or Edge. If any earlier matchup is missing or unscored, historical values remain unavailable rather than partial. Other current and future rows use the latest roster summaries, and completed scores are labeled explicitly as points for/against.
 
 ## League Playoffs
 
@@ -401,6 +403,8 @@ Read first: [[Team Dashboard]]. It reuses the player dashboard's components and 
 | `src/components/statistics/team/TeamDashboard.jsx` | Season picker, fantasy switch, tabs, name linking, game and player navigation |
 | `src/components/statistics/team/TeamTop.jsx` | Position leader cards and the depth chart (formation and table) |
 | `src/components/statistics/team/TeamTabs.jsx`, `TeamCharts.jsx` | Season, Players, League tabs; results tape, quarter bars and scoring filters, drive bars, trends, spark bars |
+| `server/offensiveLineHandlers.js`, `src/utils/teamSeason/offensiveLineModel.js`, `src/hooks/useOffensiveLine.js`, `src/components/statistics/team/OffensiveLineTab.jsx`, `src/components/companion/HeatmapBlocking.jsx`, `src/components/companion/drilldown/LineMatchup.jsx` | O-line tab, the Heatmap's blocking stats and line details, and the player drilldown's Line matchup: blocking grades and usual starters (Sleeper stats, no key) |
+| `server/playInsightsService.js`, `src/components/statistics/plays/` | Play mix and Adjusted defense: [[Play Types]] |
 | `src/index.css` (`.team-dash-*`) | Team dashboard styles |
 
 ## Scoring And Projections

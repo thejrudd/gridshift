@@ -12,6 +12,7 @@ const COMPANION_TITLES = {
   heatmap: 'Fantasy Heatmap',
   defenses: 'Fantasy Defense',
   scoring: 'Fantasy Scoring',
+  'playoff-league': 'Fantasy Playoff League',
 };
 
 const COMPANION_DESCRIPTIONS = {
@@ -22,6 +23,7 @@ const COMPANION_DESCRIPTIONS = {
   heatmap: 'Explore fantasy production across teams, weeks, and positions.',
   defenses: 'Compare opposing defenses by player and position.',
   scoring: 'Review the scoring system behind your fantasy league.',
+  'playoff-league': 'Follow a Sleeper Playoff League: live scores, teams, rankings, and draft.',
 };
 
 const TAB_DESCRIPTIONS = {

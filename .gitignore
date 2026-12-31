@@ -52,10 +52,12 @@ tests/e2e/*
 !tests/e2e/press-feedback.spec.js
 !tests/e2e/statistics-scores-sources.spec.js
 !tests/e2e/statistics-scores-laterals.spec.js
+!tests/e2e/statistics-scores-playoffs.spec.js
 !tests/e2e/tooltip-timing.spec.js
 !tests/e2e/tradeTestHarness.js
 !tests/e2e/whats-new-tour.spec.js
 !tests/e2e/fantasy-matchup-playoff-week.spec.js
+!tests/e2e/postseason-injury-designations.spec.js
 !tests/unit/
 tests/unit/*
 !tests/unit/*.test.mjs

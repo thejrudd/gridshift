@@ -1,5 +1,5 @@
 // Real 2026 plays the feed once read wrongly (weekly play-feed audits, weeks
-// 1–15). Each expected line is the player's or team's official credit for that
+// 1–16). Each expected line is the player's or team's official credit for that
 // play; `null` means no credit, or no such stat.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -11,7 +11,7 @@ import { buildPlayerGame } from '../../src/utils/playerSeason/playerSeasonGames.
 const SCORED = [
   'pass_att', 'pass_int', 'rush_att', 'rush_yd', 'rush_td', 'rec', 'rec_yd', 'rec_td', 'fum', 'fum_lost', 'xpm', 'xpmiss',
   'idp_tkl', 'idp_sack', 'idp_ff', 'idp_fr', 'st_ff', 'st_td', 'sack', 'sack_yd', 'safe', 'int', 'int_ret_yd', 'tkl_loss',
-  'def_kr_yd', 'def_st_td',
+  'def_kr_yd', 'def_st_td', 'rush_fd', 'idp_qbhit', 'def_4_and_stop', 'fum_ret_yd', 'def_st_tkl_solo',
 ];
 const SCORING = Object.fromEntries(SCORED.map((key, index) => [key, 1 + index / 100]));
 
@@ -223,6 +223,78 @@ const CASES = [
     players: ['DAL|DEF|DAL'],
     play: { id: '4018729301658', type_slug: 'fumble-recovery-own', text: '(No Huddle, Shotgun) J.Dart sacked at DAL 36 for -8 yards (C.Downs). FUMBLES (C.Downs) [C.Downs], recovered by NYG-J.Runyan at DAL 34. J.Runyan to DAL 29 for 5 yards (D.Winters).', short_text: 'Jaxson Dart Sacked Jaxson Dart Fumble Jon Runyan 0 Yd Fumble Recovery by Caleb Downs For 1 Yd Loss', stat_yardage: -1, scoring_play: false, period: 2, clock_display: '2:36', start_down: 1, start_distance: 10, end_down: 2, end_distance: 11, team: { abbreviation: 'NYG' } },
     expected: { DAL: { sack: 1, sack_yd: 1 } },
+  },
+  {
+    name: 'a runner who recovers their own fumble in the end zone keeps the touchdown',
+    // W16 CIN at IND
+    game: ['CIN', 'IND'],
+    players: ['Jonathan Taylor|RB|IND'],
+    play: { id: '401873145575', type_slug: 'fumble-recovery-own', text: 'J.Taylor left guard to CIN 1 for 7 yards (B.Cook; D.Hill). FUMBLES (B.Cook), and recovers at CIN 0. TOUCHDOWN. The Replay Official reviewed the runner broke the plane ruling, and the play was Upheld. The ruling on the field stands. S.Shrader extra point is No Good, Wide Right, Center-L.Rhodes, Holder-R.Sanchez.', short_text: 'Jonathan Taylor 8 Yd Run (Spencer Shrader PAT failed)', stat_yardage: 8, scoring_play: true, period: 1, clock_display: '4:09', start_down: 1, start_distance: 8, end_down: -1, end_distance: 10, team: { abbreviation: 'IND' } },
+    expected: { 'Jonathan Taylor': { rush_att: 1, rush_yd: 8, rush_td: 1, fum: 1, fum_lost: null } },
+  },
+  {
+    name: 'a running back who stops a fake punt earns the tackle',
+    // W16 NE at NYJ
+    game: ['NE', 'NYJ'],
+    players: ['Lan Larison|RB|NE'],
+    play: { id: '4018731513598', type_slug: 'rush', text: '(Punt formation) Direct snap to M.Moore.  M.Moore up the middle to NYJ 39 for 2 yards (L.Larison; M.Brown).', short_text: 'Malachi Moore 2 Yd Rush', stat_yardage: 2, scoring_play: false, period: 4, clock_display: '9:06', start_down: 4, start_distance: 1, end_down: 1, end_distance: 10, team: { abbreviation: 'NYJ' } },
+    expected: { 'Lan Larison': { idp_tkl: 1 } },
+  },
+  {
+    name: 'a long snapper who loses the snap before a punt is charged the fumble',
+    // W16 CLE at BAL
+    game: ['CLE', 'BAL'],
+    players: ['Nick Moore|LS|BAL', 'CLE|DEF|CLE'],
+    play: { id: '4018731494230', type_slug: 'fumble-recovery-own', text: 'N.Moore to BLT 19 for -14 yards. FUMBLES, recovered by BLT-R.Eckley at BLT 19. R.Eckley punts 30 yards to CLV 37, out of bounds.', short_text: 'Ryan Eckley 30 Yd Punt, OB at 63 Nick Moore Fumble Ryan Eckley 0 Yd Fumble Recovery Ryan Eckley Rush, No Gain', stat_yardage: 0, scoring_play: false, period: 4, clock_display: '1:00', start_down: 4, start_distance: 6, end_down: 1, end_distance: 10, team: { abbreviation: 'CLE' } },
+    expected: { 'Nick Moore': { fum: 1, fum_lost: null, rush_att: null }, CLE: null },
+  },
+  {
+    name: 'a punter who drops the snap is charged on the punting side, not a namesake',
+    // W9 NYG at PHI
+    game: ['NYG', 'PHI'],
+    players: ['Braden Mann|P|PHI', 'Ben Mann|LS|NYG'],
+    play: { id: '4018730443828', type_slug: 'fumble-recovery-own', text: 'B.Mann to PHI 28 for -14 yards. FUMBLES, and recovers at PHI 21. B.Mann punts -2 yards to PHI 40, out of bounds.PENALTY on PHI-D.Cooper, Illegal Shift, 5 yards, enforced at PHI 40.Penalty on PHI-R.Underwood, Ineligible Downfield Kick, declined.', short_text: 'Braden Mann -2 Yd Punt, OB at 35 Braden Mann Fumble Braden Mann Rush, No Gain Braden Mann 0 Yd Fumble Recovery Darius Cooper 5 Yd Pnlty', stat_yardage: -5, scoring_play: false, period: 4, clock_display: '6:53', start_down: 4, start_distance: 18, end_down: 1, end_distance: 10, team: { abbreviation: 'NYG' } },
+    expected: { 'Braden Mann': { fum: 1 }, 'Ben Mann': null },
+  },
+  {
+    name: 'a runner who recovers their own fumble and runs on keeps the run',
+    // W1 ATL at PIT
+    game: ['ATL', 'PIT'],
+    players: ['Bijan Robinson|RB|ATL'],
+    play: { id: '4018726581569', type_slug: 'fumble-recovery-own', text: '(No Huddle, Shotgun) Bi.Robinson up the middle to ATL 48 for -6 yards (J.Dean). FUMBLES (J.Dean), and recovers at ATL 47. Bi.Robinson to ATL 47 for no gain (P.Wilson).', short_text: 'Bijan Robinson Rush, Loss of 7 Bijan Robinson Fumble Bijan Robinson 0 Yd Fumble Recovery Bijan Robinson Rush, No Gain', stat_yardage: -7, scoring_play: false, period: 2, clock_display: '8:29', start_down: 3, start_distance: 1, end_down: 4, end_distance: 8, team: { abbreviation: 'ATL' } },
+    expected: { 'Bijan Robinson': { rush_att: 1, rush_yd: -7, fum: 1, fum_lost: null } },
+  },
+  {
+    name: 'a lost fumble touched behind the runner cuts the gain when a summary replaced it',
+    // W16 CLE at BAL
+    game: ['CLE', 'BAL'],
+    players: ['Derrick Henry|RB|BAL'],
+    play: { id: '4018731494055', type_slug: 'fumble-return-touchdown', text: 'D.Henry up the middle to CLV 45 for 5 yards (J.Verse). FUMBLES (J.Verse), touched at 50, RECOVERED by CLV-D.Ward at CLV 47. D.Ward for 53 yards, TOUCHDOWN. A.Szmyt extra point is GOOD, Center-R.Sunahara, Holder-C.Bojorquez.', short_text: 'Denzel Ward 53 Yd Fumble Return (Andre Szmyt Kick)', stat_yardage: 53, scoring_play: true, period: 4, clock_display: '1:37', start_down: 1, start_distance: 10, end_down: -1, end_distance: 10, team: { abbreviation: 'CLE' } },
+    expected: { 'Derrick Henry': { rush_att: 1, rush_yd: null, fum_lost: 1 } },
+  },
+  {
+    name: 'intentional grounding on fourth down is still a stop on downs',
+    // W16 SF at KC
+    game: ['SF', 'KC'],
+    players: ['Brock Purdy|QB|SF', 'Drue Tranquill|LB|KC', 'KC|DEF|KC'],
+    play: { id: '4018731532774', type_slug: 'pass-incompletion', text: '(Shotgun) B.Purdy pass incomplete short middle [D.Tranquill]. PENALTY on SF-B.Purdy, Intentional Grounding, 11 yards, enforced at KC 2.', short_text: 'Brock Purdy Incomplete Pass Brock Purdy 11 Yd Pnlty', stat_yardage: -22, scoring_play: false, period: 3, clock_display: '0:19', start_down: 4, start_distance: 2, end_down: 1, end_distance: 10, team: { abbreviation: 'KC' } },
+    expected: { 'Brock Purdy': { pass_att: 1 }, 'Drue Tranquill': { idp_qbhit: 1 }, KC: { def_4_and_stop: 1 } },
+  },
+  {
+    name: 'a holding foul that takes the ball back short of the line is no first down',
+    // W16 BUF at DEN
+    game: ['BUF', 'DEN'],
+    players: ['James Cook III|RB|BUF'],
+    play: { id: '401873142905', type_slug: 'rush', text: 'T.Grable reported in as eligible.  J.Cook right end pushed ob at DEN 43 for 24 yards (T.Hufanga). PENALTY on BUF-A.Anderson, Offensive Holding, 10 yards, enforced at BUF 43.', short_text: 'James Cook III 10 Yd Rush Alec Anderson 10 Yd Pnlty', stat_yardage: -10, scoring_play: false, period: 2, clock_display: '14:45', start_down: 1, start_distance: 10, end_down: 1, end_distance: 10, team: { abbreviation: 'BUF' } },
+    expected: { 'James Cook III': { rush_yd: 10, rush_fd: null } },
+  },
+  {
+    name: 'a fumbled punt return the coverage team runs back counts the tackle and the run',
+    // W16 NE at NYJ
+    game: ['NE', 'NYJ'],
+    players: ['NYJ|DEF|NYJ'],
+    play: { id: '4018731511949', type_slug: 'fumble-recovery-opponent', text: 'A.McNamara punts 48 yards to NE 32, Center-T.Hennessy. M.Jones to NE 35 for 3 yards (M.Moore). FUMBLES (M.Moore), touched at NE 35, RECOVERED by NYJ-M.Moore at NE 34. M.Moore to NE 27 for 7 yards (M.Brown; E.Hunter).', short_text: 'Austin McNamara 48 Yd Punt Marcus Jones 3 Yd Punt Return Marcus Jones Fumble Malachi Moore 7 Yd Fumble Recovery', stat_yardage: 7, scoring_play: false, period: 2, clock_display: '1:12', start_down: 4, start_distance: 26, end_down: 1, end_distance: 10, team: { abbreviation: 'NYJ' } },
+    expected: { NYJ: { def_st_tkl_solo: 1, fum_ret_yd: 7 } },
   },
 ];
 

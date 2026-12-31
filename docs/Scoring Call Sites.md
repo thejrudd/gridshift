@@ -294,10 +294,14 @@ The shared `src/components/nflPlays/DrivePlayback.jsx` ticker scores partial and
 |---|---|
 | `src/components/companion/CompanionRoster.jsx` | `calcPointsFromTotals` and `getAvgPPG` — both pass `p.position` |
 | `src/components/companion/CompanionLeague.jsx` | `calcPointsFromTotals` and `getAvgPPG` — both pass `p.position` |
+| `src/utils/playoffLeague/playoffLeagueScores.js` | `createPointsCalculator` with the Playoff League's own `scoring_settings`, only when Sleeper has no usable round score — passes the player's position |
+| `src/utils/playoffLeague/playoffLeagueModel.js` | `createPointsCalculator` with the Playoff League's own `scoring_settings` — passes the player's position |
 | `src/components/companion/CompanionRankings.jsx` | `calcPointsFromTotals`, `createPointsCalculator`, and projected player scoring — all pass the player's position |
 | `src/components/companion/CompanionMatchup.jsx` | `calcPoints` in weekly ranks loop and `enrichPlayer` — both pass `p.position`; `getAvgPPG` passes `p.position` |
 | `src/components/companion/matchup/MatchupPlayerHoverCard.jsx` | Season view scores each prior week with `calcPoints(row, scoringSettings, player.position)` |
 | `src/utils/defensiveScoringMatchup.js` | Player drilldown for D/ST and IDP: league-wide points allowed via `calcPoints(entry, scoring, player.position)`; group split via `getPositionScoringSettings()` and `STAT_TO_SCORING_KEY`, with any difference from the total kept in Other |
+| `src/utils/playTypes/playProfile.js` | Play profile points per play, points allowed, and expected points: `calcPoints(stats, scoring, position)` on summed stats. The keys come from `playStats` in `playTypeModel.js`; a new per-play scoring rule needs its key there |
+| `src/utils/playTypes/receiverRole.js` | Points allowed to slot and outside receivers, through the Heatmap's `getCachedOffenseAllowedTable` |
 | `src/utils/teamScoringDrilldownModel.js` | Team scoring drilldown: projected categories via `buildPlayerProjectionBreakdown(projection, scoring, position)` and actual categories via `buildFantasyMatchupScoringBreakdown()` (which passes each starter's position); no direct `calcPoints` call |
 | `src/hooks/useMatchupLiveFeed.js` | Live layer pipeline (moved from the retired `CompanionLive.jsx`): `calcPoints` for BDL and Sleeper stat lines and `calcPointsFromTotals` for season fallbacks all pass the starter's position |
 | `src/components/companion/CompanionDefense.jsx` | `defenseScoredTable` getValue callback `(wEntry, pos)` — called as `getValue(wEntry, player.position)` |

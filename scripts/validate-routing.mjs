@@ -78,6 +78,7 @@ const validatedPaths = [
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'rankings', rankingsPosition: 'QB' }, '/fantasy/rankings?pos=QB'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'rankings', rankingsPosition: 'K', rankingsSort: 'fg_long' }, '/fantasy/rankings?pos=K&sort=fg_long'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'injuries' }, '/fantasy/injuries'),
+  expectRoundTrip({ activeTab: 'fantasy', companionView: 'playoff-league', playoffLeagueId: '1000000000000000001', playoffLeagueView: 'draft' }, '/fantasy/playoff-league?league=1000000000000000001&view=draft'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'heatmap' }, '/fantasy/heatmap'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'heatmap', heatmapViewMode: 'defense', heatmapDefensePosition: 'LB', heatmapDefenseStatMode: 'idp_sack', heatmapScope: 'week', heatmapLocation: 'home', heatmapSortKey: 7, heatmapSortDir: 'asc', heatmapTeamSort: 'division', heatmapUseTeamColors: '1', heatmapVegasView: 'ou' }, '/fantasy/heatmap?mode=defense&defPos=LB&defStat=idp_sack&scope=week&loc=home&sort=7&dir=asc&teams=division&colors=1&odds=ou'),
   expectRoundTrip({ activeTab: 'fantasy', companionView: 'defenses' }, '/fantasy/defenses'),

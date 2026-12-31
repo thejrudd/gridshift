@@ -15,6 +15,8 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Fixed In |
 |-----|----------|
+| Projected points for a team defense were too high in leagues that score punt return yards, when the projection came from Sleeper. This also raised the projected team total in Fantasy Matchups. | v9.9.0 |
+| The Fantasy Live play feed missed or misplaced credit on fumbles recovered by the offense, fake kicks, punts after a bad snap, intentional grounding on fourth down, first downs lost to a penalty, and kick return fumbles. | v9.9.0 |
 | Projected points for a team defense were too high in leagues that score punt return yards, when the projection came from Sleeper. This also raised the projected team total in Fantasy Matchups. | v9.8.8 |
 | The Fantasy Matchups player drilldown hid the Vs defense tier bars for every quarterback, wide receiver, and tight end after one NFL team finished a game without a completed pass. | v9.8.7 |
 | The Fantasy Live play feed missed or misplaced credit on unusual plays: tackles after turnovers, sacks in the end zone, dropped snaps, blocked kicks, returns cut short by a penalty, and team sack yards on fumbles. | v9.8.6 |
@@ -594,3 +596,8 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 | The Scoring pace and Game flow chart flattened a negative running total at 0 instead of drawing it below the zero line. | v9.4.12 |
 | The team scoring drilldown listed one row per player per scoring category after the game, so it read as a list of player actions instead of scoring categories. | v9.4.13 |
 | NFL schedule views retained the original kickoff and broadcaster after a flex. In Week 12, Statistics still showed Patriots at Chargers in the Sunday Night Football slot. | v9.4.15 |
+| When the NFL playoffs start, Sleeper leagues could jump back to Week 1 in Matchups, Lite, Rankings, Compare, and other fantasy pages. Fantasy push alerts could use September lineups during NFL playoff games, and NFL alerts could miss the Super Bowl. | v9.9.0 |
+| Statistics Scores showed no NFL playoff games, and a tap on a playoff push alert opened a regular-season week without that game. From January 1, Scores opened an empty next season. | v9.9.0 |
+| Player game logs labeled the 2026 season's Super Bowl "Playoffs". | v9.9.0 |
+| From January 1, the NFL matchup view refreshed the current season's team statistics once a day instead of every 10 minutes. | v9.9.0 |
+| During the NFL playoffs, Fantasy Injuries and Trade could show injury designations and practice reports from the first weeks of the regular season as current. Trade could also use old weekly projections, so trade values could change. | v9.9.0 |

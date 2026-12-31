@@ -56,11 +56,23 @@ export function getFantasyLeagueCurrentWeek(league) {
 }
 
 /**
- * Resolve Sleeper's live NFL week for a selected league season.
+ * True when Sleeper reports the NFL playoffs or the offseason. Its week then
+ * does not count regular-season weeks (the playoffs restart at 1), so it must
+ * never set a regular-season league's week.
+ */
+export function isOutsideNflRegularSeason(state) {
+  return state?.season_type === 'post' || state?.season_type === 'off';
+}
+
+/**
+ * Resolve Sleeper's live NFL week for a selected league season, or null when
+ * the state has no regular-season week for it.
  * `leg` is the fantasy-relevant regular-season week; `display_week` is a UI
  * hint and can intentionally differ from the current NFL week.
  */
 export function getSleeperCurrentWeek(state, season = null) {
+  if (isOutsideNflRegularSeason(state)) return null;
+
   const stateSeason = state?.league_season ?? state?.season;
   if (
     season != null
@@ -73,16 +85,32 @@ export function getSleeperCurrentWeek(state, season = null) {
     .find((value) => value != null) ?? null;
 }
 
+// True once the NFL regular season of the selected league has been played.
+// `off` can also describe the months before a season, so it needs the start date.
+function isLeagueSeasonOver(state, season, nowMs) {
+  const stateSeason = state?.league_season ?? state?.season;
+  if (season == null || stateSeason == null || String(stateSeason) !== String(season)) return false;
+  if (state.season_type === 'post') return true;
+  return state.season_type === 'off' && Date.parse(state.season_start_date ?? '') < nowMs;
+}
+
 /**
  * Resolve the current fantasy week for a selected league.
  *
  * Sleeper's live NFL state is the authority for the active season. The league
- * snapshot remains the fallback for historical seasons and a temporary
- * state endpoint failure. Keeping that fallback here means callers do not
+ * snapshot remains the fallback for historical seasons, the NFL playoffs and
+ * offseason, and a temporary state endpoint failure. Keeping that fallback here means callers do not
  * each have to decide whether a live week belongs to the selected season.
+ *
+ * Once the league's season is over, its last week is the answer. The browser
+ * can hold a league snapshot saved months earlier, so its own week is not
+ * proof of the final one.
  */
-export function getFantasyCurrentWeek({ state = null, league = null, season = null } = {}) {
-  return getSleeperCurrentWeek(state, season) ?? getFantasyLeagueCurrentWeek(league);
+export function getFantasyCurrentWeek({ state = null, league = null, season = null, nowMs = Date.now() } = {}) {
+  const liveWeek = getSleeperCurrentWeek(state, season);
+  if (liveWeek != null) return liveWeek;
+  if (league && isLeagueSeasonOver(state, season ?? league.season, nowMs)) return getFantasyLeagueMaxWeek(league);
+  return getFantasyLeagueCurrentWeek(league);
 }
 
 /**
