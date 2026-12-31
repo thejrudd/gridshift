@@ -23,6 +23,8 @@ const STATE_TTL_MS = 10 * 60_000;
 const CURRENT_WEEK_TTL_MS = 15 * 60_000;
 const CORRECTION_WEEK_TTL_MS = 6 * 60 * 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+// While Sleeper is down, stored data answers and only one request a minute waits on it.
+const RETRY_AFTER_MS = 60_000;
 // The most teams on a bye in one week is six (2021–2026).
 const MIN_WEEK_TEAMS = 26;
 // Abandoned games the league does not count. Sleeper still carries their few plays.
@@ -83,6 +85,7 @@ export function createOffensiveLineService({ fetchImpl = globalThis.fetch, stats
           if (!stored) throw error;
           return stored;
         }
+        state = { ...state, at: now() - STATE_TTL_MS + RETRY_AFTER_MS };
       }
     }
     return resolveStatsWeekRange(state.value, season);
@@ -125,7 +128,10 @@ export function createOffensiveLineService({ fetchImpl = globalThis.fetch, stats
         }
         return data;
       } catch (error) {
-        if (cached) return cached.data;
+        if (cached) {
+          weekCache.set(key, { ...cached, fetchedAt: now() - ttl + RETRY_AFTER_MS });
+          return cached.data;
+        }
         throw error;
       }
     })().finally(() => inFlight.delete(key));

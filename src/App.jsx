@@ -340,6 +340,7 @@ function LeagueContextHeader({
           border: '1px solid var(--color-separator)',
         }}
         aria-label={hasLeagueContext ? 'Switch league' : 'Connect league'}
+        data-tour="league-switcher"
       >
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M7 7h11l-3-3" />

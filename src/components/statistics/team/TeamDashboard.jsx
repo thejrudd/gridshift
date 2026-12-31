@@ -193,6 +193,7 @@ export default function TeamDashboard({
                 type="button"
                 role="tab"
                 id={`team-dash-tab-${id}`}
+                data-tour={`statistics-team-tab-${id}`}
                 aria-selected={tab === id}
                 aria-controls="team-dash-panel"
                 tabIndex={tab === id ? 0 : -1}

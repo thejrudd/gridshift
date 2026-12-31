@@ -5,17 +5,17 @@ import { ordinal } from '../../utils/playerSeason/dashboardModel.js';
 import { lineGameRate } from '../../utils/teamSeason/offensiveLineModel.js';
 import LineStartersOut from './LineStartersOut.jsx';
 
-/** A team's blocking grades and which usual starters are out. With nothing to say it shows `emptyText`, or nothing. */
+/** A team's blocking grades and which usual starters are out. `emptyText` also turns on the loading and error text. */
 export function HeatmapLineDetails({ team, season, emptyText = null }) {
-  const { status, data } = useOffensiveLine({ season, team });
+  const { data, error } = useOffensiveLine({ season, team });
   const starters = useLineStarters({ season, team, data });
-  const empty = emptyText ? <div className="companion-heatmap-blocking-empty" role="status">{emptyText}</div> : null;
-  if (!data) return status === 'error' ? empty : null;
+  const message = (text) => (emptyText ? <div className="companion-heatmap-blocking-empty" role="status">{text}</div> : null);
+  if (!data) return message(error ?? 'Loading offensive line grades…');
   const grades = [['pass', 'pass blocking'], ['run', 'run blocking']].map(([group, label]) => {
     const list = data.grades[group] ?? [];
     return { group, label, count: list.length, grade: list.find((entry) => entry.id === team) };
   }).filter((entry) => entry.grade);
-  if (!grades.length && !starters.some((starter) => starter.out)) return empty;
+  if (!grades.length && !starters.some((starter) => starter.out)) return message(emptyText);
   return (
     <section className="companion-heatmap-line" aria-label={`${team} offensive line`}>
       {grades.length > 0 && (

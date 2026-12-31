@@ -250,6 +250,29 @@ test('a failed refresh keeps the last good week, and a bad request is refused', 
   await assert.rejects(service.line({ season: 2026, team: '../x' }), { statusCode: 400 });
 });
 
+test('while Sleeper is down, stored weeks answer and the retry waits a minute', async () => {
+  let clock = Date.parse('2026-10-15T12:00:00Z');
+  const { fetchImpl } = fakeSleeper();
+  let down = false;
+  let failed = 0;
+  const service = createOffensiveLineService({
+    fetchImpl: (url) => { if (!down) return fetchImpl(url); failed += 1; return Promise.reject(new Error('down')); },
+    now: () => clock,
+  });
+  await service.line({ season: 2026, team: 'ARI' });
+  down = true;
+  clock += 24 * 60 * 60_000;
+  await service.line({ season: 2026, team: 'ARI' });
+  const first = failed;
+  assert.ok(first > 0);
+  clock += 30_000;
+  assert.equal((await service.line({ season: 2026, team: 'BUF' })).games, 6);
+  assert.equal(failed, first, 'a second request does not wait on Sleeper again');
+  clock += 31_000;
+  await service.line({ season: 2026, team: 'ARI' });
+  assert.ok(failed > first, 'it retries after a minute');
+});
+
 test('an empty or partial answer never replaces a better week', async () => {
   let clock = Date.parse('2026-10-15T12:00:00Z');
   const { source, fetchImpl } = fakeSleeper();
