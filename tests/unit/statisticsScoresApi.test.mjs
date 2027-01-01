@@ -259,6 +259,11 @@ test('a browser that ESPN refuses stops asking it for a while', async (t) => {
     assert.equal(await browserAsks(browser, server), 1);
   }
 
+  // An odd answer for one week leaves the other weeks alone.
+  const odd = () => ({ ok: true, json: async () => ({}) });
+  assert.equal(await browserAsks(odd, serverUp, false), 1);
+  assert.equal(await browserAsks(odd), 1);
+
   // With no server answer either, a lost connection must not stop the next try.
   assert.equal(await browserAsks(BROWSER_BLOCKED, SERVER_BLOCKED, false), 1);
   assert.equal(await browserAsks(BROWSER_BLOCKED, SERVER_BLOCKED), 1);

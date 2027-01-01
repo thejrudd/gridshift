@@ -143,7 +143,8 @@ export async function getStatisticsScoresEspnWeek({ season, phase, week, signal 
     const pauseMs = BROWSER_ESPN_PAUSE_MS[browserError?.status];
     if (pauseMs) pauseBrowserEspn(pauseMs);
     const payload = await getServerEspnWeek({ season, phase, week, signal });
-    if (!pauseMs) pauseBrowserEspn(BROWSER_ESPN_UNCLEAR_PAUSE_MS);
+    // An odd answer for one week is not a refusal; a network error or a timeout can be.
+    if (browserError instanceof TypeError || browserError?.name === 'AbortError') pauseBrowserEspn(BROWSER_ESPN_UNCLEAR_PAUSE_MS);
     return payload;
   }
 }
