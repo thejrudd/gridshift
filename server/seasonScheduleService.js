@@ -4,31 +4,29 @@ import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
-import { normalizeSeasonSchedule } from '../src/utils/seasonSchedule.js';
+import { normalizeSeasonSchedule, SCHEDULE_STATE_HEADER } from '../src/utils/seasonSchedule.js';
 import {
-  getUpcomingScheduleWeeks,
+  getScheduleRefreshWeeks,
   mergeSeasonScheduleResults,
 } from '../src/utils/seasonScheduleResults.js';
 import { createScheduleFingerprint } from '../src/utils/predictionSnapshot.js';
 import { getTeamAbbr } from '../src/utils/liveScoringFeed.js';
+import { createEspnCoreScheduleLoader } from './espnCoreSchedule.js';
 import { fetchStatisticsScoresEspnWeek } from './statisticsScoresHandlers.js';
 
 const REFRESH_MS = 15 * 60_000;
-const RECENT_MS = 7 * 24 * 60 * 60_000;
+// The fallback asks for each game on its own, so it runs less often.
+const FALLBACK_REFRESH_MS = 60 * 60_000;
+// A game can move shortly before its listed kickoff; after this it is under way.
+const FALLBACK_STARTED_MS = 6 * 60 * 60_000;
+// Browsers check kickoff times themselves once the server is this far behind.
+const STALE_MS = 2 * 60 * 60_000;
 const SEED = new URL('../public/season-schedule.json', import.meta.url);
 
 function snapshotFor(schedule) {
   const body = JSON.stringify({ season: schedule.season, weeks: schedule.weeks });
   const etag = `"${createHash('sha256').update(body).digest('hex')}"`;
   return { body, etag };
-}
-
-function getRefreshWeeks(schedule, now) {
-  const recentWeeks = schedule.weeks.filter(({ games }) => games.some(({ kickoff }) => {
-    const time = Date.parse(kickoff);
-    return time <= now && time >= now - RECENT_MS;
-  })).map(({ week }) => week);
-  return [...new Set([...recentWeeks, ...getUpcomingScheduleWeeks(schedule, now)])];
 }
 
 function fetchWeek({ season, week }) {
@@ -65,6 +63,7 @@ export function createSeasonScheduleService({
   directory = process.env.GRIDSHIFT_SCHEDULE_DATA_DIR
     || (process.env.NODE_ENV === 'production' ? '/data' : join(tmpdir(), 'gridshift-schedule')),
   loadWeek = fetchWeek,
+  loadFallbackGames = createEspnCoreScheduleLoader(),
   now = Date.now,
   logger = console,
 } = {}) {
@@ -73,6 +72,43 @@ export function createSeasonScheduleService({
   let schedule = loadSavedSchedule(file, seed, logger);
   let snapshot = snapshotFor(schedule);
   let inFlight = null;
+  let unsaved = false;
+  // Nothing is confirmed until the first check after a start.
+  let checkedAt = null;
+  const gameConfirmedAt = new Map();
+
+  // Resolves to the week's scoreboard (null when there is nothing new to merge)
+  // and when its times were last confirmed (null when they were not).
+  async function checkWeek(week, timestamp) {
+    try {
+      const { scoreboard } = await loadWeek({ season: seed.season, week }) ?? {};
+      if (!Array.isArray(scoreboard?.events)) throw new Error('The scoreboard has no game list.');
+      return { scoreboard, confirmedAt: timestamp };
+    } catch (error) {
+      logger.warn(`NFL schedule refresh failed for Week ${week}:`, error?.message ?? error);
+    }
+
+    const games = (schedule.weeks.find((entry) => entry.week === week)?.games ?? []).filter(({ kickoff }) => {
+      const time = Date.parse(kickoff);
+      return !Number.isFinite(time) || time > timestamp - FALLBACK_STARTED_MS;
+    });
+    // Each game keeps its own clock, so one that fails is the only one retried.
+    const due = games.filter(({ espnEventId }) => (
+      espnEventId && timestamp - (gameConfirmedAt.get(espnEventId) ?? -Infinity) >= FALLBACK_REFRESH_MS
+    ));
+    let scoreboard = null;
+    if (due.length) {
+      try {
+        const answer = await loadFallbackGames(due);
+        scoreboard = answer.scoreboard;
+        for (const id of answer.confirmedIds) gameConfirmedAt.set(id, timestamp);
+      } catch (error) {
+        logger.warn(`NFL schedule fallback failed for Week ${week}:`, error?.message ?? error);
+      }
+    }
+    const times = games.map(({ espnEventId }) => gameConfirmedAt.get(espnEventId) ?? null);
+    return { scoreboard, confirmedAt: times.includes(null) ? null : Math.min(timestamp, ...times) };
+  }
 
   function refresh() {
     if (inFlight) return inFlight;
@@ -80,23 +116,29 @@ export function createSeasonScheduleService({
       const timestamp = now();
       // Keep checking the original slot as well when the source moves a week
       // outside the usual window or leaves a game time TBD.
-      const weeks = [...new Set([...getRefreshWeeks(seed, timestamp), ...getRefreshWeeks(schedule, timestamp)])];
-      const results = await Promise.allSettled(weeks.map((week) => loadWeek({ season: seed.season, week })));
-      const scoreboards = new Map();
-      for (const [index, result] of results.entries()) {
-        if (result.status === 'fulfilled' && Array.isArray(result.value?.scoreboard?.events)) {
-          scoreboards.set(weeks[index], result.value.scoreboard);
-        } else if (result.status === 'rejected') {
-          logger.warn(`NFL schedule refresh failed for Week ${weeks[index]}:`, result.reason?.message ?? result.reason);
-        }
-      }
+      const weeks = [...new Set([
+        ...getScheduleRefreshWeeks(seed, timestamp),
+        ...getScheduleRefreshWeeks(schedule, timestamp),
+      ])];
+      const checks = await Promise.all(weeks.map((week) => checkWeek(week, timestamp)));
+      const scoreboards = new Map(checks.flatMap(({ scoreboard }, index) => (
+        scoreboard ? [[weeks[index], scoreboard]] : []
+      )));
       const merged = mergeSeasonScheduleResults(schedule, scoreboards, { mode: 'schedule' });
-      if (merged === schedule) return;
-      const updated = normalizeSeasonSchedule(merged);
-      const nextSnapshot = snapshotFor(updated);
-      await saveSchedule(file, directory, nextSnapshot.body);
-      schedule = updated;
-      snapshot = nextSnapshot;
+      if (merged !== schedule) {
+        schedule = normalizeSeasonSchedule(merged);
+        snapshot = snapshotFor(schedule);
+        unsaved = true;
+      }
+      if (checks.every(({ confirmedAt }) => confirmedAt != null)) {
+        checkedAt = Math.min(timestamp, ...checks.map(({ confirmedAt }) => confirmedAt));
+      }
+      // A full or read-only disk must not hold back the times; the next check
+      // tries the save again.
+      if (unsaved) {
+        await saveSchedule(file, directory, snapshot.body);
+        unsaved = false;
+      }
     })().catch((error) => {
       logger.warn('Could not save updated NFL schedule:', error.message);
     }).finally(() => {
@@ -106,7 +148,11 @@ export function createSeasonScheduleService({
   }
 
   function send(req, res) {
-    res.set({ 'Cache-Control': 'private, no-cache', ETag: snapshot.etag });
+    res.set({
+      'Cache-Control': 'private, no-cache',
+      ETag: snapshot.etag,
+      [SCHEDULE_STATE_HEADER]: checkedAt == null || now() - checkedAt > STALE_MS ? 'stale' : 'current',
+    });
     const known = req.get('If-None-Match')?.split(/\s*,\s*/);
     if (known?.some((tag) => tag === '*' || tag.replace(/^W\//, '') === snapshot.etag)) {
       return res.status(304).end();

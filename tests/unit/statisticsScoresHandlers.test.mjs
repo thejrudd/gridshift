@@ -9,6 +9,7 @@ import {
   fetchStatisticsScoresGames,
   fetchStatisticsScoresLiveWeek,
   fetchStatisticsScoresWeekExport,
+  resetEspnScoreboardPause,
   getStatisticsScoresConfigStatus,
   validateStatisticsScoresLiveWeekQuery,
 } from '../../server/statisticsScoresHandlers.js';
@@ -937,4 +938,25 @@ test('statistics scores router emits public Cache-Control + ETag + 304 on public
   });
   await liveWeekHandler(liveWeek304Ctx.req, liveWeek304Ctx.res);
   assert.equal(liveWeek304Ctx.captured.statusCode, 304);
+});
+
+test('a refused scoreboard gets no more requests until the pause ends', async (t) => {
+  t.after(resetEspnScoreboardPause);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2191-01-01T00:00:00Z') });
+  let requests = 0;
+  let status = 403;
+  const load = (week) => fetchStatisticsScoresEspnWeek({
+    season: 2192, phase: 'regular', week,
+    fetcher: async () => {
+      requests += 1;
+      return { ok: status === 200, status, json: async () => ({ events: [] }) };
+    },
+  });
+  await assert.rejects(load(1), { statusCode: 403 });
+  await assert.rejects(load(2), { statusCode: 403 });
+  assert.equal(requests, 1);
+  status = 200;
+  t.mock.timers.tick(15 * 60_000);
+  assert.deepEqual((await load(2)).scoreboard.events, []);
+  assert.equal(requests, 2);
 });

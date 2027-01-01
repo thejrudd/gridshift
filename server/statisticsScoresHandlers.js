@@ -34,6 +34,21 @@ const COMPLETED_SEASON_TTL_MS = 24 * 60 * 60_000;
 const ESPN_SCORE_CACHE_TTL_MS = 6_000;
 const ESPN_SCORE_CACHE = new Map();
 const ESPN_SCORE_IN_FLIGHT = new Map();
+// A host that refuses the server (403) or limits it (429) gets no requests for
+// this long. Without the pause, every browser poll would ask it again.
+const ESPN_SCORE_REFUSED_PAUSE_MS = 15 * 60_000;
+const espnScoreRefusal = { until: 0, statusCode: null };
+
+export function resetEspnScoreboardPause() {
+  espnScoreRefusal.until = 0;
+  espnScoreRefusal.statusCode = null;
+}
+
+function espnScoreboardError(statusCode) {
+  const error = new Error(`ESPN scoreboard returned ${statusCode}.`);
+  error.statusCode = statusCode;
+  return error;
+}
 const GATEWAYS_BY_FETCHER = new WeakMap();
 const SNAPSHOT_STORES_BY_GATEWAY = new WeakMap();
 const STATISTICS_SCORES_SOURCES = Object.freeze({
@@ -824,6 +839,7 @@ export async function fetchStatisticsScoresEspnWeek({
   }
 
   if (ESPN_SCORE_IN_FLIGHT.has(cacheKey)) return ESPN_SCORE_IN_FLIGHT.get(cacheKey);
+  if (Date.now() < espnScoreRefusal.until) throw espnScoreboardError(espnScoreRefusal.statusCode);
 
   const fetchScoreboard = async (feedWeek) => {
     const url = new URL(ESPN_NFL_SCOREBOARD_URL);
@@ -844,9 +860,11 @@ export async function fetchStatisticsScoresEspnWeek({
       scoreboard = null;
     }
     if (!response.ok) {
-      const error = new Error(`ESPN scoreboard returned ${response.status}.`);
-      error.statusCode = response.status;
-      throw error;
+      if (response.status === 403 || response.status === 429) {
+        espnScoreRefusal.until = Date.now() + ESPN_SCORE_REFUSED_PAUSE_MS;
+        espnScoreRefusal.statusCode = response.status;
+      }
+      throw espnScoreboardError(response.status);
     }
     if (current && !Array.isArray(scoreboard?.events)) throw new Error('Invalid NFL scoreboard.');
     return scoreboard;

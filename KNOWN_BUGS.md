@@ -8,6 +8,7 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 
 | Bug | Status |
 |-----|--------|
+| NFL schedule views kept old or missing kickoff times and broadcasters after the league set or moved a game. In Week 17, Statistics still showed four games as Kickoff TBD and Eagles at 49ers in the Sunday night slot. This first appeared with the Week 12 flexed games. | Open (found in v9.9.0) |
 
 ---
 
@@ -595,7 +596,6 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 | The Matchups VS drilldown folded IDP FLEX and Superflex into the FLEX row, showed no rows for DL, LB, or DB starters, and labeled the kicker and defense row K + DEF even when the league started only one. | v9.4.12 |
 | The Scoring pace and Game flow chart flattened a negative running total at 0 instead of drawing it below the zero line. | v9.4.12 |
 | The team scoring drilldown listed one row per player per scoring category after the game, so it read as a list of player actions instead of scoring categories. | v9.4.13 |
-| NFL schedule views retained the original kickoff and broadcaster after a flex. In Week 12, Statistics still showed Patriots at Chargers in the Sunday Night Football slot. | v9.4.15 |
 | When the NFL playoffs start, Sleeper leagues could jump back to Week 1 in Matchups, Lite, Rankings, Compare, and other fantasy pages. Fantasy push alerts could use September lineups during NFL playoff games, and NFL alerts could miss the Super Bowl. | v9.9.0 |
 | Statistics Scores showed no NFL playoff games, and a tap on a playoff push alert opened a regular-season week without that game. From January 1, Scores opened an empty next season. | v9.9.0 |
 | Player game logs labeled the 2026 season's Super Bowl "Playoffs". | v9.9.0 |
