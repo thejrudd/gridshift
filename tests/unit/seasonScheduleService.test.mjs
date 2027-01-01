@@ -164,7 +164,7 @@ function coreRequest(games, urls = []) {
 const week17 = {
   season: 2026,
   weeks: { 17: [
-    { espnEventId: '1', awayTeam: 'BAL', homeTeam: 'CIN', kickoff: '2027-01-01T01:15:00.000Z', network: 'Prime Video' },
+    { espnEventId: '1', awayTeam: 'BAL', homeTeam: 'CIN', kickoff: '2026-12-28T01:15:00.000Z', network: 'Prime Video' },
     { espnEventId: '2', awayTeam: 'WSH', homeTeam: 'JAX' },
     { espnEventId: '3', awayTeam: 'PHI', homeTeam: 'SF', kickoff: '2027-01-04T01:20:00.000Z', network: 'NBC' },
     { espnEventId: '4', awayTeam: 'DEN', homeTeam: 'NE' },
@@ -191,7 +191,7 @@ test('kickoff times still update when the scoreboard refuses the server', async 
   assert.deepEqual([phi.kickoff, phi.network], ['2027-01-03T21:25Z', 'Fox']);
   assert.equal(den.kickoff, null, 'a placeholder date stays TBD');
   assert.equal(headers['X-GridShift-Schedule-State'], 'current');
-  assert.ok(!urls.some((url) => url.includes('/events/1')), 'a game under way is not requested');
+  assert.ok(!urls.some((url) => url.includes('/events/1')), 'a game played days ago is not requested');
   assert.equal(urls.length, 5, 'a game with no set time needs no broadcaster request');
 
   time += 15 * MINUTE;

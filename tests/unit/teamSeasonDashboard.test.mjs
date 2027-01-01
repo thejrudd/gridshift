@@ -163,16 +163,41 @@ test('a 4-3 depth chart puts its ends on the edge and its linebackers off the ba
   assert.equal(roleOf('PK', []), 'K');
 });
 
-test('the depth chart route validates the team and caches ESPN’s answer', async () => {
-  let calls = 0;
-  const fetcher = async () => { calls += 1; return { ok: true, json: async () => ({ depthchart: [{ name: 'Base 4-3 D', positions: {} }] }) }; };
-  const service = createTeamSeasonService({ gateway: null, fetcher });
+test('the depth chart reads the core API first and splits its receiver slots', async () => {
+  const ref = (slot, rank, id) => ({ slot, rank, athlete: { $ref: `http://sports.core.api.espn.com/v2/athletes/${id}?lang=en` } });
+  const urls = [];
+  const service = createTeamSeasonService({ gateway: null, fetcher: async (url) => {
+    urls.push(url);
+    return { ok: true, json: async () => ({ items: [{ id: '21', name: '3WR 1TE', positions: {
+      wr: { position: { abbreviation: 'WR' }, athletes: [ref(5, 1, 30), ref(1, 2, 11), ref(1, 1, 10), ref(3, 1, 20)] },
+      qb: { position: { abbreviation: 'QB', displayName: 'Quarterback' }, athletes: [ref(1, 1, 1)] },
+    } }] }) };
+  } });
   await assert.rejects(service.depthChart({ team: 'k c' }), /team/);
-  const first = await service.depthChart({ team: 'KC' });
-  const second = await service.depthChart({ team: 'kc' });
-  assert.equal(first.depthchart[0].name, 'Base 4-3 D');
-  assert.deepEqual(second, first);
-  assert.equal(calls, 1);
+  await assert.rejects(service.depthChart({ team: 'xyz' }), /team/);
+  const first = await service.depthChart({ team: 'WSH' });
+  assert.deepEqual(await service.depthChart({ team: 'wsh' }), first);
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /sports\.core\.api\.espn\.com.*\/teams\/28\/depthcharts/);
+  const ids = Object.entries(first.depthchart[0].positions).map(([key, slot]) => [key, slot.athletes.map(({ id }) => id)]);
+  assert.deepEqual(ids, [['wr1', ['10', '11']], ['wr2', ['20']], ['wr3', ['30']], ['qb', ['1']]]);
+});
+
+test('the depth chart falls back to the site host, then to the last good chart, and never keeps an empty one', async () => {
+  let time = Date.parse('2027-01-01T17:00:00Z');
+  let site = null;
+  const service = createTeamSeasonService({ gateway: null, now: () => time, fetcher: async (url) => {
+    if (url.includes('sports.core')) throw new Error('timed out');
+    return site ? { ok: true, json: async () => ({ depthchart: site }) } : { ok: false, status: 403 };
+  } });
+  await assert.rejects(service.depthChart({ team: 'KC' }), { statusCode: 502 });
+  site = [];
+  await assert.rejects(service.depthChart({ team: 'KC' }), { statusCode: 502 });
+  site = [{ name: 'Base 4-3 D', positions: {} }];
+  assert.equal((await service.depthChart({ team: 'KC' })).depthchart[0].name, 'Base 4-3 D');
+  site = null;
+  time += 2 * 60 * 60_000;
+  assert.equal((await service.depthChart({ team: 'KC' })).depthchart[0].name, 'Base 4-3 D');
 });
 
 test('the scoring breakdown splits tries from touchdowns and filters by quarter and type', () => {

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 import express from 'express';
 import { createLiteScoresRouter } from '../../server/liteScoresHandlers.js';
+import { readScoreboard } from '../../public/lite/espn.js';
 import { fetchStatisticsScoresEspnWeek } from '../../server/statisticsScoresHandlers.js';
 
 const scoreboard = {
@@ -64,4 +65,19 @@ test('Lite scores return an error when provider data is unavailable', async (t) 
   const response = await fetch(url);
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, 'scores_unavailable');
+});
+
+test('the Lite browser backup reads a scoreboard exactly as the server does', async (t) => {
+  const type = (name, state, shortDetail, completed = false) => ({ ...scoreboard.events[0], id: name, status: { type: { name, state, shortDetail, completed } } });
+  const board = { ...scoreboard, events: [
+    ...scoreboard.events,
+    type('STATUS_HALFTIME', 'in', 'Halftime'),
+    type('STATUS_DELAYED', 'pre', 'Delayed'),
+    type('STATUS_POSTPONED', 'post', 'Postponed', false),
+    { id: 'empty', competitions: [] },
+  ] };
+  const url = await start(t, async () => ({ scoreboard: board, cache: { fetchedAt: new Date().toISOString() } }));
+  const server = await (await fetch(url)).json();
+  const browser = readScoreboard(board);
+  assert.deepEqual([browser.week, browser.games], [server.week, server.games]);
 });

@@ -17,8 +17,8 @@ import { fetchStatisticsScoresEspnWeek } from './statisticsScoresHandlers.js';
 const REFRESH_MS = 15 * 60_000;
 // The fallback asks for each game on its own, so it runs less often.
 const FALLBACK_REFRESH_MS = 60 * 60_000;
-// A game can move shortly before its listed kickoff; after this it is under way.
-const FALLBACK_STARTED_MS = 6 * 60 * 60_000;
+// A game postponed on game day can get its new date days later.
+const FALLBACK_STARTED_MS = 3 * 24 * 60 * 60_000;
 // Browsers check kickoff times themselves once the server is this far behind.
 const STALE_MS = 2 * 60 * 60_000;
 const SEED = new URL('../public/season-schedule.json', import.meta.url);

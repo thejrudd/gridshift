@@ -9,6 +9,8 @@ Open bugs are listed first, deferred work next, fixed bugs below. Add new entrie
 | Bug | Status |
 |-----|--------|
 | NFL schedule views kept old or missing kickoff times and broadcasters after the league set or moved a game. In Week 17, Statistics still showed four games as Kickoff TBD and Eagles at 49ers in the Sunday night slot. This first appeared with the Week 12 flexed games. | Open (found in v9.9.0) |
+| The team page showed "No depth chart is available for this team right now." when ESPN refused the GridShift server, and kept the empty chart for up to a day. | Open (found in v9.9.0) |
+| GridShift Lite showed "NFL scores are unavailable." when ESPN refused the GridShift server. | Open (found in v9.9.0) |
 
 ---
 
