@@ -241,6 +241,7 @@ test('Advanced Mode Cancel discards game picks and returns to the team list', as
   // Pin the season before kickoff. Live scores would lock every final game
   // (picks disabled) and give each team a record, so the result would depend
   // on the day the test runs.
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week?*', async (route) => {
     const params = new URL(route.request().url()).searchParams;
     await route.fulfill({

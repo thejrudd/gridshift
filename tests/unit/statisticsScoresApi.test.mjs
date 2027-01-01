@@ -5,6 +5,7 @@ import {
   getStatisticsScoresGameDetail,
   getStatisticsScoresGamePlays,
   getStatisticsScoresGames,
+  getStatisticsScoresLiveWeek,
   getStatisticsScoresPreseason,
   getStatisticsScoresStatus,
   getStatisticsScoresWeekExport,
@@ -40,18 +41,6 @@ test('Statistics Scores browser API serializes only source names and season valu
   assert.equal(preseason.url, '/api/statistics/scores/preseason?season=2026&source=espn');
   assert.deepEqual(status.options.headers, { Accept: 'application/json' });
   assert.equal(JSON.stringify([status, games, preseason]).includes('server-key'), false);
-});
-
-test('Statistics Scores browser API requests the shared ESPN live-week route without provider secrets', async () => {
-  const request = await captureRequest(() => getStatisticsScoresEspnWeek({
-    season: 2026,
-    phase: 'regular',
-    week: 3,
-  }));
-
-  assert.equal(request.url, '/api/statistics/scores/espn-week?season=2026&week=3&phase=regular');
-  assert.deepEqual(request.options.headers, { Accept: 'application/json' });
-  assert.equal(request.url.includes('source='), false);
 });
 
 test('Statistics Scores browser API requests BALLDONTLIE detail through the Scores boundary', async () => {
@@ -134,26 +123,53 @@ const SERVER_BLOCKED = () => ({
   json: async () => ({ ok: false, provider: 'espn', error: 'ESPN scoreboard returned 403.' }),
 });
 
-test('ESPN week falls back to the browser when ESPN refuses the server', async () => {
+const BROWSER_BLOCKED = () => { throw new TypeError('Failed to fetch'); };
+const isServer = (url) => url.startsWith('/api/');
+
+test('ESPN week asks ESPN from the browser and leaves the server alone', async () => {
   const scoreboard = { events: [{ id: '401' }] };
   const { result, urls } = await withFetch(
-    (url) => (url.startsWith('/api/') ? SERVER_BLOCKED() : { ok: true, json: async () => scoreboard }),
+    () => ({ ok: true, json: async () => scoreboard }),
     () => getStatisticsScoresEspnWeek({ season: 2026, phase: 'regular', week: 14 }),
   );
 
-  assert.equal(urls.length, 2);
-  assert.equal(urls[1], 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=14&dates=2026');
+  assert.deepEqual(urls, ['https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=14&dates=2026']);
   assert.deepEqual(result.scoreboard, scoreboard);
-  assert.equal(result.phase, 'regular');
-  assert.equal(result.week, 14);
-  assert.equal(result.source, 'browser');
+  assert.deepEqual([result.phase, result.week, result.source], ['regular', 14, 'browser']);
   assert.ok(Number.isFinite(Date.parse(result.cache.fetchedAt)));
 });
 
-test('ESPN week reports the server error when the browser fallback also fails', async () => {
+test('ESPN week uses the server when the browser is blocked or gets an unknown answer', async () => {
+  const scoreboard = { events: [{ id: '402' }] };
+  for (const browser of [BROWSER_BLOCKED, () => ({ ok: true, json: async () => ({}) })]) {
+    const { result, urls } = await withFetch(
+      (url) => (isServer(url) ? { ok: true, json: async () => ({ ok: true, phase: 'regular', scoreboard }) } : browser()),
+      () => getStatisticsScoresEspnWeek({ season: 2026, phase: 'regular', week: 14 }),
+    );
+    assert.equal(urls[1], '/api/statistics/scores/espn-week?season=2026&week=14&phase=regular');
+    assert.deepEqual(result.scoreboard, scoreboard);
+  }
+});
+
+test('ESPN week uses the server when the browser request hangs', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { result } = await withFetch(
+    (url, { signal } = {}) => (isServer(url)
+      ? { ok: true, json: async () => ({ ok: true, phase: 'regular', scoreboard: { events: [] } }) }
+      : new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))),
+    () => {
+      const pending = getStatisticsScoresEspnWeek({ season: 2026, phase: 'regular', week: 14 });
+      t.mock.timers.tick(6_000);
+      return pending;
+    },
+  );
+  assert.deepEqual(result.scoreboard, { events: [] });
+});
+
+test('ESPN week reports the server error when both sources fail', async () => {
   await assert.rejects(
     withFetch(
-      (url) => (url.startsWith('/api/') ? SERVER_BLOCKED() : { ok: false, status: 403, json: async () => ({}) }),
+      (url) => (isServer(url) ? SERVER_BLOCKED() : BROWSER_BLOCKED()),
       () => getStatisticsScoresEspnWeek({ season: 2026, phase: 'regular', week: 14 }),
     ),
     /ESPN scoreboard returned 403\./,
@@ -169,4 +185,34 @@ test('ESPN week does not fall back after the caller aborts', async () => {
       .catch(() => null),
   );
   assert.equal(urls.length, 1);
+});
+
+test('live week keeps the live provider games and never asks ESPN', async () => {
+  const { result, urls } = await withFetch(
+    () => ({ ok: true, json: async () => ({ ok: true, provider: 'balldontlie', phase: 'regular', games: [{ id: 1 }] }) }),
+    () => getStatisticsScoresLiveWeek({ season: 2026, phase: 'regular', week: 14 }),
+  );
+  assert.equal(urls.length, 1);
+  assert.equal(result.provider, 'balldontlie');
+});
+
+test('live week without the live provider asks ESPN from the browser at ESPN pace', async () => {
+  const answers = [
+    () => ({ ok: true, json: async () => ({
+      ok: true, provider: 'espn', phase: 'regular', scoreboard: null,
+      cadence: { scoresLiveMs: 1_000 }, fallbackReason: 'balldontlie-rate-limited',
+    }) }),
+    () => ({ ok: false, json: async () => null }),
+  ];
+  for (const [index, server] of answers.entries()) {
+    const { result, urls } = await withFetch(
+      (url) => (isServer(url) ? server() : { ok: true, json: async () => ({ events: [{ id: '401' }] }) }),
+      () => getStatisticsScoresLiveWeek({ season: 2026, phase: 'regular', week: 14 }),
+    );
+    assert.equal(urls.filter(isServer).length, 1);
+    assert.equal(result.provider, 'espn');
+    assert.equal(result.scoreboard.events[0].id, '401');
+    assert.equal(result.freshness.refreshAfterMs, 8_000);
+    assert.equal(result.fallbackReason, ['balldontlie-rate-limited', 'balldontlie-unavailable'][index]);
+  }
 });

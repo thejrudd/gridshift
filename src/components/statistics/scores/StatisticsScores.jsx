@@ -4,6 +4,7 @@ import {
   getStatisticsScoresEspnWeek,
   getStatisticsScoresGames,
   getStatisticsScoresLiveWeek,
+  loadEspnScoreboardWeek,
   getStatisticsScoresStatus,
 } from '../../../api/statisticsScoresApi';
 import { getHistoricalSeasons } from '../../../api/historyApi';
@@ -486,8 +487,8 @@ export default function StatisticsScores({
           });
         } else {
           data = seasonPhase === NFL_SEASON_PHASES.PRESEASON
-            ? await fetchEspnPreseason({ season, signal: controller.signal })
-            : await fetchEspnRegularSeason({ season, signal: controller.signal });
+            ? await fetchEspnPreseason({ season, signal: controller.signal, loadWeek: loadEspnScoreboardWeek })
+            : await fetchEspnRegularSeason({ season, signal: controller.signal, loadWeek: loadEspnScoreboardWeek });
         }
         if (controller.signal.aborted) return;
         const withProvider = { ...data, provider: activeProvider };

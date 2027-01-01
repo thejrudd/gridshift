@@ -724,6 +724,25 @@ test('selected-week live Scores falls back to ESPN when the paid live lane is un
   assert.match(requests[0], /site\.api\.espn\.com/);
 });
 
+test('selected-week live Scores leaves ESPN to a browser that asks for it', async () => {
+  for (const [env, reason] of [[{ GRIDSHIFT_BDL_API_KEY: '' }, 'no-balldontlie-key'], [{ ...TEST_BDL_ENV }, 'balldontlie-unavailable']]) {
+    const hosts = [];
+    const result = await fetchStatisticsScoresLiveWeek({
+      season: 2124,
+      phase: 'postseason',
+      week: 1,
+      browserEspn: true,
+      env,
+      fetcher: async (url) => {
+        hosts.push(new URL(url).hostname);
+        return { ok: false, status: 503, json: async () => ({}) };
+      },
+    });
+    assert.deepEqual([result.provider, result.scoreboard, result.fallbackReason], ['espn', null, reason]);
+    assert.equal(hosts.includes('site.api.espn.com'), false);
+  }
+});
+
 test('selected-week live Scores falls back to ESPN after a BALLDONTLIE outage', async () => {
   const requests = [];
   const result = await fetchStatisticsScoresLiveWeek({
@@ -959,4 +978,13 @@ test('a refused scoreboard gets no more requests until the pause ends', async (t
   t.mock.timers.tick(15 * 60_000);
   assert.deepEqual((await load(2)).scoreboard.events, []);
   assert.equal(requests, 2);
+
+  status = 429;
+  await assert.rejects(load(3), { statusCode: 429 });
+  await assert.rejects(load(4), { statusCode: 429 });
+  assert.equal(requests, 3);
+  status = 200;
+  t.mock.timers.tick(60_000);
+  await load(4);
+  assert.equal(requests, 4, 'a rate limit pauses for one minute only');
 });

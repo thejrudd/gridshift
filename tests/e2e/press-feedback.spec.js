@@ -12,6 +12,7 @@ async function hold(page, control) {
 
 test('real search button gives feedback and opens search once released', async ({ page }) => {
   await installTradeFixtures(page);
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week?*', (route) => route.fulfill({ status: 503 }));
   await page.goto('/fantasy/rosters?team=1', { waitUntil: 'domcontentloaded' });
   const search = page.getByRole('button', { name: 'Search GridShift', exact: true });

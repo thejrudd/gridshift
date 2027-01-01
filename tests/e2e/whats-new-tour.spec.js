@@ -68,6 +68,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 
   // Live score hydration is unrelated to the tour. Avoid holding browser
   // connections open for every past week while a tour view loads its modules.
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week?*', (route) => route.fulfill({
     json: { ok: true, phase: 'regular', scoreboard: { events: [] } },
   }));

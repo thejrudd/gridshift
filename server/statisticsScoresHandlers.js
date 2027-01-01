@@ -34,9 +34,9 @@ const COMPLETED_SEASON_TTL_MS = 24 * 60 * 60_000;
 const ESPN_SCORE_CACHE_TTL_MS = 6_000;
 const ESPN_SCORE_CACHE = new Map();
 const ESPN_SCORE_IN_FLIGHT = new Map();
-// A host that refuses the server (403) or limits it (429) gets no requests for
-// this long. Without the pause, every browser poll would ask it again.
-const ESPN_SCORE_REFUSED_PAUSE_MS = 15 * 60_000;
+// After ESPN refuses this server (403) or limits it (429), no request asks it for
+// this long. Browsers ask ESPN themselves.
+const ESPN_SCORE_PAUSE_MS = { 403: 15 * 60_000, 429: 60_000 };
 const espnScoreRefusal = { until: 0, statusCode: null };
 
 export function resetEspnScoreboardPause() {
@@ -860,10 +860,8 @@ export async function fetchStatisticsScoresEspnWeek({
       scoreboard = null;
     }
     if (!response.ok) {
-      if (response.status === 403 || response.status === 429) {
-        espnScoreRefusal.until = Date.now() + ESPN_SCORE_REFUSED_PAUSE_MS;
-        espnScoreRefusal.statusCode = response.status;
-      }
+      const pauseMs = ESPN_SCORE_PAUSE_MS[response.status];
+      if (pauseMs) Object.assign(espnScoreRefusal, { until: Date.now() + pauseMs, statusCode: response.status });
       throw espnScoreboardError(response.status);
     }
     if (current && !Array.isArray(scoreboard?.events)) throw new Error('Invalid NFL scoreboard.');
@@ -935,6 +933,8 @@ export async function fetchStatisticsScoresLiveWeek({
   snapshotStore,
   archive = null,
   statsStore = null,
+  // True when the caller asks ESPN itself: a fallback then has no scoreboard.
+  browserEspn = false,
   now = () => Date.now(),
 } = {}) {
   const parsedSeason = parseSeason(season);
@@ -996,6 +996,17 @@ export async function fetchStatisticsScoresLiveWeek({
 
   const useBdl = providerStatus.provider === STATISTICS_SCORES_SOURCES.BALLDONTLIE
     && gatewayStatus.capabilities.liveScores === true;
+  const browserEspnWeek = (fallbackReason) => ({
+    provider: STATISTICS_SCORES_SOURCES.ESPN,
+    season: parsedSeason,
+    phase: resolvedPhase,
+    week: parsedWeek,
+    scoreboard: null,
+    capabilities: gatewayStatus.capabilities,
+    cadence: gatewayStatus.cadence,
+    rateLimit: resolvedGateway.getStatus().rateLimit,
+    fallbackReason,
+  });
 
   if (useBdl) {
     try {
@@ -1071,6 +1082,8 @@ export async function fetchStatisticsScoresLiveWeek({
         accounting: result.accounting,
       };
     } catch (error) {
+      const fallbackReason = error?.statusCode === 429 ? 'balldontlie-rate-limited' : 'balldontlie-unavailable';
+      if (browserEspn) return browserEspnWeek(fallbackReason);
       const fallback = await fetchStatisticsScoresEspnWeek({
         season: parsedSeason,
         phase: resolvedPhase,
@@ -1086,11 +1099,13 @@ export async function fetchStatisticsScoresLiveWeek({
         rateLimit: resolvedGateway.getStatus().rateLimit,
         freshness,
         cache: buildEspnCompatCache(fallback, freshness),
-        fallbackReason: error?.statusCode === 429 ? 'balldontlie-rate-limited' : 'balldontlie-unavailable',
+        fallbackReason,
       };
     }
   }
 
+  const fallbackReason = providerStatus.apiKeyReady ? 'balldontlie-live-lane-disabled' : 'no-balldontlie-key';
+  if (browserEspn) return browserEspnWeek(fallbackReason);
   const fallback = await fetchStatisticsScoresEspnWeek({
     season: parsedSeason,
     phase: resolvedPhase,
@@ -1106,7 +1121,7 @@ export async function fetchStatisticsScoresLiveWeek({
     rateLimit: gatewayStatus.rateLimit,
     freshness,
     cache: buildEspnCompatCache(fallback, freshness),
-    fallbackReason: providerStatus.apiKeyReady ? 'balldontlie-live-lane-disabled' : 'no-balldontlie-key',
+    fallbackReason,
   };
 }
 
@@ -1412,6 +1427,7 @@ export function createStatisticsScoresRouter({
         phase,
         week,
         source: req.query.source,
+        browserEspn: req.query.espn === 'browser',
         fetcher,
         env,
         gateway,

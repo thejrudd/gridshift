@@ -80,7 +80,8 @@ while it still answers other networks. The times then come from these sources,
 none of which needs a provider key:
 
 1. **Scoreboard** (`site.api.espn.com`): one request per week, every 15 minutes.
-   After a 403 or 429, no server code asks it for a scoreboard for 15 minutes.
+   No server code asks it for a scoreboard for 15 minutes after a 403, or for
+   1 minute after a 429.
 2. **Core API** (`sports.core.api.espn.com`, `server/espnCoreSchedule.js`): used
    for a week whose scoreboard request failed. It asks for each game that has not
    started or that started in the last three days, at most once an hour after that game answers, through the spaced

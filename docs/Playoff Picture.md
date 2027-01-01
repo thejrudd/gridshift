@@ -1,6 +1,6 @@
 # Playoff Picture
 
-Statistics → Standings (division breakdown) and Statistics → Playoff Picture (`/statistics/playoffs`). Current season only. All data comes from the published schedule plus final ESPN scores, so both views work with no provider key. Scores come through the server proxy first; when it fails (for example, ESPN refuses the server's network), the browser asks ESPN's public scoreboard directly (`getStatisticsScoresEspnWeek` in `src/api/statisticsScoresApi.js`).
+Statistics → Standings (division breakdown) and Statistics → Playoff Picture (`/statistics/playoffs`). Current season only. All data comes from the published schedule plus final ESPN scores, so both views work with no provider key. The browser asks ESPN's public scoreboard first. If that fails or takes more than 6 seconds, the server asks ESPN (`getStatisticsScoresEspnWeek` in `src/api/statisticsScoresApi.js`).
 
 ## Files
 

@@ -1,16 +1,17 @@
 /*
- * NFL playoff games for one round. No key is needed. Three sources, in order:
- * GridShift's server copy of the ESPN scoreboard, ESPN from the browser (ESPN
- * refuses some browser requests), then Sleeper's playoff schedule, which has
- * each game's state but no kickoff time, clock, or score.
+ * NFL playoff games for one round. No key is needed. Sources, in order:
+ * the live scoreboard that Statistics Scores uses (BALLDONTLIE when the server
+ * has a key, else ESPN from the browser, else ESPN from the server), then
+ * Sleeper's playoff schedule, which has each game's state but no kickoff time,
+ * clock, or score.
  * Rounds count 1–4 as Sleeper does; nflPostseason.js finds the Super Bowl week.
  */
 import { getPostseasonSchedule } from '../../api/sleeperApi.js';
+import { getStatisticsScoresEspnWeek, getStatisticsScoresLiveWeek } from '../../api/statisticsScoresApi.js';
+import { normalizeBdlScoreboardSeason } from '../balldontlieNflScoreboard.js';
 import { normalizeEspnScoreboardEvent } from '../espnNflScoreboard.js';
-import { POSTSEASON_PHASE, fetchPostseasonRoundScoreboard, isPlayoffMatchup } from '../nflPostseason.js';
+import { POSTSEASON_PHASE, isPlayoffMatchup, toSeasonWeek } from '../nflPostseason.js';
 
-const SERVER_URL = '/api/statistics/scores/espn-week';
-const SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
 const POSTSEASON_TYPE = '3';
 const ROUND_LEAD_MS = 3 * 24 * 60 * 60_000;
 const SLEEPER_STATES = {
@@ -30,26 +31,26 @@ export function getPlayoffRoundFromCalendar(scoreboard, nowMs = Date.now()) {
   return Math.max(1, starts.filter((start) => start <= nowMs).length);
 }
 
-async function readJson(response) {
-  if (!response?.ok) throw new Error(`Scoreboard request failed (${response?.status ?? 'unknown'}).`);
-  return response.json();
+function readEspnRound(scoreboard, nowMs) {
+  return {
+    currentRound: getPlayoffRoundFromCalendar(scoreboard, nowMs),
+    games: (scoreboard?.events ?? [])
+      .map((event) => normalizeEspnScoreboardEvent(event, { phase: POSTSEASON_PHASE }))
+      .filter((game) => game && isPlayoffMatchup(game.away.id, game.home.id)),
+  };
 }
 
-async function fetchServerScoreboard(season, round, fetcher) {
-  const params = new URLSearchParams({ season: String(season), phase: POSTSEASON_PHASE, week: String(round) });
-  const payload = await readJson(await fetcher(`${SERVER_URL}?${params}`, { headers: { Accept: 'application/json' } }));
-  // A server without playoff rounds answers with the regular-season week.
-  if (payload?.phase !== POSTSEASON_PHASE || !Array.isArray(payload.scoreboard?.events)) {
-    throw new Error('The server has no playoff scoreboard.');
-  }
-  return payload.scoreboard;
-}
+async function fetchScoreboardRound(season, round, { getSchedule, nowMs }) {
+  const query = { season, phase: POSTSEASON_PHASE, week: round };
+  const payload = await getStatisticsScoresLiveWeek(query);
+  if (payload.scoreboard) return readEspnRound(payload.scoreboard, nowMs);
 
-function fetchBrowserScoreboard(season, round, fetcher) {
-  return fetchPostseasonRoundScoreboard(round, async (week) => {
-    const params = new URLSearchParams({ seasontype: POSTSEASON_TYPE, week: String(week), dates: String(season) });
-    return readJson(await fetcher(`${SCOREBOARD_URL}?${params}`, { cache: 'no-store' }));
-  });
+  const games = normalizeBdlScoreboardSeason(payload, { season }).weeks
+    .find((week) => week.week === toSeasonWeek(round))?.games ?? [];
+  if (games.length === 0) return readEspnRound((await getStatisticsScoresEspnWeek(query)).scoreboard, nowMs);
+  // These games come without a calendar. Callers read the current round from round 1.
+  const schedule = round === 1 ? await getSchedule(season).catch(() => null) : null;
+  return { currentRound: normalizeSleeperPlayoffSchedule(schedule, round, nowMs).currentRound, games };
 }
 
 /** Sleeper's schedule in the scoreboard's shape. Undecided and canceled games are left out. */
@@ -77,18 +78,10 @@ export function normalizeSleeperPlayoffSchedule(schedule, round, nowMs = Date.no
   };
 }
 
-export async function fetchPlayoffRoundGames(season, round, { fetcher = fetch, getSchedule = getPostseasonSchedule, nowMs = Date.now() } = {}) {
-  let scoreboard;
+export async function fetchPlayoffRoundGames(season, round, { getSchedule = getPostseasonSchedule, nowMs = Date.now() } = {}) {
   try {
-    scoreboard = await fetchServerScoreboard(season, round, fetcher)
-      .catch(() => fetchBrowserScoreboard(season, round, fetcher));
+    return await fetchScoreboardRound(season, round, { getSchedule, nowMs });
   } catch {
     return normalizeSleeperPlayoffSchedule(await getSchedule(season), round, nowMs);
   }
-  return {
-    currentRound: getPlayoffRoundFromCalendar(scoreboard, nowMs),
-    games: (scoreboard?.events ?? [])
-      .map((event) => normalizeEspnScoreboardEvent(event, { phase: POSTSEASON_PHASE }))
-      .filter((game) => game && isPlayoffMatchup(game.away.id, game.home.id)),
-  };
 }

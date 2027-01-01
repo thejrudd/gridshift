@@ -271,7 +271,7 @@ async function installLiveScores(page, { format = 2, currentRound = 1 } = {}) {
     label, startDate: new Date(Date.now() + (index + 1 - currentRound) * 7 * day - day).toISOString(),
   }));
   // The server route is live in development, so refuse it and use the mocked scoreboard below.
-  await page.route('**/api/statistics/scores/espn-week*', (route) => reply(route, { ok: false }));
+  await page.route('**/api/statistics/scores/live-week*', (route) => reply(route, { ok: false }));
   await page.route('https://site.api.espn.com/**/scoreboard?*seasontype=3*', (route) => {
     const week = Number(new URL(route.request().url()).searchParams.get('week'));
     const teams = SCORE_IDS.map((id) => basePlayers[id].team);
@@ -284,6 +284,27 @@ async function installLiveScores(page, { format = 2, currentRound = 1 } = {}) {
 }
 
 const scoreRow = (page, name) => page.getByTestId('playoff-score-row').filter({ hasText: name });
+
+test('live games come from the server provider when it has a key, without ESPN', async ({ page }) => {
+  await installLiveScores(page);
+  let espnRequests = 0;
+  await page.route('https://site.api.espn.com/**/scoreboard?*seasontype=3*', (route) => { espnRequests += 1; return route.abort(); });
+  await page.route('**/api/statistics/scores/live-week*', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      ok: true, provider: 'balldontlie', phase: 'postseason',
+      games: [...new Set(SCORE_IDS.map((id) => basePlayers[id].team))].map((team, index) => ({
+        id: index + 1, week: 1, season: 2026, postseason: true, date: '2027-01-16T21:30:00.000Z',
+        status: '6:05 - 2nd', status_state: 'in_progress', visitor_team_score: 3, home_team_score: 10,
+        visitor_team: { abbreviation: `X${index}` }, home_team: { abbreviation: team },
+      })),
+    }),
+  }));
+  await page.goto(playoffPath('scores'));
+  await scoreRow(page, 'Snow Plows').getByRole('button').first().click();
+  await expect(scoreRow(page, 'Snow Plows').getByTestId('playoff-player-row')).toContainText('6:05');
+  expect(espnRequests).toBe(0);
+});
 
 test('Chopped shows the cut line, and a live update keeps open teams open', async ({ page }) => {
   await page.clock.install();

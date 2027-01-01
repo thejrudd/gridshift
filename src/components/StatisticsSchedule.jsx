@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import HorizontalScrollCue from './HorizontalScrollCue';
 import useHorizontalScrollCue from '../hooks/useHorizontalScrollCue';
+import { loadEspnScoreboardWeek } from '../api/statisticsScoresApi.js';
 import {
   NFL_SEASON_PHASES,
   fetchEspnPreseason,
@@ -1429,7 +1430,7 @@ export default function StatisticsSchedule({
   useEffect(() => {
     if (!preseasonRequested || preseasonScheduleData) return undefined;
     const controller = new AbortController();
-    fetchEspnPreseason({ season: scheduleSeason, signal: controller.signal })
+    fetchEspnPreseason({ season: scheduleSeason, signal: controller.signal, loadWeek: loadEspnScoreboardWeek })
       .then((data) => setPreseasonState({ status: 'ready', data, error: null, season: scheduleSeason }))
       .catch((error) => {
         if (error.name === 'AbortError') return;

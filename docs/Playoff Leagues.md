@@ -44,7 +44,7 @@ Playoff Leagues are in **Beta**. The shared `StatusBadge` shows it on the switch
 
 - Rounds count 1–4. `nflPostseason.js` finds ESPN's Super Bowl week, which is 4 or 5. Never use a fixed number.
 - **Points source:** Sleeper's matchup row for the round. If a started round has no row, or every row is zero while the raw stats show points, starter points come from `/stats/nfl/post` with the league's scoring. These scores show "Estimated".
-- **Game source:** GridShift's server scoreboard with `phase=postseason`, then ESPN from the browser, then Sleeper's playoff schedule. ESPN refuses some browser requests, so do not depend on it alone. A server without playoff rounds answers with `phase: regular`, and that answer is rejected.
+- **Game source:** GridShift's `/api/statistics/scores/live-week` with `phase=postseason`, the same source as Statistics Scores: BALLDONTLIE when the server has a key, else ESPN from the browser, else ESPN from the server. Sleeper's playoff schedule is last. ESPN refuses some servers and some browsers, so do not depend on it alone. BALLDONTLIE games have no calendar, so the current round comes from the dates in Sleeper's playoff schedule. A server without playoff rounds answers with `phase: regular`, and that answer is rejected.
 - **Refresh:** 30 seconds while a game is live, 5 minutes at most otherwise. A finished earlier round loads once. A failed refresh keeps the last scores and says that updates are delayed.
 - An unknown score shows a dash, never zero. A small real margin shows two decimals, never 0.0.
 - The round is not in the URL. A reload opens the current round.
