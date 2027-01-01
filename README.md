@@ -48,7 +48,7 @@ BALLDONTLIE is optional. Core predictions and many Sleeper league tools work wit
 
 ## What's New
 
-- **v9.9.0 — Playoff Leagues.** Follow a Sleeper Playoff League (Beta) with live scores and the Chopped cut line. Players get play type and role insights, and teams get offensive line grades and an Adjusted defense rating. Scores, alerts, and fantasy weeks now work through the NFL playoffs. See the [changelog](CHANGELOG.md) for details and history.
+- **v9.9.1 — Current NFL Times and Scores.** Kickoff times, live scores, team depth charts, and GridShift Lite scores stay current when one data source is down. Playoff Leagues now use the same live scores as Statistics. See the [changelog](CHANGELOG.md) for details and history.
 
 ## Privacy, license, and more
 

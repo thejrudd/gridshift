@@ -1,3 +1,4 @@
+import { resetBrowserEspnPause } from '../../src/api/statisticsScoresApi.js';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { getPlayoffScoresDelay } from '../../src/hooks/usePlayoffScores.js';
@@ -195,6 +196,19 @@ describe('NFL games', () => {
     assert.equal(getPlayoffRoundFromCalendar({}), null);
   });
 
+  // Reads one round while `fetcher` answers every request.
+  const readRound = async (season, round, { fetcher, ...options }) => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => fetcher(String(url));
+    resetBrowserEspnPause();
+    try {
+      return await fetchPlayoffRoundGames(season, round, options);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  };
+  const SCOREBOARD = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
+
   test('finds the Super Bowl after a Pro Bowl week and drops undecided games', async () => {
     const event = (id, away, home) => ({
       id, date: '2027-02-14T23:30Z', status: { type: { state: 'pre' } },
@@ -208,15 +222,25 @@ describe('NFL games', () => {
         ? { phase: 'regular', scoreboard: { events: [event('9', 'KC', 'BUF')] } }
         : { events: byWeek[new URL(url).searchParams.get('week')] }),
     });
-    assert.deepEqual((await fetchPlayoffRoundGames('2025', 4, { fetcher })).games.map((entry) => entry.id), ['3']);
-    assert.deepEqual((await fetchPlayoffRoundGames('2026', 1, { fetcher })).games, []);
+    assert.deepEqual((await readRound('2025', 4, { fetcher })).games.map((entry) => entry.id), ['3']);
+    assert.deepEqual((await readRound('2026', 1, { fetcher })).games, []);
   });
 
-  test('prefers the server, and uses the Sleeper schedule when both scoreboards fail', async () => {
+  test('without the live provider, asks ESPN from the browser, then the server, then Sleeper', async () => {
     const asked = [];
-    const server = async (url) => { asked.push(url); return { ok: true, json: async () => ({ phase: 'postseason', scoreboard: { events: [] } }) }; };
-    await fetchPlayoffRoundGames('2026', 2, { fetcher: server });
-    assert.deepEqual(asked, ['/api/statistics/scores/espn-week?season=2026&phase=postseason&week=2']);
+    let browserBlocked = false;
+    const fetcher = async (url) => {
+      asked.push(url.split('?')[0]);
+      if (url.includes('/live-week')) return { ok: true, json: async () => ({ ok: true, provider: 'espn', phase: 'postseason', scoreboard: null }) };
+      if (url.startsWith('/api')) return { ok: true, json: async () => ({ ok: true, provider: 'espn', phase: 'postseason', scoreboard: { events: [] } }) };
+      if (browserBlocked) throw new TypeError('Failed to fetch');
+      return { ok: true, json: async () => ({ events: [] }) };
+    };
+    await readRound('2026', 2, { fetcher });
+    assert.deepEqual(asked.splice(0), ['/api/statistics/scores/live-week', SCOREBOARD]);
+    browserBlocked = true;
+    await readRound('2026', 2, { fetcher });
+    assert.deepEqual(asked, ['/api/statistics/scores/live-week', SCOREBOARD, '/api/statistics/scores/espn-week']);
 
     const schedule = [
       { week: 1, date: '2027-01-17', status: 'canceled', away: 'HOU', home: 'TBD', game_id: '1' },
@@ -225,11 +249,70 @@ describe('NFL games', () => {
       { week: 4, date: '2027-02-14', status: 'pre_game', away: 'AFC Championship (win)', home: 'NFC Championship (win)', game_id: '4' },
     ];
     const offline = { fetcher: async () => { throw new TypeError('Failed to fetch'); }, getSchedule: async () => schedule };
-    const result = await fetchPlayoffRoundGames('2026', 1, { ...offline, nowMs: Date.parse('2027-01-17T00:00Z') });
+    const result = await readRound('2026', 1, { ...offline, nowMs: Date.parse('2027-01-17T00:00Z') });
     assert.deepEqual([result.currentRound, result.games.map((entry) => [entry.id, entry.status])], [1, [['2', 'live']]]);
     assert.equal(normalizeSleeperPlayoffSchedule(schedule, 2, Date.parse('2027-01-21T00:00Z')).currentRound, 2);
     assert.equal(normalizeSleeperPlayoffSchedule(schedule, 4, Date.parse('2027-02-12T00:00Z')).games.length, 0);
     assert.equal(normalizeSleeperPlayoffSchedule(null, 1).currentRound, null);
+  });
+
+  const bdlGame = (id, week, away, home, over = {}) => ({
+    id, week, season: 2026, postseason: true, date: '2027-01-16T21:30:00.000Z',
+    visitor_team: { abbreviation: away }, home_team: { abbreviation: home },
+    status: '8:12 - 3rd', status_state: 'in_progress', visitor_team_score: 17, home_team_score: 14, ...over,
+  });
+  const bdlServer = (games, asked = []) => async (url) => {
+    asked.push(url);
+    if (!url.startsWith('/api')) throw new TypeError('Failed to fetch');
+    return { ok: true, json: async () => ({ ok: true, provider: 'balldontlie', phase: 'postseason', games }) };
+  };
+
+  test('uses the live provider when the server has a key, and never asks ESPN', async () => {
+    const asked = [];
+    const getSchedule = async () => [
+      { week: 1, date: '2027-01-16' }, { week: 2, date: '2027-01-23' }, { week: 3, date: '2027-01-31' },
+    ];
+    const result = await readRound('2026', 1, {
+      fetcher: bdlServer([bdlGame(1, 1, 'LAR', 'CAR'), bdlGame(2, 1, 'TBD', 'TBD')], asked),
+      getSchedule,
+      nowMs: Date.parse('2027-01-21T00:00Z'),
+    });
+    assert.equal(asked.length, 1);
+    assert.equal(result.currentRound, 2);
+    assert.equal(result.games.length, 1);
+    const [live] = result.games;
+    assert.deepEqual([live.status, live.away.id, live.awayScore, live.homeScore], ['live', 'LAR', 17, 14]);
+    assert.match(live.statusLabel, /8:12/);
+    assert.equal(Date.parse(live.kickoff), Date.parse('2027-01-16T21:30Z'));
+  });
+
+  test('reads the live provider Super Bowl from feed week 4 or 5', async () => {
+    for (const week of [4, 5]) {
+      const fetcher = bdlServer([bdlGame(9, week, 'SEA', 'NE')]);
+      assert.deepEqual((await readRound('2026', 4, { fetcher })).games.map((entry) => entry.id), ['bdl-9']);
+    }
+  });
+
+  test('keeps live provider scores when the Sleeper schedule fails', async () => {
+    const result = await readRound('2026', 1, {
+      fetcher: bdlServer([bdlGame(1, 1, 'LAR', 'CAR')]),
+      getSchedule: async () => { throw new Error('down'); },
+    });
+    assert.deepEqual([result.currentRound, result.games[0].awayScore], [null, 17]);
+  });
+
+  test('asks ESPN when the live provider has no games for the round yet', async () => {
+    const event = {
+      id: '7', date: '2027-01-16T21:30Z', status: { type: { state: 'pre' } },
+      competitions: [{ competitors: [{ homeAway: 'away', team: { abbreviation: 'LAR' } }, { homeAway: 'home', team: { abbreviation: 'CAR' } }] }],
+    };
+    const fetcher = async (url) => ({
+      ok: true,
+      json: async () => (url.startsWith('/api')
+        ? { ok: true, provider: 'balldontlie', phase: 'postseason', games: [] }
+        : { events: [event] }),
+    });
+    assert.deepEqual((await readRound('2026', 1, { fetcher })).games.map((entry) => entry.id), ['7']);
   });
 
   test('refreshes every 30 seconds only while a game is live', () => {

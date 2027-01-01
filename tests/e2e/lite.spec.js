@@ -60,6 +60,34 @@ test('loads Lite scores without full-app assets and refreshes on demand', async 
   expect(heavyAssets.map((request) => request.url())).toEqual([]);
 });
 
+test('reads scores from the browser when the server has none', async ({ page }) => {
+  let direct = 0;
+  await page.route('**/api/lite/scores*', (route) => route.fulfill({
+    status: 503, json: { error: { code: 'scores_unavailable', message: 'NFL scores are unavailable.' } },
+  }));
+  await page.route('https://site.api.espn.com/**', (route) => {
+    direct += 1;
+    return direct > 1 ? route.abort() : route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { week: { number: 17 }, events: [{
+        status: { type: { state: 'post', completed: true, shortDetail: 'Final/OT' } },
+        competitions: [{ broadcasts: [{ names: ['Prime Video'] }], competitors: [
+          { homeAway: 'home', score: '37', team: { abbreviation: 'CIN' } },
+          { homeAway: 'away', score: '30', team: { abbreviation: 'BAL' } },
+        ] }],
+      }] },
+    });
+  });
+  await page.goto('/lite/');
+  await expect(page.getByText('CIN', { exact: true })).toBeVisible();
+  await expect(page.getByText('37', { exact: true })).toBeVisible();
+  await expect(page.getByText('Week 17')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText('NFL scores are unavailable.')).toBeVisible();
+  await expect(page.getByText('37', { exact: true })).toBeVisible();
+});
+
 test('shows public league views with read-only rosters', async ({ page }) => {
   const writes = [];
   page.on('request', (request) => {

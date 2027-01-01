@@ -1067,6 +1067,7 @@ test('mobile Companion controls enforce prerequisites and keep compact interacti
 });
 
 test('Fantasy Defenses keeps filters and search behind the Filters chip at desktop widths', async ({ page }) => {
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week?**', async (route) => {
     const phase = new URL(route.request().url()).searchParams.get('phase');
     await route.fulfill({ json: { ok: true, phase, scoreboard: { events: [] } } });
@@ -1858,6 +1859,7 @@ test('Heatmap shows D/ST roster status with the Unrostered filter enabled', asyn
 
 test('Heatmap keeps empty weeks visible across viewport sizes', async ({ page }) => {
   await page.route('https://api.sleeper.com/stats/nfl/' + TEST_SEASON + '/*', route => route.fulfill({ json: [] }));
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week*', route => route.fulfill({ json: { scoreboard: { events: [] } } }));
   const expectedDesktopWeekCount = Number(league.settings.playoff_week_start);
   for (const viewport of [
@@ -1897,6 +1899,7 @@ test('Heatmap marks only live-game team cells in the active fantasy week', async
       body: JSON.stringify({ 105: { rec: 5, rec_yd: 90, gp: 1 } }),
     });
   });
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week**', async (route) => {
     const url = new URL(route.request().url());
     const season = Number(url.searchParams.get('season'));
@@ -2043,6 +2046,7 @@ test('Fantasy Matchups shows a Week 1 forecast from the optional BDL projection 
   // A forecast needs Week 1 to still be ahead; pin the clock before kickoff and
   // keep schedule results off the real season.
   await page.clock.setFixedTime(new Date('2026-09-08T12:00:00.000Z'));
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week**', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -2611,6 +2615,7 @@ test('Matchup preview only pulls down on a fresh swipe from the top', async ({ p
     const week = Number(new URL(route.request().url()).pathname.split('/').at(-1));
     return route.fulfill({ json: weeklyStatsForWeek(week) });
   });
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week*', route => route.fulfill({ json: { scoreboard: { events: [] } } }));
   await page.goto('/fantasy/matchups?week=1');
   await page.locator('.companion-matchup-masthead .companion-matchup-masthead__axis').tap();
@@ -2864,6 +2869,7 @@ test('Fantasy Matchups shows a started player actual score above the projection'
   // The score tone only shows while the game is live, so pin the clock an hour
   // into the Week 1 BUF kickoff and keep schedule results off the real season.
   await page.clock.setFixedTime(new Date('2026-09-13T18:00:00.000Z'));
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week**', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',

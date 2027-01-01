@@ -86,6 +86,20 @@ function rosters({ teams, myTeamId }) {
   return list;
 }
 
+// ESPN can refuse the server while it still answers browsers.
+async function loadScores() {
+  try {
+    return await request('/api/lite/scores');
+  } catch (error) {
+    try {
+      const { espnScores } = await import('./espn.js');
+      return await espnScores();
+    } catch {
+      throw error;
+    }
+  }
+}
+
 const views = { scores, matchups, standings, rosters };
 async function load(message = '') {
   section.inert = true;
@@ -103,9 +117,8 @@ async function load(message = '') {
       league = choice;
       navigation();
     }
-    const url = view === 'scores' ? '/api/lite/scores'
-      : '/api/lite/leagues/' + encodeURIComponent(league) + '?view=' + view;
-    const data = await request(url);
+    const data = view === 'scores' ? await loadScores()
+      : await request('/api/lite/leagues/' + encodeURIComponent(league) + '?view=' + view);
     const updated = new Date(data.updatedAt ?? Date.now());
     const week = data.week ? 'Week ' + data.week : '';
     document.querySelector('#week').textContent = week;

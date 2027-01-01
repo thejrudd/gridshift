@@ -324,8 +324,13 @@ export async function fetchEspnScoreboardWeek({
       week: String(feedWeek),
       dates: String(season),
     });
-    const response = await fetcher(`${ESPN_NFL_SCOREBOARD_URL}?${params}`, { signal });
-    if (!response?.ok) throw new Error(`ESPN scoreboard request failed (${response?.status ?? 'unknown'}).`);
+    // `no-store` also keeps the service worker's saved copy out (vite.config.js).
+    const response = await fetcher(`${ESPN_NFL_SCOREBOARD_URL}?${params}`, { signal, cache: 'no-store' });
+    if (!response?.ok) {
+      const error = new Error(`ESPN scoreboard request failed (${response?.status ?? 'unknown'}).`);
+      error.status = response?.status;
+      throw error;
+    }
     return response.json();
   };
   return phase === POSTSEASON_PHASE ? fetchPostseasonRoundScoreboard(week, fetchWeek) : fetchWeek(week);
@@ -334,11 +339,12 @@ export async function fetchEspnScoreboardWeek({
 export async function fetchEspnPreseason({
   season,
   fetcher = fetch,
+  loadWeek = fetchEspnScoreboardWeek,
   signal,
 } = {}) {
   const payloads = await Promise.all(
     Array.from({ length: PRESEASON_WEEK_COUNT }, (_, index) => (
-      fetchEspnScoreboardWeek({
+      loadWeek({
         season,
         week: index + 1,
         phase: NFL_SEASON_PHASES.PRESEASON,
@@ -359,13 +365,14 @@ export async function fetchEspnPreseason({
 export async function fetchEspnRegularSeason({
   season,
   fetcher = fetch,
+  loadWeek = fetchEspnScoreboardWeek,
   signal,
   nowMs = Date.now(),
 } = {}) {
   const rounds = hasPostseasonStarted(season, nowMs) ? POSTSEASON_ROUNDS : [];
   const [payloads, postseasonPayloads] = await Promise.all([
     Promise.all(Array.from({ length: REGULAR_WEEK_COUNT }, (_, index) => (
-      fetchEspnScoreboardWeek({
+      loadWeek({
         season,
         week: index + 1,
         phase: NFL_SEASON_PHASES.REGULAR,
@@ -374,7 +381,7 @@ export async function fetchEspnRegularSeason({
       })
     ))),
     Promise.all(rounds.map(({ round }) => (
-      fetchEspnScoreboardWeek({ season, week: round, phase: POSTSEASON_PHASE, fetcher, signal })
+      loadWeek({ season, week: round, phase: POSTSEASON_PHASE, fetcher, signal })
     ))),
   ]);
 

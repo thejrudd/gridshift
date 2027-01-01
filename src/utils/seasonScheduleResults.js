@@ -8,6 +8,7 @@ import { NFL_SEASON_PHASES, normalizeCrosswalkTeamId, normalizeEspnScoreboardEve
 const FINAL_STATUSES = new Set(['final']);
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 const FLEX_LOOKAHEAD_MS = 2 * WEEK_MS;
+const RECENT_SCHEDULE_MS = WEEK_MS;
 
 function matchupKey(awayTeam, homeTeam) {
   return awayTeam && homeTeam
@@ -41,7 +42,22 @@ function findResult(index, game) {
   return key ? index.get(`matchup:${key}`) ?? null : null;
 }
 
-function applyScheduleMetadata(game, result) {
+// ESPN's updates name a broadcaster without its logo, which the published
+// schedule already carries on another game.
+function buildKnownBroadcasts(schedule) {
+  const known = new Map();
+  for (const week of schedule.weeks ?? []) {
+    for (const game of week.games ?? []) {
+      for (const broadcast of game.broadcasts ?? []) {
+        const key = broadcast.name.toLowerCase();
+        if (broadcast.logo && !known.has(key)) known.set(key, broadcast);
+      }
+    }
+  }
+  return known;
+}
+
+function applyScheduleMetadata(game, result, knownBroadcasts) {
   if (!result) return game;
   const resultKickoffMs = Date.parse(result.kickoff);
   const kickoff = Number.isFinite(resultKickoffMs) && Date.parse(game.kickoff) !== resultKickoffMs
@@ -55,7 +71,9 @@ function applyScheduleMetadata(game, result) {
   ) && result.broadcasts.length === game.broadcasts?.length;
   const broadcasts = result.broadcasts.length && !sameBroadcasts
     ? result.broadcasts.map((broadcast) => (
-      game.broadcasts?.find((existing) => existing.name.toLowerCase() === broadcast.name.toLowerCase()) ?? broadcast
+      game.broadcasts?.find((existing) => existing.name.toLowerCase() === broadcast.name.toLowerCase())
+        ?? knownBroadcasts.get(broadcast.name.toLowerCase())
+        ?? broadcast
     ))
     : game.broadcasts;
   if (game.kickoff === kickoff && game.network === network && game.broadcasts === broadcasts) return game;
@@ -199,6 +217,7 @@ export function mergeSeasonScheduleResultsIntoMap(scheduleMap, seasonSchedule, s
 export function mergeSeasonScheduleResults(schedule, resultsByWeek, { mode = 'both' } = {}) {
   if (!schedule || !(resultsByWeek instanceof Map) || resultsByWeek.size === 0) return schedule;
 
+  const knownBroadcasts = mode === 'results' ? null : buildKnownBroadcasts(schedule);
   let changed = false;
   const weeks = (schedule.weeks ?? []).map((week) => {
     const scoreboard = resultsByWeek.get(week.week);
@@ -210,7 +229,7 @@ export function mergeSeasonScheduleResults(schedule, resultsByWeek, { mode = 'bo
     let weekChanged = false;
     const games = (week.games ?? []).map((game) => {
       const result = findResult(index, game);
-      const scheduled = mode === 'results' ? game : applyScheduleMetadata(game, result);
+      const scheduled = mode === 'results' ? game : applyScheduleMetadata(game, result, knownBroadcasts);
       const merged = mode === 'schedule' ? scheduled : applyResult(scheduled, result);
       if (merged !== game) weekChanged = true;
       return merged;
@@ -269,6 +288,16 @@ export function getUpcomingScheduleWeeks(schedule, now = Date.now()) {
     }
   }
   return upcoming;
+}
+
+// Weeks whose kickoff times and broadcasters can still change: a slate under way
+// or just finished, and the slates in the flex window.
+export function getScheduleRefreshWeeks(schedule, now = Date.now()) {
+  const recent = (schedule?.weeks ?? []).filter(({ games }) => (games ?? []).some(({ kickoff }) => {
+    const time = Date.parse(kickoff);
+    return time <= now && time >= now - RECENT_SCHEDULE_MS;
+  })).map(({ week }) => week);
+  return [...new Set([...recent, ...getUpcomingScheduleWeeks(schedule, now)])];
 }
 
 // Started weeks that still hold a game without a final result. While any exist,

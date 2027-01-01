@@ -22,7 +22,9 @@ import {
   buildTeamRanks,
   upcomingGames,
 } from '../src/utils/teamSeason/teamSeasonModel.js';
+import { ESPN_CORE, getCurrentSeason } from '../src/utils/espnPlayerFetch.js';
 import { computeEtag, sendCachedJson } from './httpCache.js';
+import { ESPN_NFL_TEAM_IDS, normalizeNflTeamStatsTeam } from './nflTeamStatsHandlers.js';
 import {
   BOX_SCORE_CORRECTION_WINDOW_MS,
   BOX_SCORE_REVALIDATE_MS,
@@ -34,6 +36,7 @@ import {
 import { createBuiltGameCache, createFinishedGameDetailStore, isSettledFinalDetail } from './finishedGameDetails.js';
 
 const MIN_SEASON = 2022;
+const DEPTH_CHART_TIMEOUT_MS = 8_000;
 const DETAIL_CONCURRENCY = 3;
 const MAX_GAME_ENTRIES = 400;
 const TEAM_STATS_TTL_MS = 15 * 60_000;
@@ -42,6 +45,30 @@ const GAME_LENGTH_ESTIMATE_MS = 4 * 60 * 60_000;
 const SCHEDULE_IDLE_TTL_MS = 45 * 60_000;
 const DEPTH_CHART_TTL_MS = 60 * 60_000;
 const ESPN_DEPTH_CHART_URL = (team) => `https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${team}/depthcharts`;
+
+/**
+ * ESPN's core depth chart in the shape of its site depth chart. Core lists all
+ * receivers in one `wr` position with a slot number, and players by id only.
+ */
+export function normalizeCoreDepthChart(payload) {
+  return (payload?.items ?? []).map((group) => {
+    const positions = {};
+    for (const [key, { position, athletes = [] }] of Object.entries(group.positions ?? {})) {
+      const spots = key === 'wr' ? [...new Set(athletes.map(({ slot }) => slot))].sort((a, b) => a - b) : [null];
+      spots.forEach((spot, index) => {
+        positions[spot == null ? key : `wr${index + 1}`] = {
+          position: { abbreviation: position?.abbreviation, displayName: position?.displayName },
+          athletes: athletes
+            .filter(({ slot }) => spot == null || slot === spot)
+            .sort((a, b) => a.rank - b.rank)
+            .map(({ athlete }) => ({ id: athlete?.$ref?.match(/athletes\/(\d+)/)?.[1] }))
+            .filter(({ id }) => id),
+        };
+      });
+    }
+    return { id: group.id, name: group.name, positions };
+  });
+}
 
 const isFinal = (game) => isFinalGame(game);
 
@@ -365,23 +392,37 @@ export function createTeamSeasonService({
   }
 
   return {
-    // ESPN's depth chart endpoint sends no CORS header, so browsers can only reach it through here.
+    // ESPN's site host can refuse the server's network, so the core API comes first.
     async depthChart(query = {}) {
       const team = String(query.team ?? '').trim().toLowerCase();
-      if (!/^[a-z]{2,3}$/.test(team)) throw badRequest('A team abbreviation is required.');
+      const teamId = ESPN_NFL_TEAM_IDS[normalizeNflTeamStatsTeam(team)];
+      if (!teamId) throw badRequest('A team abbreviation is required.');
       const cached = depthCache.get(team);
       if (cached && now() - cached.at < DEPTH_CHART_TTL_MS) return { team, depthchart: cached.depthchart };
-      const response = await fetcher(ESPN_DEPTH_CHART_URL(team), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
-      if (!response.ok) {
-        if (cached) return { team, depthchart: cached.depthchart };
-        const error = new Error(`ESPN depth chart returned ${response.status}.`);
-        error.statusCode = response.status === 404 ? 404 : 502;
-        throw error;
+      const season = getCurrentSeason(new Date(now()));
+      const sources = [
+        [`${ESPN_CORE}/seasons/${season}/teams/${teamId}/depthcharts?lang=en&region=us`, normalizeCoreDepthChart],
+        [ESPN_DEPTH_CHART_URL(team), (body) => body?.depthchart ?? []],
+      ];
+      for (const [url, read] of sources) {
+        try {
+          const response = await fetcher(url, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(DEPTH_CHART_TIMEOUT_MS),
+          });
+          const depthchart = response.ok ? read(await response.json()) : [];
+          if (depthchart.length) {
+            depthCache.set(team, { at: now(), depthchart });
+            return { team, depthchart };
+          }
+        } catch {
+          // The next source, or the last good chart, answers instead.
+        }
       }
-      const body = await response.json();
-      const depthchart = Array.isArray(body?.depthchart) ? body.depthchart : [];
-      depthCache.set(team, { at: now(), depthchart });
-      return { team, depthchart };
+      if (cached) return { team, depthchart: cached.depthchart };
+      const error = new Error('ESPN did not return a depth chart.');
+      error.statusCode = 502;
+      throw error;
     },
 
     async season(query = {}) {

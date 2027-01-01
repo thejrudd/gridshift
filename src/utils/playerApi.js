@@ -1110,22 +1110,38 @@ export async function fetchDepthChart(teamId) {
  * fetchDepthChart above flattens this to a best rank per player.
  */
 export async function fetchDepthChartUnits(teamId) {
-  return cachedFetch(`depthchart_units_v3_${teamId}`, async () => {
-    // ESPN's depth chart sends no CORS header, so the sidecar fetches it.
+  // False when a player has no name yet, so the chart is not kept for a day.
+  let complete = true;
+  return cachedFetch(`depthchart_units_v4_${teamId}`, async () => {
+    // The sidecar caches one chart for everyone. It can list players by id only.
     const res = await fetch(`/api/statistics/teams/depth-chart?team=${encodeURIComponent(toEspnTeamId(teamId))}`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.depthchart ?? []).map((group) => ({
+    if (!res.ok) throw new Error(`Depth chart fetch failed: ${res.status}`);
+    const groups = (await res.json()).depthchart ?? [];
+    const names = new Map(groups.flatMap((group) => Object.values(group.positions ?? {}))
+      .flatMap((slot) => slot.athletes ?? [])
+      .map((athlete) => [String(athlete.id), athlete.displayName]));
+    if ([...names.values()].some((name) => !name)) {
+      for (const player of await fetchCurrentRoster(teamId)) names.set(String(player.id), player.displayName);
+      // A charted player can be missing from the team's roster.
+      await Promise.all([...names].filter(([, name]) => !name).map(async ([id]) => {
+        const profile = await fetchPlayerProfile(id).catch(() => null);
+        if (profile?.displayName) names.set(id, profile.displayName);
+        else complete = false;
+      }));
+    }
+    return groups.map((group) => ({
       name: group.name ?? '',
       slots: Object.entries(group.positions ?? {}).map(([key, slot]) => ({
         key,
         // Receiver spots come as wr1, wr2, wr3, each with its own backups; label them that way.
         abbr: /^wr\d$/.test(key) ? key.toUpperCase() : slot.position?.abbreviation ?? key.toUpperCase(),
         name: slot.position?.displayName ?? '',
-        athletes: (slot.athletes ?? []).map((athlete) => ({ id: String(athlete.id ?? ''), name: athlete.displayName ?? '' })).filter((athlete) => athlete.id),
+        athletes: (slot.athletes ?? [])
+          .map(({ id }) => ({ id: String(id ?? ''), name: names.get(String(id)) ?? '' }))
+          .filter((athlete) => athlete.id && athlete.name),
       })),
     }));
-  }, TTL.roster);
+  }, TTL.roster, (units) => complete && units.length > 0);
 }
 
 // ── Season schedule lookup ────────────────────────────────────────────────────

@@ -107,9 +107,9 @@ test('Statistics Scores switches among local fixture, ESPN, and BALLDONTLIE sour
 
   await sourceControl.getByRole('button', { name: 'ESPN live' }).click();
   await expect.poll(() => espnRequests).toBeGreaterThan(0);
-  await expect.poll(() => espnProxyRequests).toBeGreaterThan(0);
   await expect(sourceControl.getByRole('button', { name: 'ESPN live' })).toHaveAttribute('aria-pressed', 'true');
-  expect(scoresApiRequests).toBe(espnProxyRequests);
+  // The browser answered, so the server backup stays unused.
+  expect([scoresApiRequests, espnProxyRequests]).toEqual([0, 0]);
 
   const espnCountBeforeBdl = espnRequests;
   await sourceControl.getByRole('button', { name: 'BALLDONTLIE API' }).click();
@@ -450,8 +450,7 @@ for (const viewport of MOBILE_STATISTICS_VIEWPORTS) {
 
 test('a live ESPN week refreshes through the shared proxy after eight seconds', async ({ page }) => {
   const season = new Date().getFullYear();
-  let espnProxyRequests = 0;
-  let providerBaseTime = new Date(`${season}-08-13T23:30:00.000Z`);
+  let espnClock = '4:12';
   const calendar = [{
     value: '1',
     entries: [
@@ -492,36 +491,13 @@ test('a live ESPN week refreshes through the shared proxy after eight seconds', 
   await page.route('https://site.api.espn.com/**', async (route) => {
     const url = new URL(route.request().url());
     const payload = url.searchParams.get('week') === '2'
-      ? makeLivePayload('4:12')
+      ? makeLivePayload(espnClock)
       : { leagues: [{ calendar }], events: [] };
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
   });
-  await page.route('**/api/statistics/scores/espn-week**', async (route) => {
-    espnProxyRequests += 1;
-    const url = new URL(route.request().url());
-    const clock = espnProxyRequests > 1 ? '4:04' : '4:12';
-    const providerFetchedAt = new Date(
-      providerBaseTime.getTime() + Math.max(0, espnProxyRequests - 1) * 8_000,
-    ).toISOString();
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        ok: true,
-        provider: 'espn',
-        season,
-        phase: url.searchParams.get('phase'),
-        week: Number(url.searchParams.get('week')),
-        scoreboard: makeLivePayload(clock),
-        cache: { hit: false, fetchedAt: providerFetchedAt },
-      }),
-    });
-  });
-
   await page.goto('/statistics/scores');
   await expect(page.getByRole('group', { name: 'Data source' })).toBeVisible();
   const loadedAt = await page.evaluate(() => Date.now() + 5_000);
-  providerBaseTime = new Date(loadedAt);
   await page.clock.pauseAt(loadedAt);
   await page.getByRole('button', { name: 'Preseason', exact: true }).click();
   await page.getByRole('group', { name: 'Data source' })
@@ -529,7 +505,6 @@ test('a live ESPN week refreshes through the shared proxy after eight seconds', 
     .click();
 
   await expect(page.locator('.scores-status.is-live')).toContainText('4:12');
-  await expect.poll(() => espnProxyRequests).toBeGreaterThan(0);
   await page.clock.fastForward(1_000);
   await expect(page.locator('.scores-status.is-live')).toContainText('4:12');
   const espnScorebug = page.locator('.scores-scorebug').first();
@@ -539,9 +514,8 @@ test('a live ESPN week refreshes through the shared proxy after eight seconds', 
   await expect(espnScorebug).toHaveAttribute('aria-label', 'Lions at Bengals');
   await espnScorebug.click({ force: true });
   await expect(page.getByRole('button', { name: 'Back to Scores' })).toHaveCount(0);
-  const initialProxyRequests = espnProxyRequests;
+  espnClock = '4:04';
   await page.clock.fastForward(7_000);
-  await expect.poll(() => espnProxyRequests).toBeGreaterThan(initialProxyRequests);
   await expect(page.locator('.scores-status.is-live')).toContainText('4:04');
 });
 
@@ -573,6 +547,7 @@ test('the canonical BALLDONTLIE snapshot keeps the scorecard clock and latest pl
   const capabilities = { games: true, stats: true, teamStats: true, plays: true, liveScores: true };
   const cadence = { scoresLiveEnabled: true, scoresLiveMs: 8000, scoresIdleMs: 30000, maxBackoffMs: 120000 };
 
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/**', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/status')) {
@@ -807,7 +782,6 @@ test('the canonical BALLDONTLIE snapshot keeps the scorecard clock and latest pl
 
 test('forced local BALLDONTLIE loads preseason rows and refreshes the narrow live-week route', async ({ page }) => {
   const season = new Date().getFullYear();
-  let espnRequests = 0;
   let espnProxyRequests = 0;
   let liveWeekRequests = 0;
   let requestedDetailGameId = null;
@@ -946,8 +920,7 @@ test('forced local BALLDONTLIE loads preseason rows and refreshes the narrow liv
     });
   });
   await page.route('https://site.api.espn.com/**', async (route) => {
-    espnRequests += 1;
-    await route.fulfill({ status: 500, body: 'ESPN should not be requested in forced BALLDONTLIE mode.' });
+    await route.fulfill({ status: 500, body: 'ESPN is down for this browser.' });
   });
   await page.route('**/api/statistics/scores/game/*/detail*', async (route) => {
     const url = new URL(route.request().url());
@@ -1025,8 +998,8 @@ test('forced local BALLDONTLIE loads preseason rows and refreshes the narrow liv
   await expect.poll(() => liveWeekRequests).toBeGreaterThan(0);
   await expect(completedBdlGame).toContainText('NFL Network');
   await expect(completedBdlGame).not.toContainText('TV TBD');
+  // ESPN fails in the browser here, so the server backup supplies the broadcaster.
   expect(espnProxyRequests).toBeGreaterThan(0);
-  expect(espnRequests).toBe(0);
 
   await completedBdlGame.click();
   await expect(page.getByRole('button', { name: 'Back to Scores' })).toBeVisible();

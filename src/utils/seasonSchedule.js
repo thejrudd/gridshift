@@ -1,6 +1,8 @@
 const DEFAULT_SEASON = 2026;
 const DEFAULT_REGULAR_SEASON_WEEKS = 18;
 const SCHEDULE_URL = '/season-schedule.json';
+/** `current`, or `stale` when the server cannot confirm kickoff times. */
+export const SCHEDULE_STATE_HEADER = 'X-GridShift-Schedule-State';
 
 const buildEmptyWeeks = (weekCount = DEFAULT_REGULAR_SEASON_WEEKS) => {
   return Array.from({ length: weekCount }, (_, index) => ({

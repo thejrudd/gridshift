@@ -73,6 +73,28 @@ away-at-home fallback. Missing kickoff or broadcast details keep the previously
 published values. Game IDs, weeks, matchups, and order stay stable for synced
 predictions.
 
+### When ESPN refuses the server
+
+ESPN can answer the scoreboard request with HTTP 403 for the server's network
+while it still answers other networks. The times then come from these sources,
+none of which needs a provider key:
+
+1. **Scoreboard** (`site.api.espn.com`): one request per week, every 15 minutes.
+   No server code asks it for a scoreboard for 15 minutes after a 403, or for
+   1 minute after a 429.
+2. **Core API** (`sports.core.api.espn.com`, `server/espnCoreSchedule.js`): used
+   for a week whose scoreboard request failed. It asks for each game that has not
+   started or that started in the last three days, at most once an hour after
+   that game answers, through the spaced upstream client, which also stops after a refusal.
+3. **The browser** (`src/utils/scheduleBrowserBackup.js`): used when the API sends
+   `X-GridShift-Schedule-State: stale` (no confirmed check since the
+   start, or for two hours) or
+   when no API answers. A device asks ESPN for the recent and upcoming weeks at
+   most once every 30 minutes and applies the times to its own copy only.
+
+Browsers never send times to the server. The server could not tell a real report
+from a false one, and a false one would reach every user.
+
 Browsers check `/api/statistics/scores/season-schedule` on load, every minute
 while visible and online, and when resuming. The API answers unchanged checks
 with HTTP 304. One client snapshot feeds Statistics, Predictions, Fantasy

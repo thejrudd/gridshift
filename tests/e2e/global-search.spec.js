@@ -29,6 +29,7 @@ for (const query of ['Ravens Defense', 'Ravens D/ST']) {
   test(`${query} opens the Ravens defense profile`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium-desktop', 'Desktop sidebar search.');
     await installTradeFixtures(page);
+    await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
     await page.route('**/api/statistics/scores/espn-week?*', (route) => route.fulfill({ status: 503 }));
     await page.goto('/statistics');
     await page.getByRole('button', { name: 'Search GridShift' }).click();
@@ -46,6 +47,7 @@ for (const query of ['Ravens Defense', 'Ravens D/ST']) {
 test('a Washington D/ST deep link accepts the Heatmap team alias', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium-desktop', 'Direct Statistics route.');
   await installTradeFixtures(page);
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week?*', (route) => route.fulfill({ status: 503 }));
   await page.goto('/statistics/player/WAS/washington-commanders');
   await expect(page.getByRole('heading', { name: 'Washington Commanders', exact: true })).toBeVisible({ timeout: 15_000 });

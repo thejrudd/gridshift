@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PublishedScheduleContext } from './PublishedScheduleContext.js';
-import { loadSeasonSchedule, normalizeSeasonSchedule } from '../utils/seasonSchedule.js';
+import { createScheduleBrowserBackup } from '../utils/scheduleBrowserBackup.js';
+import { loadSeasonSchedule, normalizeSeasonSchedule, SCHEDULE_STATE_HEADER } from '../utils/seasonSchedule.js';
 import { createVisiblePoller, isPageActive } from '../utils/visiblePolling.js';
 
 const CHECK_MS = 60_000;
@@ -11,47 +12,56 @@ export default function PublishedScheduleProvider({ children }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    const applyBrowserTimes = createScheduleBrowserBackup();
     let etag = null;
-    let hasSchedule = false;
+    let base = null;
+    // True until the server confirms that its kickoff times are current.
+    let needsBackup = true;
     let loading = false;
+
+    async function readServer() {
+      try {
+        const response = await fetch(SCHEDULE_ENDPOINT, {
+          cache: 'no-store',
+          headers: etag ? { 'If-None-Match': etag } : {},
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]),
+        });
+        if (!response.ok && response.status !== 304) return;
+        if (response.ok) {
+          const published = normalizeSeasonSchedule(await response.json());
+          if (!published.metadata.hasSchedule || controller.signal.aborted) return;
+          etag = response.headers.get('etag');
+          base = { ...published, publishedByServer: true };
+          setSchedule(base);
+        }
+        // A 304 that lost the header on the way keeps the last known state.
+        const state = response.headers.get(SCHEDULE_STATE_HEADER);
+        if (state || response.ok) needsBackup = state === 'stale';
+      } catch {
+        // A failed refresh keeps the most recent schedule already in use.
+      }
+    }
+
+    async function readBundle() {
+      const bundled = await loadSeasonSchedule({
+        fetcher: (url) => fetch(url, { signal: controller.signal }),
+      });
+      if (controller.signal.aborted) return;
+      if (bundled.metadata.hasSchedule) base = bundled;
+      setSchedule(bundled);
+    }
 
     async function refresh() {
       if (loading) return;
       loading = true;
       try {
-        if (isPageActive()) {
-          const response = await fetch(SCHEDULE_ENDPOINT, {
-            cache: 'no-store',
-            headers: etag ? { 'If-None-Match': etag } : {},
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]),
-          });
-          if (response.status === 304) return;
-          if (response.ok) {
-            const published = normalizeSeasonSchedule(await response.json());
-            if (published.metadata.hasSchedule && !controller.signal.aborted) {
-              etag = response.headers.get('etag');
-              hasSchedule = true;
-              setSchedule({ ...published, publishedByServer: true });
-              return;
-            }
-          }
-        }
-      } catch {
-        // A failed refresh keeps the most recent schedule already in use.
+        if (isPageActive()) await readServer();
+        if (!base && !controller.signal.aborted) await readBundle();
+        if (!base || !isPageActive() || controller.signal.aborted) return;
+        const current = needsBackup ? await applyBrowserTimes(base) : base;
+        if (!controller.signal.aborted) setSchedule(current);
       } finally {
-        try {
-          if (!hasSchedule && !controller.signal.aborted) {
-            const bundled = await loadSeasonSchedule({
-              fetcher: (url) => fetch(url, { signal: controller.signal }),
-            });
-            if (!controller.signal.aborted) {
-              hasSchedule = bundled.metadata.hasSchedule;
-              setSchedule(bundled);
-            }
-          }
-        } finally {
-          loading = false;
-        }
+        loading = false;
       }
     }
 

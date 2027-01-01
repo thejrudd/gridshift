@@ -34,6 +34,21 @@ const COMPLETED_SEASON_TTL_MS = 24 * 60 * 60_000;
 const ESPN_SCORE_CACHE_TTL_MS = 6_000;
 const ESPN_SCORE_CACHE = new Map();
 const ESPN_SCORE_IN_FLIGHT = new Map();
+// After ESPN refuses this server (403) or limits it (429), no request asks it for
+// this long. Browsers ask ESPN themselves.
+const ESPN_SCORE_PAUSE_MS = { 403: 15 * 60_000, 429: 60_000 };
+const espnScoreRefusal = { until: 0, statusCode: null };
+
+export function resetEspnScoreboardPause() {
+  espnScoreRefusal.until = 0;
+  espnScoreRefusal.statusCode = null;
+}
+
+function espnScoreboardError(statusCode) {
+  const error = new Error(`ESPN scoreboard returned ${statusCode}.`);
+  error.statusCode = statusCode;
+  return error;
+}
 const GATEWAYS_BY_FETCHER = new WeakMap();
 const SNAPSHOT_STORES_BY_GATEWAY = new WeakMap();
 const STATISTICS_SCORES_SOURCES = Object.freeze({
@@ -824,6 +839,7 @@ export async function fetchStatisticsScoresEspnWeek({
   }
 
   if (ESPN_SCORE_IN_FLIGHT.has(cacheKey)) return ESPN_SCORE_IN_FLIGHT.get(cacheKey);
+  if (Date.now() < espnScoreRefusal.until) throw espnScoreboardError(espnScoreRefusal.statusCode);
 
   const fetchScoreboard = async (feedWeek) => {
     const url = new URL(ESPN_NFL_SCOREBOARD_URL);
@@ -844,9 +860,11 @@ export async function fetchStatisticsScoresEspnWeek({
       scoreboard = null;
     }
     if (!response.ok) {
-      const error = new Error(`ESPN scoreboard returned ${response.status}.`);
-      error.statusCode = response.status;
-      throw error;
+      const until = Date.now() + (ESPN_SCORE_PAUSE_MS[response.status] ?? 0);
+      if (until > Date.now() && until > espnScoreRefusal.until) {
+        Object.assign(espnScoreRefusal, { until, statusCode: response.status });
+      }
+      throw espnScoreboardError(response.status);
     }
     if (current && !Array.isArray(scoreboard?.events)) throw new Error('Invalid NFL scoreboard.');
     return scoreboard;
@@ -917,6 +935,8 @@ export async function fetchStatisticsScoresLiveWeek({
   snapshotStore,
   archive = null,
   statsStore = null,
+  // True when the caller asks ESPN itself: a fallback then has no scoreboard.
+  browserEspn = false,
   now = () => Date.now(),
 } = {}) {
   const parsedSeason = parseSeason(season);
@@ -978,6 +998,17 @@ export async function fetchStatisticsScoresLiveWeek({
 
   const useBdl = providerStatus.provider === STATISTICS_SCORES_SOURCES.BALLDONTLIE
     && gatewayStatus.capabilities.liveScores === true;
+  const browserEspnWeek = (fallbackReason) => ({
+    provider: STATISTICS_SCORES_SOURCES.ESPN,
+    season: parsedSeason,
+    phase: resolvedPhase,
+    week: parsedWeek,
+    scoreboard: null,
+    capabilities: gatewayStatus.capabilities,
+    cadence: gatewayStatus.cadence,
+    rateLimit: resolvedGateway.getStatus().rateLimit,
+    fallbackReason,
+  });
 
   if (useBdl) {
     try {
@@ -1053,6 +1084,8 @@ export async function fetchStatisticsScoresLiveWeek({
         accounting: result.accounting,
       };
     } catch (error) {
+      const fallbackReason = error?.statusCode === 429 ? 'balldontlie-rate-limited' : 'balldontlie-unavailable';
+      if (browserEspn) return browserEspnWeek(fallbackReason);
       const fallback = await fetchStatisticsScoresEspnWeek({
         season: parsedSeason,
         phase: resolvedPhase,
@@ -1068,11 +1101,13 @@ export async function fetchStatisticsScoresLiveWeek({
         rateLimit: resolvedGateway.getStatus().rateLimit,
         freshness,
         cache: buildEspnCompatCache(fallback, freshness),
-        fallbackReason: error?.statusCode === 429 ? 'balldontlie-rate-limited' : 'balldontlie-unavailable',
+        fallbackReason,
       };
     }
   }
 
+  const fallbackReason = providerStatus.apiKeyReady ? 'balldontlie-live-lane-disabled' : 'no-balldontlie-key';
+  if (browserEspn) return browserEspnWeek(fallbackReason);
   const fallback = await fetchStatisticsScoresEspnWeek({
     season: parsedSeason,
     phase: resolvedPhase,
@@ -1088,7 +1123,7 @@ export async function fetchStatisticsScoresLiveWeek({
     rateLimit: gatewayStatus.rateLimit,
     freshness,
     cache: buildEspnCompatCache(fallback, freshness),
-    fallbackReason: providerStatus.apiKeyReady ? 'balldontlie-live-lane-disabled' : 'no-balldontlie-key',
+    fallbackReason,
   };
 }
 
@@ -1394,6 +1429,7 @@ export function createStatisticsScoresRouter({
         phase,
         week,
         source: req.query.source,
+        browserEspn: req.query.espn === 'browser',
         fetcher,
         env,
         gateway,

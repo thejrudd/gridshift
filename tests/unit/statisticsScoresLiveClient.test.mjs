@@ -27,11 +27,11 @@ test('requests the provider-selected live-week route without provider secrets', 
   let request = null;
   globalThis.fetch = async (url, options) => {
     request = { url: String(url), options };
-    return { ok: true, json: async () => ({ ok: true, phase: 'preseason' }) };
+    return { ok: true, json: async () => ({ ok: true, provider: 'balldontlie', phase: 'preseason' }) };
   };
   try {
     await getStatisticsScoresLiveWeek({ season: 2026, phase: 'preseason', week: 2 });
-    assert.equal(request.url, '/api/statistics/scores/live-week?season=2026&week=2&phase=preseason');
+    assert.equal(request.url, '/api/statistics/scores/live-week?season=2026&week=2&phase=preseason&espn=browser');
     assert.deepEqual(request.options.headers, { Accept: 'application/json' });
     assert.equal(request.url.includes('source='), false);
   } finally {

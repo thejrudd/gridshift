@@ -7,6 +7,7 @@ import { playoffFixtureOverrides, playoffRosters, playoffSeeds, playoffUsers } f
 
 // The NFL scoreboard says whether a playoff week's games are all final.
 async function mockNflWeek(page, { completed, playing = null }) {
+  await page.route('https://site.api.espn.com/**/scoreboard*', (route) => route.abort());
   await page.route('**/api/statistics/scores/espn-week?*', (route) => route.fulfill({
     json: {
       ok: true,

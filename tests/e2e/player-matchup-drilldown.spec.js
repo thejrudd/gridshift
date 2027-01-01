@@ -27,28 +27,19 @@ const FUTURE_KICKOFF = '2099-10-22T17:00:00Z';
 
 function scoreboardForWeek(week, { currentCompleted = false, currentKickoff = FUTURE_KICKOFF, completedOverride = null } = {}) {
   const completed = completedOverride ?? (week < 6 || currentCompleted);
+  const status = { type: { completed, state: completed ? 'post' : 'pre' } };
   return { events: week >= 1 && week <= 6 ? NFL_FIXTURE_PAIRS.map(([away, home], index) => ({
     id: `${away.toLowerCase()}-${home.toLowerCase()}-week-${week}`,
+    status,
     date: week < 6 ? `2026-09-${String(week + 1).padStart(2, '0')}T17:00:00Z` : currentKickoff,
     competitions: [{
-      status: { type: { completed, state: completed ? 'post' : 'pre' } },
+      status,
       competitors: [
         { homeAway: 'home', team: { abbreviation: home, id: String(index * 2 + 1) } },
         { homeAway: 'away', team: { abbreviation: away, id: String(index * 2 + 2) } },
       ],
     }],
   })) : [] };
-}
-
-function scoreboardForAppHydration(week, options = {}) {
-  const scoreboard = scoreboardForWeek(week, options);
-  return {
-    ...scoreboard,
-    events: scoreboard.events.map((event) => ({
-      ...event,
-      status: event.competitions?.[0]?.status ?? null,
-    })),
-  };
 }
 
 function publishedSchedule(options = {}) {
@@ -132,7 +123,7 @@ test.beforeEach(async ({ page }, testInfo) => {
       body: JSON.stringify(scoreboardForWeek(week)),
     });
   });
-  // Schedule results hydrate through the server ESPN proxy; keep them on the
+  // The server is the backup for schedule results; keep it on the
   // fixture calendar instead of the real season's results.
   await page.route('**/api/statistics/scores/season-schedule', (route) => route.fulfill({ json: publishedSchedule() }));
   await page.route('**/api/statistics/scores/espn-week*', async (route) => {
@@ -140,7 +131,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ phase: 'regular', scoreboard: scoreboardForAppHydration(week) }),
+      body: JSON.stringify({ phase: 'regular', scoreboard: scoreboardForWeek(week) }),
     });
   });
   await page.route('https://archive-api.open-meteo.com/**', async (route) => {
@@ -234,7 +225,7 @@ test('final timeline retains signed estimates without changing the official zero
   });
   await page.route('**/api/statistics/scores/espn-week*', async (route) => {
     const week = Number(new URL(route.request().url()).searchParams.get('week'));
-    await route.fulfill({ json: { phase: 'regular', scoreboard: scoreboardForAppHydration(week, finalKickoff) } });
+    await route.fulfill({ json: { phase: 'regular', scoreboard: scoreboardForWeek(week, finalKickoff) } });
   });
   await page.route('**/api/live/status*', async route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ live: { enabled: true, leagueAllowed: true, accessCodeRequired: false, capabilities: { plays: true } }, session: { enabled: true } }) }));
   await page.route('**/api/live/games?*', async route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [{ id: 42, season: 2026, week: 6, season_type: 2, home_team: { abbreviation: 'CLE' }, visitor_team: { abbreviation: 'BUF' } }] }) }));
@@ -259,6 +250,14 @@ test('final timeline retains signed estimates without changing the official zero
 
 test('player drilldown adopts the fresh final status when its cached matchup schedule is stale', async ({ page }) => {
   test.skip(!['desktop', 'mobile', 'chromium-desktop', 'chromium-mobile'].includes(test.info().project.name), 'Interaction covered at desktop and phone widths.');
+  // Both readers use one ESPN address. Live reads are `no-store`, so tag them for the mock below.
+  await page.addInitScript(() => {
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => realFetch(
+      typeof input === 'string' && input.includes('/nfl/scoreboard') && init?.cache === 'no-store' ? `${input}&live-read=1` : input,
+      init,
+    );
+  });
   await page.route('**/api/statistics/scores/espn-week*', async (route) => {
     const week = Number(new URL(route.request().url()).searchParams.get('week'));
     await route.fulfill({
@@ -266,16 +265,17 @@ test('player drilldown adopts the fresh final status when its cached matchup sch
       contentType: 'application/json',
       body: JSON.stringify({
         phase: 'regular',
-        scoreboard: scoreboardForAppHydration(week, { completedOverride: true, currentKickoff: '2026-09-10T17:00:00Z' }),
+        scoreboard: scoreboardForWeek(week, { completedOverride: true, currentKickoff: '2026-09-10T17:00:00Z' }),
       }),
     });
   });
   await page.route('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard*', async (route) => {
     const week = Number(new URL(route.request().url()).searchParams.get('week'));
+    const isLiveRead = route.request().url().includes('live-read=1');
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(scoreboardForWeek(week, { completedOverride: false, currentKickoff: '2026-09-10T17:00:00Z' })),
+      body: JSON.stringify(scoreboardForWeek(week, { completedOverride: isLiveRead, currentKickoff: '2026-09-10T17:00:00Z' })),
     });
   });
 

@@ -1930,3 +1930,14 @@ All notable changes, oldest first. Add new entries at the bottom.
 - **Intentional grounding on fourth down** - The defense now gets the fourth-down stop.
 - **First downs lost to a penalty** - A holding or blocking foul that leaves the gain short of the line no longer gives a first down.
 - **Kick return fumbles** - The kicking team gets the yards after it recovers, and only the tackler who stopped the returner gets the special teams tackle.
+
+---
+
+## v9.9.1 - Current NFL Times and Scores
+*2027-01-01*
+
+- **Game schedules** - Kickoff times and channels stay current when the league sets or moves a game. All Week 17 games now show the correct day and time.
+- **Live scores** - Scores, Standings, Schedule, and Heatmap keep their NFL scores when one source is down, and never show a saved copy of old scores as live.
+- **Playoff Leagues** - Game times, clocks, and NFL scores come from the same source as Statistics Scores, with two backups.
+- **Team depth charts** - The Depth tab on team pages loads again, and an empty chart is no longer kept for a day.
+- **GridShift Lite** - NFL scores load again.

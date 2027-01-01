@@ -330,9 +330,11 @@ export default defineConfig(({ command }) => ({
               cacheableResponse: { statuses: [0, 200] },
             },
           },
-          // ESPN site API (rosters, stats, depth charts)
+          // ESPN site API (rosters, stats, schedules). Live scoreboard requests
+          // are `no-store` and stay out: a saved copy would show old scores as
+          // live and hide the server backup.
           {
-            urlPattern: /^https:\/\/site\.api\.espn\.com\/.*/i,
+            urlPattern: ({ url, request }) => url.hostname === 'site.api.espn.com' && request.cache !== 'no-store',
             handler: 'NetworkFirst',
             options: {
               cacheName: 'espn-site-api',
