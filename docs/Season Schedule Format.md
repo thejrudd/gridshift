@@ -84,8 +84,8 @@ none of which needs a provider key:
    1 minute after a 429.
 2. **Core API** (`sports.core.api.espn.com`, `server/espnCoreSchedule.js`): used
    for a week whose scoreboard request failed. It asks for each game that has not
-   started or that started in the last three days, at most once an hour after that game answers, through the spaced
-   upstream client, which also stops after a refusal.
+   started or that started in the last three days, at most once an hour after
+   that game answers, through the spaced upstream client, which also stops after a refusal.
 3. **The browser** (`src/utils/scheduleBrowserBackup.js`): used when the API sends
    `X-GridShift-Schedule-State: stale` (no confirmed check since the
    start, or for two hours) or

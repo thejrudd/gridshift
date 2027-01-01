@@ -860,8 +860,10 @@ export async function fetchStatisticsScoresEspnWeek({
       scoreboard = null;
     }
     if (!response.ok) {
-      const pauseMs = ESPN_SCORE_PAUSE_MS[response.status];
-      if (pauseMs) Object.assign(espnScoreRefusal, { until: Date.now() + pauseMs, statusCode: response.status });
+      const until = Date.now() + (ESPN_SCORE_PAUSE_MS[response.status] ?? 0);
+      if (until > Date.now() && until > espnScoreRefusal.until) {
+        Object.assign(espnScoreRefusal, { until, statusCode: response.status });
+      }
       throw espnScoreboardError(response.status);
     }
     if (current && !Array.isArray(scoreboard?.events)) throw new Error('Invalid NFL scoreboard.');

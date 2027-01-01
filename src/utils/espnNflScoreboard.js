@@ -326,7 +326,11 @@ export async function fetchEspnScoreboardWeek({
     });
     // `no-store` also keeps the service worker's saved copy out (vite.config.js).
     const response = await fetcher(`${ESPN_NFL_SCOREBOARD_URL}?${params}`, { signal, cache: 'no-store' });
-    if (!response?.ok) throw new Error(`ESPN scoreboard request failed (${response?.status ?? 'unknown'}).`);
+    if (!response?.ok) {
+      const error = new Error(`ESPN scoreboard request failed (${response?.status ?? 'unknown'}).`);
+      error.status = response?.status;
+      throw error;
+    }
     return response.json();
   };
   return phase === POSTSEASON_PHASE ? fetchPostseasonRoundScoreboard(week, fetchWeek) : fetchWeek(week);

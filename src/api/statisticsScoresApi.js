@@ -80,33 +80,52 @@ async function getServerEspnWeek({ season, phase, week, signal }) {
   return payload;
 }
 
-const BROWSER_ESPN_TIMEOUT_MS = 6_000;
-const ESPN_REFRESH_MS = 8_000;
+// A source that hangs must still leave time for the next one.
+const SOURCE_TIMEOUT_MS = 6_000;
+const ESPN_REFRESH_MS = { live: 8_000, idle: 30_000 };
+// After ESPN refuses (403) or limits (429) this browser, it gets no score requests for this long.
+const BROWSER_ESPN_PAUSE_MS = { 403: 15 * 60_000, 429: 60_000 };
+// A refusal can reach the page as a plain network error. Then pause only while the server answers.
+const BROWSER_ESPN_UNCLEAR_PAUSE_MS = 5 * 60_000;
+let browserEspnPausedUntil = 0;
 
-async function getBrowserEspnWeek({ season, phase, week, signal }) {
-  // A request that hangs must still leave time for the server.
+export function resetBrowserEspnPause() {
+  browserEspnPausedUntil = 0;
+}
+
+function pauseBrowserEspn(pauseMs) {
+  browserEspnPausedUntil = Math.max(browserEspnPausedUntil, Date.now() + pauseMs);
+}
+
+async function withSourceTimeout(signal, run) {
   const controller = new AbortController();
   const abort = () => controller.abort();
-  const timeoutId = setTimeout(abort, BROWSER_ESPN_TIMEOUT_MS);
+  const timeoutId = setTimeout(abort, SOURCE_TIMEOUT_MS);
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
   try {
-    const scoreboard = await fetchEspnScoreboardWeek({ season, week, phase, signal: controller.signal });
-    if (!Array.isArray(scoreboard?.events)) throw new Error('ESPN returned an unknown scoreboard format.');
-    return {
-      ok: true,
-      provider: 'espn',
-      source: 'browser',
-      season: Number(season),
-      phase,
-      week: Number(week),
-      scoreboard,
-      cache: { hit: false, fetchedAt: new Date().toISOString() },
-    };
+    return await run(controller.signal);
   } finally {
     clearTimeout(timeoutId);
     signal?.removeEventListener('abort', abort);
   }
+}
+
+async function getBrowserEspnWeek({ season, phase, week, signal }) {
+  const scoreboard = await withSourceTimeout(signal, (timed) => (
+    fetchEspnScoreboardWeek({ season, week, phase, signal: timed })
+  ));
+  if (!Array.isArray(scoreboard?.events)) throw new Error('ESPN returned an unknown scoreboard format.');
+  return {
+    ok: true,
+    provider: 'espn',
+    source: 'browser',
+    season: Number(season),
+    phase,
+    week: Number(week),
+    scoreboard,
+    cache: { hit: false, fetchedAt: new Date().toISOString() },
+  };
 }
 
 // The browser asks ESPN first and the server is the backup: ESPN can refuse a
@@ -114,13 +133,18 @@ async function getBrowserEspnWeek({ season, phase, week, signal }) {
 // block ESPN. Every ESPN scoreboard consumer (Standings, Playoff Picture,
 // Schedule, Scores, Heatmap, Playoff Leagues) reads this function.
 export async function getStatisticsScoresEspnWeek({ season, phase, week, signal } = {}) {
+  if (Date.now() < browserEspnPausedUntil) return getServerEspnWeek({ season, phase, week, signal });
   try {
     return await getBrowserEspnWeek({
       season, phase: normalizePhase(phase) ?? NFL_SEASON_PHASES.REGULAR, week, signal,
     });
   } catch (browserError) {
     if (signal?.aborted) throw browserError;
-    return getServerEspnWeek({ season, phase, week, signal });
+    const pauseMs = BROWSER_ESPN_PAUSE_MS[browserError?.status];
+    if (pauseMs) pauseBrowserEspn(pauseMs);
+    const payload = await getServerEspnWeek({ season, phase, week, signal });
+    if (!pauseMs) pauseBrowserEspn(BROWSER_ESPN_UNCLEAR_PAUSE_MS);
+    return payload;
   }
 }
 
@@ -153,7 +177,9 @@ export async function getStatisticsScoresLiveWeek({ season, phase, week, signal 
   let live = { fallbackReason: 'balldontlie-unavailable' };
   let serverError = null;
   try {
-    live = await getServerLiveWeek({ season, phase, week, signal });
+    live = await withSourceTimeout(signal, (timed) => (
+      getServerLiveWeek({ season, phase, week, signal: timed })
+    ));
     if (live.provider !== 'espn' || live.scoreboard) return live;
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -163,7 +189,8 @@ export async function getStatisticsScoresLiveWeek({ season, phase, week, signal 
     const espn = await getStatisticsScoresEspnWeek({ season, phase, week, signal });
     // ESPN's own pace, so a fallback never polls it at the live provider's rate.
     const fetchedAt = espn.cache?.fetchedAt ?? new Date().toISOString();
-    const freshness = { providerFetchedAt: fetchedAt, receivedAt: fetchedAt, ageMs: 0, stale: false, refreshAfterMs: ESPN_REFRESH_MS };
+    const isLive = espn.scoreboard?.events?.some((event) => event?.status?.type?.state === 'in');
+    const freshness = { providerFetchedAt: fetchedAt, receivedAt: fetchedAt, ageMs: 0, stale: false, refreshAfterMs: ESPN_REFRESH_MS[isLive ? 'live' : 'idle'] };
     return { ...live, ...espn, freshness };
   } catch (espnError) {
     throw serverError ?? espnError;

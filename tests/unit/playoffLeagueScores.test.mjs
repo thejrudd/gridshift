@@ -1,3 +1,4 @@
+import { resetBrowserEspnPause } from '../../src/api/statisticsScoresApi.js';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { getPlayoffScoresDelay } from '../../src/hooks/usePlayoffScores.js';
@@ -199,6 +200,7 @@ describe('NFL games', () => {
   const readRound = async (season, round, { fetcher, ...options }) => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async (url) => fetcher(String(url));
+    resetBrowserEspnPause();
     try {
       return await fetchPlayoffRoundGames(season, round, options);
     } finally {
